@@ -19,6 +19,8 @@ export * from "../engine/rotator.js";
 export * from "../engine/subtimer.js";
 export * from "../engine/kit.js";
 export * from "../engine/rank.js";
+export * from "../engine/avframes.js";
+export * from "../engine/rank60.js";
 export * from "../engine/mirror.js";
 export * from "../engine/rboard.js";
 export * from "../engine/vgoal.js";

@@ -27,6 +27,7 @@ export const SND_EVENTS = {
   sa_donation: { label: "السابثون: دونيشن", icon: "💵", hint: "دونيشن غيّر الوقت", prio: 88, grp: "sa" },
   sa_near: { label: "السابثون: اقتراب النهاية", icon: "⏳", hint: "عند بقاء أقل من الحد المحدد (افتراضياً 5 دقائق)", prio: 78, grp: "sa" },
   sa_end: { label: "السابثون: النهاية", icon: "🏁", hint: "عند انتهاء السابثون", prio: 95, grp: "sa" },
+  rank_top: { label: "تغيّر المتصدّر (تتويج)", icon: "👑", hint: "عند انتقال شخص للمركز الأول في التكبيس أو الدعم", prio: 60 },
   sa_milestone: { label: "السابثون: إنجاز", icon: "🏆", hint: "كل ساعة مضافة (قابل للتعديل)", prio: 72, grp: "sa" },
   sa_left60: { label: "السابثون: بقيت ساعة", icon: "🕐", hint: "عند بقاء ساعة واحدة", prio: 76, grp: "sa" },
   sa_left10: { label: "السابثون: بقيت 10 دقائق", icon: "🔟", hint: "عند بقاء 10 دقائق", prio: 77, grp: "sa" },
@@ -94,7 +95,7 @@ function sndPick(rule, st) {
   st.lastPick[rule.id] = i; return L[i];
 }
 const sndIsLove = ev => ev && ev.type === "gift" && (AL_LOVE_NAMES.includes(sndLc(ev.gift).trim()) || String(ev.giftId) === "7934");
-const sndEvKind = t => ({ follow: "follow", share: "share", join: "join", subscribe: "sub", member: "sub", resub: "sub", subgift: "sub", member_gift: "sub" })[t] || "";
+const sndEvKind = t => ({ rank_top: "rank_top", follow: "follow", share: "share", join: "join", subscribe: "sub", member: "sub", resub: "sub", subgift: "sub", member_gift: "sub" })[t] || "";
 
 /** الخادم: حدث ← عناصر تشغيل. ctx: {totalLikes, goals:[{id,target,value}], explore} */
 export function sndOnEvent(cfg, st, ev, now, ctx = {}) {

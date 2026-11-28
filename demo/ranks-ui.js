@@ -1,8 +1,8 @@
 /* ====== صفحة «التصنيفات» + «تصاميم» + معالج «اصنع الشكل بنفسك» ====== */
-const RK_ORDER=["likes","gifts","combo","shares","lastgift","weekgift"];
+const RK_ORDER=["likes","gifts","combo","shares","don","lastgift","weekgift"];
 const RK_SCOPE_LBL={likes:"الإعجابات",gifts:"الهدايا",shares:"المشاركات",all:"كل البيانات"};
 function rkW(src){ const l=kitLay(); let w=l.widgets.find(x=>x.type==="rank"&&x.rkSrc===src); S.rkV=S.rkV||{};
- if(!w) w=S.rkV[src]||(S.rkV[src]=Object.assign(newWidget("rank",{...RK_DEFAULT,...rkPresetVals(RK_PRESETS[src==="likes"||src==="combo"?1:src==="gifts"?2:src==="shares"?1:0]),rkSrc:src,x:0,y:0,w:1,h:1,name:RK_SOURCES[src].label}),{visible:true})); return w }
+ if(!w) w=S.rkV[src]||(S.rkV[src]=Object.assign(newWidget("rank",{...RK_DEFAULT,...rkPresetVals(RK_PRESETS[src==="likes"||src==="combo"?1:src==="gifts"?2:src==="shares"?1:0]),rkSrc:src,rkD:{likes:"r6_rFacet",gifts:"r6_kThrone",combo:"r6_sGlass",shares:"r6_gHolo",don:"r6_rMarble",lastgift:"r6_gFeed",weekgift:"r6_kTrophy"}[src]||"",rkN:5,x:0,y:0,w:1,h:1,name:RK_SOURCES[src].label}),{visible:true})); return w }
 /** التصاميم المحفوظة: عنصر مخفي داخل مشهد التراكبات (الإعدادات العامة صغيرة الحجم) */
 function rkStore(create){ const l=kitLayReal(); let w=l&&l.widgets.find(x=>x.type==="kit"&&x.kind==="store"); if(!w&&create){ w=newWidget("kit",{kind:"store",x:0,y:0,w:.01,h:.01,name:"تصاميم التصنيفات المحفوظة",rkDesigns:[]}); w.visible=false; if(!kitReal(w)) return null } return w }
 function rkUrlRefresh(src){ const i=document.querySelector(`[data-rkurl="${src}"]`); if(i) i.value=kitURL(rkW(src)) }
@@ -12,12 +12,13 @@ function rksDesigns(){ const w=rkStore(false); return w&&Array.isArray(w.rkDesig
 function ranksHTML(){ const l=kitLay();
  return head("🏆 التصنيفات","قوائم ترتيب حيّة لأعلى الإعجابات والداعمين والمشاركات وآخر هدية وأعلى هدية في الأسبوع — اختر من «تصاميم» أو «اصنع الشكل بنفسك»، وكل قائمة لها رابط مستقل.")+
  `<div class="kit-grid">${RK_ORDER.map(src=>{ const w=rkW(src); return `<div class="kit-card" data-rkcard="${src}">
-  <div class="kit-hd"><b>${esc(RK_SOURCES[src].label)}</b>${["shares","weekgift","combo"].includes(src)?'<span class="tag" style="background:#15803d">جديد</span>':""}</div>
+  <div class="kit-hd"><b>${esc(RK_SOURCES[src].label)}</b>${["shares","weekgift","combo","don"].includes(src)?'<span class="tag" style="background:#15803d">جديد</span>':""}</div>
   <div class="kit-pv" data-rkpv="${src}"></div>
   <div class="kit-ft">
    <button class="btn sm" data-rkx="designs" data-s="${src}">🎨 تصاميم</button>
    <button class="btn sm pri" data-rkx="save" data-s="${src}">💾 حفظ</button>
    <button class="btn sm" data-rkx="demo" data-s="${src}" title="تجربة 12 ثانية">▶</button>
+   <button class="btn sm" data-rkx="motion" data-s="${src}">🎞️ الحركة والإطارات</button>
    <button class="btn sm" data-rkx="wizard" data-s="${src}">✏️ اصنع الشكل بنفسك</button>
    <input class="inp kit-url" readonly value="${esc(kitURL(w))}" placeholder="اضغط «حفظ» أو «نسخ» لإنشاء الرابط" data-rkurl="${src}">
    <button class="btn sm" data-rkx="copy" data-s="${src}">نسخ</button>
@@ -81,9 +82,10 @@ document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closes
   if(!Z.name) return toast("اكتب اسم الويدج أولاً");
   if(Z.step<5){ Z.step++; return rkWizRender() }
   const st=rkStore(true); if(!st) return; const id="my_"+uid(), des={id,name:Z.name,...Z.vals}; delete des.rkSrc; st.rkDesigns=Array.isArray(st.rkDesigns)?st.rkDesigns:[]; st.rkDesigns.unshift(des); if(st.rkDesigns.length>40) st.rkDesigns.length=40;
-  const w=rkW(Z.src); Object.assign(w,Z.vals,{rkDesign:id,rkSrc:Z.src}); if(!kitReal(w)) return; rkUrlRefresh(Z.src); document.querySelector(".rk-wm")&&document.querySelector(".rk-wm").remove(); S.rkWiz=null; rkRemount(Z.src); return toast("✓ حُفظ التصميم «"+des.name+"» وطُبّق") }
+  const w=rkW(Z.src); Object.assign(w,Z.vals,{rkDesign:id,rkSrc:Z.src,rkD:"",rkLegacy:1}); if(!kitReal(w)) return; rkUrlRefresh(Z.src); document.querySelector(".rk-wm")&&document.querySelector(".rk-wm").remove(); S.rkWiz=null; rkRemount(Z.src); return toast("✓ حُفظ التصميم «"+des.name+"» وطُبّق") }
  const src=d.s, a=d.rkx;
- if(a==="designs") return rkDesignsOpen(src);
+ if(a==="designs") return r6GalleryOpen(src);
+ if(a==="motion") return afSettingsOpen(src);
  if(a==="wizard") return rkWizOpen(src);
  if(a==="pickSave"){ const P=S.rkPick, w=rkW(src); Object.assign(w,P.vals,{rkDesign:P.sel,rkSrc:src}); if(!kitReal(w)) return; rkUrlRefresh(src); document.querySelector(".rk-m")&&document.querySelector(".rk-m").remove(); rkRemount(src); return toast("✓ طُبّق التصميم — "+RK_SOURCES[src].label) }
  if(a==="save"){ if(!kitReal(rkW(src))) return; rkUrlRefresh(src); return toast("✓ حُفظ — "+RK_SOURCES[src].label) }

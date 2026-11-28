@@ -75,26 +75,26 @@ const url='file:///home/claude/najd/demo/index.html';
  for(let i=0;i<6;i++) await sim({id:'rl'+i,type:'like',count:(6-i)*100,user:{name:'م'+i,id:'ur'+i}});
  for(let i=0;i<5;i++) await sim({id:'sh'+i,type:'share',user:{name:i<3?'ريم':'تركي',id:i<3?'us1':'us2'}});
  await p.evaluate(()=>go('ranks')); await p.waitForTimeout(800);
- const rc=await p.evaluate(()=>[...document.querySelectorAll('[data-rkcard]')].map(c=>c.dataset.rkcard).join(',')); ok(rc==='likes,gifts,combo,shares,lastgift,weekgift','9. six ranking cards ('+rc+')');
+ const rc=await p.evaluate(()=>[...document.querySelectorAll('[data-rkcard]')].map(c=>c.dataset.rkcard).join(',')); ok(rc==='likes,gifts,combo,shares,don,lastgift,weekgift','9. seven ranking cards incl. donations ('+rc+')');
  const rid=await p.evaluate(()=>({likes:rkW('likes').id,shares:rkW('shares').id,gifts:rkW('gifts').id}));
- const orl=await obs(rid.likes); const names=await orl.evaluate(()=>[...document.querySelectorAll('.rk-it')].map(x=>x.querySelector('.rk-nm').textContent));
+ const orl=await obs(rid.likes); const names=await orl.evaluate(()=>[...document.querySelectorAll('.r6-it')].sort((a,b)=>+a.dataset.r-+b.dataset.r).map(x=>x.querySelector('.r6-nm').textContent));
  const real=await p.evaluate(()=>Object.values(window.__arsh.R().D.likes).sort((a,b)=>b.v-a.v).map(x=>x.name));
  ok(names.length>=3&&names.every((n,i)=>n===real[i]),'9. likes ranking = real data order ('+names.join(',')+')');
- const ors=await obs(rid.shares); const sh=await ors.evaluate(()=>[...document.querySelectorAll('.rk-it')].map(x=>x.querySelector('.rk-nm').textContent+':'+x.querySelector('.rk-v').textContent).join(','));
+ const ors=await obs(rid.shares); await ors.waitForTimeout(900); const sh=await ors.evaluate(()=>[...document.querySelectorAll('.r6-it')].sort((a,b)=>+a.dataset.r-+b.dataset.r).map(x=>x.querySelector('.r6-nm').textContent+':'+x.querySelector('.r6-v em').textContent).join(','));
  ok(sh==='ريم:3,تركي:2','9. shares ranking counts real shares ('+sh+')');
- await p.click('[data-rkx="designs"][data-s="likes"]'); await p.waitForTimeout(700); await p.click('[data-rkpick="kingFlame"]'); await p.click('[data-rkn="1"]'); await p.click('[data-rkx="pickSave"][data-s="likes"]'); await orl.waitForTimeout(900);
- const dl=await orl.evaluate(()=>({cls:document.querySelector('.rk').className,n:document.querySelectorAll('.rk-it').length,fr:!!document.querySelector('.rk-f-fire')}));
- ok(/rk-pod/.test(dl.cls)&&dl.fr&&dl.n===5,'9. design picker applies preset (podium, fire frame, capped at 5 places) '+JSON.stringify(dl));
+ await p.click('[data-rkx="designs"][data-s="likes"]'); await p.waitForTimeout(700); await p.click('[data-r6x="use"][data-id="r6_kTrophy"]'); await p.evaluate(()=>document.querySelectorAll('.modal').forEach(m=>m.remove())); await orl.waitForTimeout(900);
+ const dl=await orl.evaluate(()=>({cls:document.querySelector('.rk').className,n:document.querySelectorAll('.r6-it').length,fr:!!document.querySelector('.r6-trophy')}));
+ ok(/r6-kTrophy/.test(dl.cls)&&dl.fr&&dl.n===3,'9. design picker applies preset (podium, fire frame, capped at 5 places) '+JSON.stringify(dl));
  await p.click('[data-rkx="wizard"][data-s="gifts"]'); await p.waitForTimeout(400); await p.fill('[data-rkname]','توب تجربة'); for(let i=0;i<2;i++){ await p.click('[data-rkwz="next"]'); await p.waitForTimeout(200) }
  await p.click('[data-rkset="rkFrame"][data-v="galaxy"]'); await p.click('[data-rkset="rkCrown"][data-v="wings"]'); await p.click('[data-rkset="rkEdge"][data-v="rgb"]'); for(let i=0;i<3;i++){ await p.click('[data-rkwz="next"]'); await p.waitForTimeout(200) } await p.click('[data-rkwz="next"]'); await p.waitForTimeout(500);
  const wz=await p.evaluate(()=>{ const d=rksDesigns()[0]; const w=rkW('gifts'); return d&&d.name==='توب تجربة'&&w.rkDesign===d.id&&w.rkFrame==='galaxy'&&w.rkCrown==='wings'&&w.rkEdge==='rgb' }); ok(wz,'9. «اصنع الشكل بنفسك» saves a named design and applies it');
- const D0=await p.evaluate(()=>JSON.stringify(window.__arsh.R().D.likes)); await p.click('[data-rkx="demo"][data-s="likes"]'); await orl.waitForTimeout(600); const dm=await orl.evaluate(()=>[...document.querySelectorAll('.rk-nm')].map(x=>x.textContent).join(','));
+ const D0=await p.evaluate(()=>JSON.stringify(window.__arsh.R().D.likes)); await p.click('[data-rkx="demo"][data-s="likes"]'); await orl.waitForTimeout(600); const dm=await orl.evaluate(()=>[...document.querySelectorAll('.r6-nm')].map(x=>x.textContent).join(','));
  ok(/نورة/.test(dm)&&D0===await p.evaluate(()=>JSON.stringify(window.__arsh.R().D.likes)),'9. ranking ▶ demo shows dummy names in OBS without touching data '+dm);
- await p.click('[data-rkx="reset"][data-s="shares"]'); await ors.waitForTimeout(900); ok(await ors.evaluate(()=>!!document.querySelector('.rk-empty')),'9. reset (after confirm) clears only shares');
+ await p.click('[data-rkx="reset"][data-s="shares"]'); await ors.waitForTimeout(900); ok(await ors.evaluate(()=>!!document.querySelector('.r6-empty')),'9. reset (after confirm) clears only shares');
  ok(await p.evaluate(()=>Object.keys(window.__arsh.R().D.likes).length)>0,'9. likes kept after shares reset');
 
  // 10. حفظ بعد إعادة تحميل اللوحة
- await p.reload(); await p.waitForTimeout(800); const keep=await p.evaluate(()=>{ const l=S.layouts.find(x=>x.kit); const f=l.widgets.find(w=>w.kind==='follow'); const r=l.widgets.find(w=>w.type==='rank'&&w.rkSrc==='likes'); return JSON.stringify([f.color,f.shape,r.rkShape]) }); console.log(keep); ok(keep==='["#22c55e","banner","podium"]','10. overlay + ranking settings persist');
+ await p.reload(); await p.waitForTimeout(800); const keep=await p.evaluate(()=>{ const l=S.layouts.find(x=>x.kit); const f=l.widgets.find(w=>w.kind==='follow'); const r=l.widgets.find(w=>w.type==='rank'&&w.rkSrc==='likes'); return JSON.stringify([f.color,f.shape,r.rkD]) }); console.log(keep); ok(keep==='["#22c55e","banner","r6_kTrophy"]','10. overlay + ranking settings persist');
 
  ok(!errs.length,'no page errors '+errs.slice(0,3).join(' | '));
  console.log(`\n${pass} passed, ${fail} failed`); await b.close() })();

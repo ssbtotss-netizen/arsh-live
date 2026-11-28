@@ -50,6 +50,7 @@ export function roomEvent(R,ev,now){
  if(ev.id){ if(R.seen.has(ev.id)) return {out:[],logs:[],dup:true}; R.seen.set(ev.id,now); if(R.seen.size>20000) seenPrune(R.seen,now) }
  ev.t=ev.t||now;
  applyEvent(R.D,R.H,ev);
+ const topEv=roomTopChange(R,ev,now);
  const out=[{t:"event",ev}];
  const logs=subathonOnEvent(R.C.subathon,ev,now,R.D.tot); keep(R,logs);
  R.C.latest=R.C.latest||{}; latestOnEvent(R.C.latest,ev,now);
@@ -66,7 +67,7 @@ export function roomEvent(R,ev,now){
  if(gdiag){ const mine=logs.filter(l=>l.eventId===ev.id), ms=mine.reduce((a,l)=>a+(+l.deltaMs||0),0), capped=mine.some(l=>l.requestedMs!==l.deltaMs);
   const it=glogPush(R.C,gdiag,{ms,why:ms?"":giftWhy(R.C.subathon,ev)}); if(capped) it.why="وصل السبثون للحد الأقصى — أُضيف جزء من الوقت"; out.push({t:"glog",it}) }
  if(logs.length) out.push({t:"clock",C:R.C,now,logs});
- roomAlerts(R,ev,logs,now,out); roomSounds(R,ev,logs,now,out);
+ roomAlerts(R,ev,logs,now,out); roomSounds(R,ev,logs,now,out); if(topEv) roomSounds(R,topEv,[],now,out);
  botOut(R,ev,now,out);
  return {out,logs};
 }
@@ -94,6 +95,8 @@ function roomAutoMod(R,ev,now,out){ if(ev.type!=="comment"||ev.test) return; con
 /* ===== مكتبة الأصوات: القرار هنا (مصدر واحد) — رابط OBS يشغّل فقط ===== */
 function roomSoundCfg(R){ const raw=R.botCfg&&R.botCfg.sounds; if(!raw) return null; if(R.SNDraw!==raw){ R.SNDraw=raw; R.SNDc=sndCfg(raw) } R.SND=R.SND||sndNewState(); return R.SNDc }
 function roomSoundGoals(R){ const L=R.botCtx&&R.botCtx.layout, v=R.D&&R.D.tot?R.D.tot.likes:0; return (L&&Array.isArray(L.widgets)?L.widgets:[]).filter(w=>w&&w.type==="goal"&&+w.target>0).map(w=>({id:"lk:"+w.id+":"+w.target,kind:"likes",target:+w.target,value:v})) }
+/** تغيّر المتصدّر في التكبيس أو الدعم ← حدث «rank_top» لصوت التتويج (من مكتبة الأصوات) */
+function roomTopChange(R,ev,now){ if(ev.type!=="like"&&ev.type!=="gift") return null; const sc=ev.type==="like"?"likes":"gifts", B=R.D&&R.D[sc]; if(!B) return null; let top=null; for(const r of Object.values(B)) if(!top||r.v>top.v) top=r; R.TOP=R.TOP||{}; const prev=R.TOP[sc]; R.TOP[sc]=top&&top.k; if(!top||!prev||prev===top.k) return null; return {id:"rt:"+sc+":"+top.k+":"+now,type:"rank_top",scope:sc,user:{id:top.k,name:top.name,avatar:top.av},test:!!ev.test} }
 function roomSounds(R,ev,logs,now,out){ const c0=roomSoundCfg(R), c=c0&&c0.on?c0:null; R.SND=R.SND||sndNewState(); if(!c&&!(logs&&logs.length)) return; try{
   const ac=roomAlertCfg(R), ctx={totalLikes:R.D&&R.D.tot?R.D.tot.likes:0,goals:roomSoundGoals(R),explore:!!R.explore,rates:ac&&ac.don&&ac.don.rates};
   const items=[...(ev&&c?sndOnEvent(c,R.SND,ev,now,ctx):[]),...sndOnLogs(c,R.SND,logs||[],now,{rules:R.C&&R.C.subathon&&R.C.subathon.rules&&R.C.subathon.rules.list,soundsOff:R.C&&R.C.subathon&&R.C.subathon.soundsOff})]; if(items.length) out.push({t:"snd",items}) }catch(e){} }

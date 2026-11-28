@@ -3,7 +3,11 @@
 // كل الخيارات مفاتيح rk* في العنصر نفسه، والتصاميم الجاهزة/المحفوظة مجرد مجموعة قيم لهذه المفاتيح.
 import { View } from "./view.js";
 import { esc, avatar } from "./defs.js";
+import { R6_BY_ID, R6_LEGACY } from "./rank60.js";
+import { donorTotals, defaultDonCfg } from "./donations.js";
 
+/** التصميم V5 الفعلي: المختار، أو بديل آمن للتصاميم القديمة الجاهزة (تصاميم المستخدم المخصصة تبقى كما هي) */
+export function rkV5Of(w){ if(w.rkD&&R6_BY_ID[w.rkD]) return w.rkD; if(w.rkLegacy) return ""; const d=w.rkDesign; if(d&&String(d).startsWith("my_")) return ""; return R6_LEGACY[d||"def"]||"" }
 export const RK_SOURCES={
  likes:{label:"أعلى الإعجابات",icon:"heart",scope:"likes"},
  gifts:{label:"أفضل الداعمين",icon:"coin",scope:"gifts"},
@@ -11,6 +15,7 @@ export const RK_SOURCES={
  shares:{label:"أفضل المشاركات",icon:"share",scope:"shares"},
  lastgift:{label:"آخر هدية",icon:"gift",scope:"gifts",recent:true},
  weekgift:{label:"أعلى هدية في الأسبوع",icon:"coin",scope:null},
+ don:{label:"داعمو الدونيشن",icon:"money",scope:null},
 };
 const ICONS={heart:'<svg viewBox="0 0 24 22"><path fill="#ff3d71" d="M12 21s-9-5.6-9-12A5 5 0 0 1 12 5a5 5 0 0 1 9 4c0 6.4-9 12-9 12z"/></svg>',coin:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#f6c94a"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="#b7791f" stroke-width="1.6"/></svg>',star:'<svg viewBox="0 0 24 24"><path fill="#fde047" d="m12 2 3 7 7 .6-5.4 4.7L18 21l-6-3.6L6 21l1.4-6.7L2 9.6 9 9z"/></svg>',share:'<svg viewBox="0 0 24 24"><path fill="#38bdf8" d="M14 4v4C6 9 3 14 2 20c3-4 7-6 12-6v4l8-7z"/></svg>',gift:'<svg viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="12" rx="2" fill="#a855f7"/><rect x="2" y="6" width="20" height="4" rx="1.5" fill="#c084fc"/><path d="M12 6v15" stroke="#fde68a" stroke-width="2.4"/></svg>'};
 
@@ -49,6 +54,7 @@ export function rkDemoRows(src,n){ return DEMO_N.slice(0,n).map((nm,i)=>({k:"d"+
 /** صفوف القائمة من بيانات البث الحقيقية */
 export function rkRows(w,src){ const D=(src&&src.D)||{}, n=Math.max(1,Math.min(10,+w.rkN||3)), s=w.rkSrc||"likes", top=o=>Object.values(o||{}).filter(r=>r&&r.v>0).sort((a,b)=>b.v-a.v).slice(0,n).map(r=>({k:r.k,name:r.name,av:r.av,v:r.v}));
  if(s==="likes") return top(D.likes); if(s==="gifts") return top(D.gifts); if(s==="shares") return top(D.shares);
+ if(s==="don"){ if(!src||!src.DN) return []; const cfg=src.DC||defaultDonCfg(), L=src.DN.list||[]; let cur=cfg.currency; if(!L.some(d=>d.currency===cur)&&L.length) cur=L[L.length-1].currency; return donorTotals(src.DN,cfg,{period:"session",currency:cur,now:Date.now()}).slice(0,n).map(r=>({k:r.k,name:r.name,av:r.av,v:r.v})) }
  if(s==="combo"){ const m={}; for(const [k,r] of Object.entries(D.likes||{})) m[k]={k,name:r.name,av:r.av,v:r.v}; for(const [k,r] of Object.entries(D.gifts||{})){ const x=m[k]||(m[k]={k,name:r.name,av:r.av,v:0}); x.v+=r.v; if(r.av) x.av=r.av } return top(m) }
  if(s==="lastgift") return (D.recentGifts||[]).slice(0,n).map(r=>({k:r.k,name:r.name,av:r.av,v:r.v}));
  if(s==="weekgift"){ const since=Date.now()-7*864e5, best={}; for(const h of (src&&src.H)||[]){ if((h.t||0)<since) continue; const b=best[h.k]; if(!b||h.v>b.v) best[h.k]={k:h.k,name:h.name,av:h.av,v:h.v} } return top(best) }
@@ -56,7 +62,7 @@ export function rkRows(w,src){ const D=(src&&src.D)||{}, n=Math.max(1,Math.min(1
 const fmtK=v=>v>=1e6?(v/1e6).toFixed(v>=1e7?0:1).replace(/\.0$/,"")+"M":v>=1e3?(v/1e3).toFixed(v>=1e4?0:1).replace(/\.0$/,"")+"K":String(Math.round(v));
 
 Object.assign(View.prototype,{
- applyRank(w,W,H){ ensureRkCSS(); const e=this.el, ed=this.opts.editor, o={...RK_DEFAULT,...w};
+ applyRank(w,W,H){ const v5=rkV5Of(w); if(v5){ this.rk=null; this.rkRowsFn=rkRows; this.applyR6({...w,rkD:v5},W,H); return } this.r6=null; ensureRkCSS(); const e=this.el, ed=this.opts.editor, o={...RK_DEFAULT,...w};
   e.className=`wd rk rk-${o.rkShape==="podium"?"pod":"list"} rk-o-${o.rkOrient==="h"?"h":"v"} rk-e-${o.rkEdge||"none"} rk-p-${o.rkPlate||"pill"}${ed?(" "+(w.locked?"locked":"")+(w.visible?"":" hid")+(this.opts.sel===w.id?" sel":"")):""}`;
   if(!ed) e.style.display=w.visible===false?"none":"";
   const S=e.style, set=(k,v)=>v?S.setProperty(k,v):S.removeProperty(k), c=x=>/^#[0-9a-f]{3,8}$/i.test(x||"")?x:"";
@@ -65,7 +71,7 @@ Object.assign(View.prototype,{
   const n=Math.max(1,Math.min(10,+o.rkN||3)), pod=o.rkShape==="podium";
   const u=pod?Math.min(H*.3,W/(Math.min(n,5)*1.25+.4)):(o.rkOrient==="h"?Math.min(H*.42,W/(n*2.6)):Math.min(H/(n*1.35+.3),W*.14)); set("--ru",u*(+o.rkScale||1)+"px");
   e.innerHTML=`<div class="rk-in" dir="${o.rkDir==="ltr"?"ltr":"rtl"}"></div>${ed?'<div class="rh"></div><div class="lockb">🔒</div>':""}`; this.rk={o,key:""} },
- refreshRank(src,force){ const R=this.rk; if(!R) return; const o=R.o, n=Math.max(1,Math.min(10,+o.rkN||3)); let rows=this.rkDemoUntil>Date.now()||this.opts.rkDemo?rkDemoRows(o.rkSrc,n):rkRows(o,src);
+ refreshRank(src,force){ if(this.r6) return this.refreshR6(src,force); const R=this.rk; if(!R) return; const o=R.o, n=Math.max(1,Math.min(10,+o.rkN||3)); let rows=this.rkDemoUntil>Date.now()||this.opts.rkDemo?rkDemoRows(o.rkSrc,n):rkRows(o,src);
   if(o.rkShape==="podium") rows=rows.slice(0,Math.min(n,5));
   const key=rows.map(r=>r.k+":"+r.v+":"+r.av).join("|"); if(key===R.key&&!force) return; R.key=key; const host=this.el.querySelector(".rk-in"); if(!host) return;
   const ic=ICONS[(RK_SOURCES[o.rkSrc]||RK_SOURCES.likes).icon], fr=o.rkFrame||"none", F=FR[fr]||{};
@@ -74,7 +80,7 @@ Object.assign(View.prototype,{
   if(!rows.length){ host.innerHTML=`<div class="rk-empty">${esc((RK_SOURCES[o.rkSrc]||{}).label||"")} — بانتظار أول تفاعل</div>`; return }
   if(o.rkShape==="podium"){ const order=[3,1,0,2,4].filter(i=>i<rows.length); host.innerHTML=order.map(i=>item(rows[i],i)).join("") }
   else host.innerHTML=rows.map(item).join("") },
- rkDemo(ms){ this.rkDemoUntil=Date.now()+(ms||12000); this.refreshRank(null,true); clearTimeout(this.rkDT); this.rkDT=setTimeout(()=>{ this.rkDemoUntil=0; this.refreshRank(this.opts.data?this.opts.data():null,true) },(ms||12000)+50) },
+ rkDemo(ms){ this.rkDemoUntil=Date.now()+(ms||12000); if(this.r6) this.r6Shuffle=(this.r6Shuffle||0)+1; this.refreshRank(null,true); clearTimeout(this.rkDT); this.rkDT=setTimeout(()=>{ this.rkDemoUntil=0; this.refreshRank(this.opts.data?this.opts.data():null,true) },(ms||12000)+50) },
 });
 
 export const FR_PUB=FR, rkFrameSVG=frameSVG, rkCrownSVG=crownSVG;
