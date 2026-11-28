@@ -86,7 +86,7 @@ function tkFmt(ms){ const s=Math.ceil(ms/1000), h=Math.floor(s/3600), m=Math.flo
 function tkBox(){ const st=TK?TK.state:"stopped", cd=st==="waiting"&&TK.retryAt?` <b class="tk-cd" data-tkcd>${tkFmt(tkLeft())}</b>`:"";
  return `<div class="tk-st tk-${st}" data-tkstate="${st}"><b>${TK_LBL[st]}</b>${cd}${TK&&TK.text&&st!=="connected"?`<div class="small">${esc(TK.text)}</div>`:TK&&st==="connected"?`<div class="small">${esc(TK.text)}</div>`:""}${TK&&TK.state==="waiting"&&TK.attempt?`<div class="small mut">محاولة ${TK.attempt} من ${TK.maxAttempts} — يمكنك الإيقاف في أي وقت</div>`:""}${TK&&TK.server?`<div class="small mut">ℹ️ السبب في إعدادات الخادم — أُبلغ المشرف (لوحة الإدارة)</div>`:""}</div>
  <div class="row" style="margin-top:6px"><button class="btn sm pri" data-tiktok ${tkBusy()?"disabled":""}>${st==="connecting"?"جاري الاتصال…":st==="waiting"?"بانتظار إعادة المحاولة…":st==="connected"?"متصل":"اتصال"}</button><button class="btn sm" data-tiktok-stop ${TK&&st!=="stopped"?"":"disabled"}>${st==="waiting"||st==="connecting"?"إلغاء":"فصل"}</button></div>` }
-function tkRefresh(){ document.querySelectorAll("[data-tkbox]").forEach(b=>b.innerHTML=tkBox()); setConn() }
+function tkRefresh(){ document.querySelectorAll("[data-tkbox]").forEach(b=>b.innerHTML=tkBox()); setConn(); if(typeof ttRefresh==="function") ttRefresh() }
 setInterval(()=>{ const el=document.querySelectorAll("[data-tkcd]"); if(!el.length) return; const l=tkLeft(); el.forEach(e=>e.textContent=tkFmt(l)) },1000);
 const SRC=()=>({D:R.D,H:R.H,C:R.C,skew,SO:S.socials,DN:R.DN,DC:S.donCfg,CHAT:R.CHAT,LG:R.logs||[]});
 const L=()=>S.layouts.find(l=>l.id===S.active);
@@ -111,6 +111,7 @@ function send(msg){
  if(msg.t==="sim"){ syncBots(); res=roomEvent(R,msg.ev,now) }
  else if(msg.t==="clock-op") res=roomClockOp(R,msg,now);
  else if(msg.t==="fx") res={out:[{t:"fx",fx:msg.fx}],logs:[]};
+ else if(msg.t==="kitdemo") res={out:[{t:"kitdemo",wid:msg.wid,ev:{...msg.ev,id:"demo:"+now,test:true}}],logs:[]};
  else if(msg.t==="session-op") res=roomSessionOp(R,msg,now);
  else if(msg.t==="stats-test") res=roomStats(R,msg.platform||"tiktok",msg.data||{},now); // نسخة العرض فقط: أرقام مشاهدين تجريبية للمعاينة والاختبار
  else return;
@@ -127,6 +128,7 @@ function receive(m,applied){
  else if(m.t==="event"){ if(m.ev.type==="gift"&&m.ev.big===undefined) m.ev.big=m.ev.value>=S.settings.bigGift; if(!applied){ applyEvent(R.D,R.H,m.ev); applyDonation(R.DN,m.ev); R.CHAT=R.CHAT||[]; { const cm=chatPush(R.CHAT,m.ev); if(cm&&cm.kind==="msg"){ S.chatShown=S.chatShown||{}; S.chatShown[cm.platform]=(S.chatShown[cm.platform]||0)+1 } }; R.C.tops=R.C.tops||{}; topsOnEvent(R.C.tops,m.ev,Date.now(),180); saveRoom() } if(!m.ev.test){ S.lastEv=S.lastEv||{}; S.lastEv[m.ev.platform||"tiktok"]=Date.now() } }
  else if(m.t==="clock"){ if(!applied){ R.C=m.C; saKeepShadow(); if(m.now) skew=m.now-Date.now(); for(const l of [...(m.logs||[])].reverse()) R.logs.unshift(l); R.logs.length=Math.min(R.logs.length,300); saveRoom() } }
  else if(m.t==="fx"){ /* عرض فوري */ }
+ else if(m.t==="kitdemo"){ deliver(allViews(),m,SRC()); return }
  else if(m.t==="status"){ if(m.text!==undefined||m.live!==undefined) liveStatus={live:!!m.live,text:m.text||liveStatus.text}; const prev=TK&&TK.state; if(m.tk) TK=m.tk; tkRefresh(); if(m.text&&!m.dup&&(!m.tk||m.tk.state!==prev||m.tk.state==="failed")) toast(m.text); return }
  else if(m.t==="bot"){ for(const it of m.items||[]){ S.botFeed.unshift(it); if(it.say) vpPush(it) } S.botFeed.length=Math.min(S.botFeed.length,120); deliver(allViews(),m,SRC()); if(S.page==="bots") softRefresh(); return }
  else if(m.t==="stats"){ if(R.C&&m.ST) R.C.stats=m.ST; if(S.page==="chatcfg") sbLiveRefresh(); return } // إحصائيات البث: الطبقات تقرأها في النبضة التالية
@@ -205,7 +207,7 @@ function overlayURL(l,only,acc){ if(CFG) return CFG.overlayURL(l.id,only,acc); c
 function copy(t){ (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast("تم النسخ")).catch(()=>{const a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();try{document.execCommand("copy");toast("تم النسخ")}catch(e){toast("انسخ يدوياً")}a.remove()}) }
 
 /* ---- الهيكل ---- */
-const PAGES=[["home","الرئيسية","🏠"],["academy","أكاديمية بطوط ستريم","🎓"],["live","الاتصال بالبث المباشر","📡"],["perf","مراقبة أداء البث","📈"],["sounds","مكتبة الأصوات","🔊"],["livechat","الشات المباشر والإدارة","💬"],["connections","مركز ربط البثوث","🔌"],["music","طلبات الأغاني","🎵"],["actions","الإجراءات التلقائية","⚡"],["community","المجتمعات والإشعارات","📣"],["bio","رابط البايو","🔗"],["poststats","إحصائيات نهاية البث","📊"],["billing","الاشتراك","💎"],["falerts","تنبيهات المتابعين","✦"],["alerts","إشعارات الدعم","🔔"],["donalerts","الدونيشن والآيرتات","💸"],["layouts","مكتبة تصاميم البث","🎨"],["dondiag","فحص اتصال الدونيشن","🩺"],["boards","قوائم الترتيب","🏆"],["likes","التكبيس والإعجابات","❤️"],["gifts","الدعم والهدايا","🎁"],["comments","التعليقات والتفاعلات","💬"],["bots","مركز البوتات والصوت","🤖"],["followers","عداد المتابعين","👥"],["rotations","القوائم المتناوبة","🔁"],["layers","الطبقات","🧩"],["latest","آخر التفاعلات","✨"],["library","مكتبة التصاميم","🎨"],["subathon","نظام السبثون","⏳"],["stlib","تصاميم مؤقت السابثون","⏱️"],["timers","مؤقتات البث","⏱️"],["duration","مدة البث","⏲️"],["chatcfg","إعدادات الشات","💬"],["donations","الدونيشن والتبرعات","💰"],["socials","حساباتي","🌐"],["stats","الإحصائيات والتقارير","📊"],["studio","استوديو البث","🎬"],["obs","روابط OBS","🔗"],["settings","الإعدادات","⚙️"],["account","حسابي","👤"]];
+const PAGES=[["home","الرئيسية","🏠"],["academy","أكاديمية بطوط ستريم","🎓"],["live","الاتصال بالبث المباشر","📡"],["perf","مراقبة أداء البث","📈"],["sounds","مكتبة الأصوات","🔊"],["livechat","الشات المباشر والإدارة","💬"],["connections","مركز ربط البثوث","🔌"],["music","طلبات الأغاني","🎵"],["actions","الإجراءات التلقائية","⚡"],["community","المجتمعات والإشعارات","📣"],["bio","رابط البايو","🔗"],["poststats","إحصائيات نهاية البث","📊"],["billing","الاشتراك","💎"],["falerts","تنبيهات المتابعين","✦"],["alerts","إشعارات الدعم","🔔"],["donalerts","الدونيشن والآيرتات","💸"],["layouts","مكتبة تصاميم البث","🎨"],["dondiag","فحص اتصال الدونيشن","🩺"],["boards","قوائم الترتيب","🏆"],["likes","التكبيس والإعجابات","❤️"],["gifts","الدعم والهدايا","🎁"],["comments","التعليقات والتفاعلات","💬"],["bots","مركز البوتات والصوت","🤖"],["followers","عداد المتابعين","👥"],["rotations","القوائم المتناوبة","🔁"],["layers","الطبقات","🧩"],["latest","آخر التفاعلات","✨"],["library","مكتبة التصاميم","🎨"],["subathon","نظام السبثون","⏳"],["stlib","تصاميم مؤقت السابثون","⏱️"],["timers","مؤقتات البث","⏱️"],["duration","مدة البث","⏲️"],["chatcfg","إعدادات الشات","💬"],["donations","الدونيشن والتبرعات","💰"],["socials","حساباتي","🌐"],["stats","الإحصائيات والتقارير","📊"],["studio","استوديو البث","🎬"],["overlays","التراكبات","🎛️"],["ranks","التصنيفات","🏆"],["obs","روابط OBS","🔗"],["settings","الإعدادات","⚙️"],["account","حسابي","👤"]];
 const ROADMAP=[["المرحلة 3","قوانين البث + مكتبة تصاميمها"],["المرحلة 4","التنبيهات، الأهداف الموسعة، التعليقات المباشرة، القارئ الصوتي"],["المرحلة 5","بوت الشات، التصويت، مشغل الموسيقى، التقارير"],["المرحلة 6","بطاقات الشكر، تيليجرام، الباقات، لوحة الإدارة"],["المرحلة 7","استكمال 50 تصميماً للقوائم وتحسين الأداء"]];
 function shell(){
  document.getElementById("root").innerHTML=`<div class="mobnav" id="mobnav">${PAGES.map(p=>`<button data-go="${p[0]}">${p[2]} ${p[1]}</button>`).join("")}</div>
@@ -371,6 +373,8 @@ function renderPage(soft){
  else if(p==="rlib"){ h=rlibHTML() }
  else if(p==="rotations"){ h=rotHTML() }
  else if(p==="stlib"){ h=stLibHTML() }
+ else if(p==="overlays"){ h=kitHTML() }
+ else if(p==="ranks"){ h=ranksHTML() }
  else if(p==="rblab"){ h=rblabHTML() }
  else if(p==="livechat"){ h=flcHTML() }
  else if(p==="bots"){ h=botsHTML() }
@@ -440,7 +444,7 @@ function renderPage(soft){
  if(p==="layouts") lyAfter();
  if(p==="socials") mountSocials();
  if(p==="donations") mountDonations();
- if(p==="duration") duMount(); if(p==="chatcfg") ccMount(); if(p==="sounds") sndMount(); if(p==="academy") acMount(); if(p==="rlib") rlibMount(); if(p==="rotations") rotMount(); if(p==="stlib") stLibMount(); if(p==="rblab") rblabMount(); if(p==="subathon") setTimeout(rbFillImgs,300); acInject(p); if(p==="livechat"){ const L=document.getElementById("flc-list"); if(L&&!FLCV().pause) L.scrollTop=L.scrollHeight; if(!S.connsAt&&CFG){ S.connsAt=Date.now(); connLoad() } }
+ if(p==="duration") duMount(); if(p==="chatcfg") ccMount(); if(p==="sounds") sndMount(); if(p==="academy") acMount(); if(p==="rlib") rlibMount(); if(p==="rotations") rotMount(); if(p==="stlib") stLibMount(); if(p==="overlays") kitMount(); if(p==="ranks") ranksMount(); ttMount(); if(p==="rblab") rblabMount(); if(p==="subathon") setTimeout(rbFillImgs,300); acInject(p); if(p==="livechat"){ const L=document.getElementById("flc-list"); if(L&&!FLCV().pause) L.scrollTop=L.scrollHeight; if(!S.connsAt&&CFG){ S.connsAt=Date.now(); connLoad() } }
  if(p==="subathon"){ const sw=l.widgets.find(w=>w.type==="subathon"&&w.id===S.saW)||l.widgets.find(w=>w.type==="subathon"); if(sw) mountClockPreview("sa-pv",sw) }
  setConn();
 }

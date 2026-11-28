@@ -45,6 +45,8 @@ export const TYPES={
  battle:{label:"تحدي الفريقين",icon:"⚔️",title:"تحدي الفريقين",listens:[],board:false,bt:true},
  rotator:{label:"القوائم المتناوبة",icon:"🔁",title:"",listens:[],board:false,rot:true,tick:true},
  rcard:{label:"نص / شعار / إعلان",icon:"🪧",title:"",listens:[],board:false,rc:true},
+ kit:{label:"تراكب (تنبيه/جرة/شريط…)",icon:"🎛️",title:"",listens:[],board:false,kit:true,tick:true},
+ rank:{label:"تصنيف (توب)",icon:"🏆",title:"",listens:[],board:false,rank:true},
 };
 /** «آخر دعم» (بطاقة Basic) و«آخر 5 داعمين» */
 export const DC_DEFAULTS={lcBadge:"آخر دعم",lcThx:"شكراً على دعمك",lcShowBadge:true,lcShowName:true,lcShowSym:true,lcShowThx:true,

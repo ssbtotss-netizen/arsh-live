@@ -15,17 +15,18 @@ export function applyEvent(D,H,ev){
  else if(ev.type==="comment"){ if(!base) return; const r=D.comments[k]||(D.comments[k]={...base,v:0}); r.v+=1; D.tot.comments++; D.feed.unshift({name:base.name,text:String(ev.text||"").slice(0,200),t:Date.now()}); D.feed.length=Math.min(D.feed.length,60); inter(1) }
  else if(ev.type==="follow"){ if(!base) return; D.tot.follows++; D.recentFollows=D.recentFollows.filter(x=>x.k!==k); D.recentFollows.unshift({...base,v:0,t:ev.t||Date.now()}); D.recentFollows.length=Math.min(D.recentFollows.length,30) }
  else if(ev.type==="subscribe"){ D.tot.subs++ }
- else if(ev.type==="share"){ D.tot.shares=(D.tot.shares||0)+1 }
+ else if(ev.type==="share"){ D.tot.shares=(D.tot.shares||0)+1; if(base){ D.shares=D.shares||{}; const r=D.shares[k]||(D.shares[k]={...base,v:0}); r.v+=1; if(base.av) r.av=base.av } }
  else if(ev.type==="reset"){ const s=ev.scope||"all";
    if(s==="likes"||s==="all"){D.likes={};D.tot.likes=0}
    if(s==="gifts"||s==="all"){D.gifts={};D.tot.gifts=0;D.tot.giftCount=0;D.recentGifts=[];D.giftBy={};D.giftTot={}}
    if(s==="comments"||s==="all"){D.comments={};D.tot.comments=0;D.feed=[]}
    if(s==="interact"||s==="all"){D.interact={}}
-   if(s==="follows"||s==="all"){D.recentFollows=[];D.tot.follows=0} }
+   if(s==="follows"||s==="all"){D.recentFollows=[];D.tot.follows=0}
+   if(s==="shares"||s==="all"){D.shares={};D.tot.shares=0} }
  else if(ev.type==="shuffle"){ const b=D[ev.scope]; if(!b||Array.isArray(b)) return; const arr=Object.values(b).sort((a,b)=>b.v-a.v); if(arr.length<2) return; const pick=arr[1+Math.floor(Math.random()*(arr.length-1))]; const add=arr[0].v-pick.v+1+Math.floor(Math.random()*20); pick.v+=add; if(ev.scope==="likes")D.tot.likes+=add; if(ev.scope==="gifts")D.tot.gifts+=add; }
 }
 /** أي القوائم تتأثر بحدث reset/shuffle */
-export const SCOPE_OF={likes:["likes","interact"],gifts:["gifts","recentGifts","interact"],comments:["comments","interact"],interact:["interact"],follows:["recentFollows"]};
+export const SCOPE_OF={likes:["likes","interact"],gifts:["gifts","recentGifts","interact"],comments:["comments","interact"],interact:["interact"],follows:["recentFollows"],shares:["shares"]};
 
 const lbColl=typeof Intl!=="undefined"&&Intl.Collator?new Intl.Collator():null; // نفس نتيجة localeCompare() بلا معاملات — لكن بمقارن واحد مُعاد استخدامه (أسرع بكثير)
 const lbCmp=(a,b)=>b.v-a.v||(lbColl?lbColl.compare(String(a.name),String(b.name)):String(a.name).localeCompare(String(b.name)));
