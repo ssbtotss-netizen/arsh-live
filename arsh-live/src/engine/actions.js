@@ -3,7 +3,7 @@
 import { normAr } from "./bots.js";
 
 export const ACT_TRIGGERS=[["gift","هدية محددة"],["giftValue","قيمة هدية (نقاط)"],["follow","متابعة"],["likes","كل عدد من اللايكات"],["share","مشاركة"],["comment","أي تعليق"],["keyword","كلمة في التعليق"],["command","أمر شات (!أمر)"],["donation","دونيشن (مبلغ)"],["subscribe","اشتراك"],["goal","تحقيق هدف"],["join","دخول مشاهد"]];
-export const ACT_TYPES=[["sound","تشغيل صوت"],["video","عرض فيديو"],["gif","عرض GIF"],["image","عرض صورة"],["text","عرض نص"],["tts","قراءة صوتية TTS"],["reply","رد في الشات (على الشاشة)"],["subAdd","زيادة السابثون"],["subSub","خصم السابثون"],["goalAdd","تحديث هدف"],["celebrate","تشغيل احتفال"],["discord","إشعار Discord"],["telegram","إشعار Telegram"],["songAdd","إضافة أغنية"],["songSkip","تخطي أغنية"]];
+export const ACT_TYPES=[["alert","عرض آيرت من المكتبة"],["sound","تشغيل صوت"],["video","عرض فيديو"],["gif","عرض GIF"],["image","عرض صورة"],["text","عرض نص"],["tts","قراءة صوتية TTS"],["reply","رد في الشات (على الشاشة)"],["subAdd","زيادة السابثون"],["subSub","خصم السابثون"],["goalAdd","تحديث هدف"],["celebrate","تشغيل احتفال"],["discord","إشعار Discord"],["telegram","إشعار Telegram"],["songAdd","إضافة أغنية"],["songSkip","تخطي أغنية"]];
 export const ACT_PERMS=[["all","الجميع"],["followers","المتابعون"],["subs","المشتركون"],["mods","المشرفون"],["owner","صانع المحتوى"]];
 export const ACT_GOALS=[["likes","إجمالي اللايكات"],["giftsValue","نقاط الهدايا"],["follows","المتابعات الجديدة"],["donations","إجمالي الدونيشن"]];
 let actSeq=0;
@@ -45,8 +45,9 @@ export function actionsOnEvent(A,rules,ev,ctx){ const now=ctx.now||Date.now(), o
   const list=r.conds?.list||[]; const pass=!list.length||(r.conds.mode==="or"?list.some(c=>condOk(c,ev)):list.every(c=>condOk(c,ev)));
   if(!pass){ actLog(A,now,r,ev,[],false,"الشروط غير متحققة"); continue }
   if(r.cooldownSec&&A.last[r.id]&&now-A.last[r.id]<r.cooldownSec*1000){ actLog(A,now,r,ev,[],false,"وقت الانتظار لم ينتهِ"); continue }
+  const uk=String((ev.user&&(ev.user.id||ev.user.name))||ev.name||""); A.ulast=A.ulast||{}; if(r.userCooldownSec>0&&uk&&A.ulast[r.id+":"+uk]&&now-A.ulast[r.id+":"+uk]<r.userCooldownSec*1000){ actLog(A,now,r,ev,[],false,"انتظار المستخدم لم ينتهِ"); continue }
   const win=(A.win[r.id]||[]).filter(t=>now-t<60000); if(r.maxPerMin&&win.length>=r.maxPerMin){ A.win[r.id]=win; actLog(A,now,r,ev,[],false,"تجاوز حد التكرار في الدقيقة"); continue }
-  A.last[r.id]=now; win.push(now); A.win[r.id]=win;
+  A.last[r.id]=now; win.push(now); A.win[r.id]=win; if(r.userCooldownSec>0&&uk){ A.ulast[r.id+":"+uk]=now; const ks=Object.keys(A.ulast); if(ks.length>3000) for(const k of ks.slice(0,1000)) delete A.ulast[k] }
   const acts=(r.run==="first"?(r.actions||[]).slice(0,1):(r.actions||[])).map(a=>({...a,text:a.text!=null?fill(a.text,ev,m):a.text,mult:m.mult||1}));
   out.push({rule:r,actions:acts,ev,mult:m.mult||1});
  } return out }

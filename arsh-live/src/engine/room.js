@@ -13,7 +13,7 @@ import { sessionOnLive, sessionTick, sessionOnEvent } from "./poststats.js";
 import { actionsOnEvent, newActState, actLog } from "./actions.js";
 import { musicOnEvent, musicOp, newMusicState, defaultMusicCfg, musicSearch, musicAdd, musicNext, musicLog, musicAddedText } from "./music.js";
 import { botsOnEvent, botsTick, newBotState } from "./bots.js";
-import { alCfg, alFill, alNewState, alertsOnEvent, alertsOnLogs, alertsOnLive, alertsOnEnd, alertsManual, alLibTest } from "./alerts.js";
+import { alCfg, alFill, alNewState, alertsOnEvent, alertsOnLogs, alertsOnLive, alertsOnEnd, alertsManual, alLibTest, alVars } from "./alerts.js";
 import { giftStreak, glogPush } from "./giftstreak.js";
 import { modState, modApply, modPin, modCheck, modAutoState, modAutoCfg, modKey } from "./chatmod.js";
 import { chatMsgOf } from "./chat.js";
@@ -140,6 +140,7 @@ function roomActions(R,ev,now,out){ const rules=R.botCfg&&R.botCfg.actions; if(!
     case "sound": case "video": case "gif": case "image": case "text": case "celebrate":
      if(a.t!=="text"&&a.t!=="celebrate"&&!a.src){ a.ok=false; a.why="لا يوجد ملف/رابط"; break }
      media.push({id:"ac_"+f.rule.id+"_"+now+"_"+media.length,kind:a.t,src:a.src||"",text:a.text||"",dur:Math.max(1,Math.min(60,+a.dur||5)),vol:a.vol??80,pos:a.pos||"center",user:(f.ev.user&&f.ev.user.name)||f.ev.name||"",test:!!f.ev.test}); a.ok=true; break;
+    case "alert": { if(!a.alertId){ a.ok=false; a.why="لم يُختر آيرت"; break } const vars=alVars(f.ev); out.push({t:"alert",items:[{id:"act_"+f.rule.id+"_"+now,ruleId:"act:"+f.rule.id,alertId:String(a.alertId),event:"action",vars,over:{...(a.text?{sub:String(a.text)}:{}),...(+a.dur>0?{durationSec:Math.max(1,Math.min(600,+a.dur))}:{}),...(a.vol!=null?{volume:Math.max(0,Math.min(100,+a.vol))}:{})},priority:+f.rule.priority||5,at:now,test:!!f.ev.test,...(f.rule.screen?{screen:String(f.rule.screen)}:{})}]}); a.ok=true; break }
     case "tts": bot.push({id:"act_tts_"+f.rule.id+now,kind:"reply",bot:"actions",text:a.text||"",speech:a.text||"",show:false,say:true,user:{name:"⚡"},at:now}); a.ok=true; break;
     case "reply": bot.push({id:"act_rp_"+f.rule.id+now,kind:"reply",bot:"actions",text:a.text||"",show:true,say:false,user:{name:"⚡ "+f.rule.name},at:now}); a.ok=true; break;
     case "subAdd": case "subSub": { const ms=Math.round((+a.sec||0)*1000*(f.mult||1))*(a.t==="subSub"?-1:1); const lg=subathonOp(R.C.subathon,{op:"add",ms,source:"action",reason:"⚡ "+f.rule.name},now); a.ok=!!(lg&&lg.length); if(!a.ok) a.why="السابثون غير مشغّل"; else out.push({t:"clock",C:R.C,now,logs:lg}); break }

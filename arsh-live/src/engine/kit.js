@@ -3,6 +3,7 @@
 // البيانات حقيقية من أحداث البث، والتجربة (kitdemo) تُعرض فقط ولا تُحفظ في أي قائمة أو إحصائية.
 import { View } from "./view.js";
 import { esc, avatar } from "./defs.js";
+import { AL_LOVE_NAMES } from "./alerts.js";
 
 export const KIT_KINDS={
  follow:{label:"تنبيه المتابعة",icon:"👤",alert:true,ev:["follow"],badge:"متابع جديد"},
@@ -17,7 +18,13 @@ export const KIT_KINDS={
  fireworks:{label:"الألعاب النارية",icon:"🎆",ev:["gift","follow","subscribe"]},
  brb:{label:"سأعود قريبًا",icon:"⏸️",ev:[]},
  neon:{label:"نص نيون",icon:"✳️",ev:[]},
+ goal:{label:"هدف",icon:"🎯",ev:[]},
 };
+/** مصادر الأهداف — القيمة من بيانات البث الحقيقية ناقص نقطة البداية (gBase) */
+export const GOAL_SRC={follow:{label:"هدف المتابعة",unit:"متابع",icon:"👤",title:"هدف المتابعين"},love:{label:"هدف «أحبني»",unit:"أحبني",icon:"❤️",title:"هدف أحبني"},gifts:{label:"هدف الهدايا",unit:"كوينز",icon:"🎁",title:"هدف الدعم"},likes:{label:"هدف الإعجابات",unit:"إعجاب",icon:"👍",title:"هدف اللايكات"}};
+export const GOAL_SHAPES=[["bar","شريط"],["pill","كبسولة مضيئة"],["ring","حلقة"],["heart","قلب يتعبى"],["battery","بطارية"],["thermo","ميزان حرارة"],["image","صورتك (صمّم بنفسك)"]];
+export function goalRaw(src,D){ D=D||{}; const t=D.tot||{}; if(src==="follow") return +t.follows||0; if(src==="likes") return +t.likes||0; if(src==="gifts") return +t.gifts||0;
+ if(src==="love"){ let n=0; const N=D.giftNames||{}; for(const [k,c] of Object.entries(D.giftTot||{})){ const nm=String(N[k]||k).toLowerCase().trim(); if(AL_LOVE_NAMES.includes(nm)) n+=+c||0 } return n } return 0 }
 /** أشكال التنبيه («اختر شكل») — كل شكل تخطيط مختلف فعلياً */
 export const KIT_ALERT_SHAPES=[["glow","توهج ذهبي — صورة كبيرة واسم مضيء"],["card","بطاقة زجاجية"],["banner","شريط عريض"],["spot","صورة في الوسط والاسم تحتها"],["minimal","نص فقط"],["neonline","خط نيون سفلي"]];
 /** إطارات الصورة المتحركة المرتبطة بالأفاتار */
@@ -38,6 +45,7 @@ export const KIT_DEFAULTS={
  fireworks:{fwMin:99,fwFollow:false,fwSub:true,color:""},
  brb:{brbText:"سأعود قريبًا",brbSub:"لا تطلعون… راجعين بعد شوي",brbMin:5,color:"#4d8dff"},
  neon:{neonText:"رابط الدعم في البايو",color:"#ffffff",neonHand:true,neonFlicker:true},
+ goal:{gSrc:"follow",gTarget:100,gShape:"bar",color:"#22c55e",gAuto:true,gStep:100,gBase:0,gShowNum:true,gTitle:""},
 };
 export function kitDefaults(kind){ return {...(KIT_DEFAULTS[kind]||{})} }
 
@@ -78,6 +86,7 @@ Object.assign(View.prototype,{
   else if(k==="hearts") e.innerHTML=`<div class="kt-hearts kt-h-${o.hSide||"right"}"></div>`;
   else if(k==="fireworks") e.innerHTML=`<div class="kt-fw"></div>`;
   else if(k==="brb") e.innerHTML=`<div class="kt-brb"><i class="kt-brbg"></i><i class="kt-brring"></i><h2>${esc(o.brbText||"سأعود قريبًا")}</h2><p>${esc(o.brbSub||"")}</p><b class="kt-brcd"></b></div>`;
+  else if(k==="goal") this.goalBuild(o);
   else if(k==="neon") e.innerHTML=`<div class="kt-neon${o.neonFlicker!==false?" flick":""}" style="--nc:${kitCol(o.color)||"#fff"}"><span>${esc(o.neonText||"")}</span>${o.neonHand!==false?HAND:""}</div>`;
   if(e.firstElementChild) e.firstElementChild.dir=o.dir==="ltr"?"ltr":"rtl"; e.dataset.kdir=o.dir==="ltr"?"ltr":"rtl";
   if(ed) e.insertAdjacentHTML("beforeend",'<div class="rh"></div><div class="lockb">🔒</div>');
@@ -86,9 +95,10 @@ Object.assign(View.prototype,{
  refreshKit(src){ const K=this.kit; if(!K) return; this.kitSrc=src;
   if(K.k==="jar") this.jarSync(src);
   else if(K.k==="ticker"&&K.o.nwLive!==false){ const D=src&&src.D; const g=D&&D.recentGifts&&D.recentGifts[0]; const key=g?g.k:""; if(key!==K.tk){ K.tk=key; this.tickBuild(D) } }
+  else if(K.k==="goal") this.goalSync(src);
   else if(K.k==="brb"){ const cd=this.el.querySelector(".kt-brcd"); if(!cd) return; const end=(+K.o.brbAt||0)+(+K.o.brbMin||0)*60000; const left=end-Date.now()-(src&&src.skew||0); cd.textContent=K.o.brbAt&&K.o.brbMin>0?(left>0?`${Math.floor(left/60000)}:${String(Math.floor(left/1000)%60).padStart(2,"0")}`:"راجعين الحين!"):"" } },
  /** حدث حقيقي أو تجربة */
- kitPush(ev,demo){ const K=this.kit; if(!K||!ev) return; const k=K.k, o=K.o; if(!(KIT_KINDS[k].ev||[]).includes(ev.type)) return;
+ kitPush(ev,demo){ const K=this.kit; if(!K||!ev) return; const k=K.k, o=K.o; if(k==="goal"&&demo&&ev.type==="goaldemo") return this.goalDemo(12000); if(!(KIT_KINDS[k].ev||[]).includes(ev.type)) return;
   if(!demo&&ev.id){ if(K.seen.has(ev.id)) return; K.seen.add(ev.id); if(K.seen.size>400) K.seen=new Set([...K.seen].slice(-200)) }
   if(KIT_KINDS[k].alert){
    if(ev.type==="like"){ const key=ev.user&&(ev.user.id||ev.user.name)||"?", L=K.last[key]||(K.last[key]={n:0,t:0}); L.n+=Math.max(1,+ev.count||1); if(L.n<(+o.likeMin||1)&&!demo) return; if(Date.now()-L.t<15000&&!demo) return; ev={...ev,count:L.n}; L.n=0; L.t=Date.now() }
@@ -110,6 +120,28 @@ Object.assign(View.prototype,{
   kA(box,IN,{duration:600,easing:"cubic-bezier(.2,.9,.3,1)"}); const av=box.querySelector(".kt-av"); kA(av,[{transform:"scale(.6) rotate(-20deg)"},{transform:"none"}],{duration:700,delay:120,easing:"cubic-bezier(.3,1.5,.5,1)"});
   kA(box.querySelector(".kt-nm"),[{opacity:0,letterSpacing:".2em"},{opacity:1,letterSpacing:"0"}],{duration:600,delay:250});
   return new Promise(r=>setTimeout(()=>{ const a=kA(box,[{opacity:1,transform:"none"},{opacity:0,transform:en==="slide"?"translateX(-30%)":"scale(.9)"}],{duration:450,easing:"ease-in"}); setTimeout(()=>{ box.remove(); r() },470) },d)) },
+ /* ---- الأهداف ---- */
+ goalBuild(o){ const G=GOAL_SRC[o.gSrc]||GOAL_SRC.follow, sh=o.gShape||"bar", u="kg"+Math.random().toString(36).slice(2,7), img=o.gImg&&/^data:image\/(png|jpeg|webp|gif);/.test(o.gImg)?o.gImg:"";
+  const title=`<div class="kg-hd"><span class="kg-ic">${G.icon}</span><b class="kg-t">${esc(o.gTitle||G.title)}</b></div>`, num=`<div class="kg-num"><b class="kg-v">0</b><span>/</span><b class="kg-tg">0</b>${o.gShowNum!==false?`<em>${esc(G.unit)}</em>`:""}</div>`;
+  let body="";
+  if(sh==="bar"||sh==="pill") body=`<div class="kg-bar"><i class="kg-fill"></i><i class="kg-shine"></i></div>`;
+  else if(sh==="ring") body=`<svg class="kg-ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" class="kg-trk"/><circle cx="50" cy="50" r="42" class="kg-prg" pathLength="100"/></svg>`;
+  else if(sh==="heart") body=`<svg class="kg-shape" viewBox="0 0 100 92"><defs><clipPath id="${u}"><path d="M50 90S4 62 4 30A23 23 0 0 1 50 16a23 23 0 0 1 46 14c0 32-46 60-46 60z"/></clipPath></defs><path d="M50 90S4 62 4 30A23 23 0 0 1 50 16a23 23 0 0 1 46 14c0 32-46 60-46 60z" fill="rgba(255,255,255,.12)" stroke="#fff" stroke-width="2.5"/><g clip-path="url(#${u})"><rect class="kg-lvl" x="0" y="92" width="100" height="92" fill="var(--kc)"/><path class="kg-wave" d="M0 0q12-5 25 0t25 0 25 0 25 0 25 0v6H0z" fill="var(--kc)"/></g></svg>`;
+  else if(sh==="battery") body=`<div class="kg-batt"><div class="kg-bcells">${Array.from({length:10},()=>"<i></i>").join("")}</div><b class="kg-bcap"></b></div>`;
+  else if(sh==="thermo") body=`<div class="kg-th"><div class="kg-tube"><i class="kg-fill"></i></div><i class="kg-bulb"></i></div>`;
+  else if(sh==="image") body=img?`<div class="kg-img"><img class="kg-ie" src="${img}" alt=""><div class="kg-im"><img src="${img}" alt=""></div></div>`:`<div class="kg-noimg">ارفع صورة من «صمّم بنفسك»</div>`;
+  this.el.innerHTML=`<div class="kg kgs-${sh}">${title}${body}${num}<div class="kg-fx"></div></div>`; this.goal={last:-1,done:false} },
+ goalSync(src){ const g=this.goal; if(!g) return; const o=this.kit.o; let tgt=Math.max(1,+o.gTarget||100); const raw=goalRaw(o.gSrc,src&&src.D), v=Math.max(0,raw-(+o.gBase||0)+(this.goalDemoV||0));
+  if(o.gAuto&&v>=tgt){ const st=Math.max(1,+o.gStep||tgt); tgt=tgt+Math.ceil((v-tgt+1)/st)*st }
+  const key=v+"/"+tgt; if(key===g.key) return; const prevV=g.v; g.key=key; g.v=v; const p=Math.max(0,Math.min(1,v/tgt)), e=this.el;
+  e.querySelector(".kg-v").textContent=v.toLocaleString("en-US"); e.querySelector(".kg-tg").textContent=tgt.toLocaleString("en-US");
+  e.style.setProperty("--kp",String(p)); const prg=e.querySelector(".kg-prg"); if(prg) prg.style.strokeDasharray=`${p*100} 100`;
+  const lvl=e.querySelector(".kg-lvl"), wv=e.querySelector(".kg-wave"); if(lvl){ const y=92-p*92; lvl.setAttribute("y",String(y)); if(wv) wv.setAttribute("transform",`translate(0 ${y-5})`) }
+  e.querySelectorAll(".kg-bcells i").forEach((c,i)=>c.classList.toggle("on",i<Math.round(p*10)));
+  const reached=!o.gAuto&&v>=tgt; e.querySelector(".kg").classList.toggle("done",reached);
+  if(prevV!=null&&v>prevV&&g.lastT!==tgt&&(reached||(o.gAuto&&tgt>(g.tg||tgt)))) this.goalCheer(); g.tg=tgt; if(reached) g.lastT=tgt },
+ goalCheer(){ const host=this.el.querySelector(".kg-fx"); if(!host) return; for(let i=0;i<40;i++){ const c=["#f6c94a","#22c55e","#ff3d71","#4d8dff","#fff"][i%5], p=kitFx(host,"kt-pt",`left:50%;top:50%;background:${c};color:${c}`,1800); const a=Math.random()*Math.PI*2, d=kR(60,180); kA(p,[{transform:"translate(-50%,-50%)",opacity:1},{transform:`translate(calc(-50% + ${Math.cos(a)*d}px),calc(-50% + ${Math.sin(a)*d}px))`,opacity:0}],{duration:1500,easing:"cubic-bezier(.1,.7,.3,1)"}) } },
+ goalDemo(ms){ const o=this.kit.o, tgt=Math.max(1,+o.gTarget||100), t0=Date.now(), dur=ms||12000; clearInterval(this.goalDT); this.goalDT=setInterval(()=>{ const t=(Date.now()-t0)/dur; if(t>=1){ clearInterval(this.goalDT); this.goalDemoV=0; this.goalSync(this.kitSrc); return } this.goalDemoV=Math.round(Math.min(1,t*1.15)*tgt); this.goalSync(this.kitSrc) },200) },
  /* ---- الجرة ---- */
  jarBuild(o,W,H){ const J=JAR_SVG[o.jar]||JAR_SVG.heart, u="kj"+Math.random().toString(36).slice(2,7), e=this.el;
   e.innerHTML=`<div class="kt-jar kt-j-${o.jar||"heart"}" style="--js:${Math.max(.4,Math.min(1.4,(+o.jarSize||140)/140))};--gs:${Math.max(.5,Math.min(2,(+o.giftSize||100)/100))};--sway:${Math.max(0,Math.min(200,+o.sway??100))/100};--rope:${kitCol(o.rope)||"#c69a5d"}">
@@ -216,6 +248,23 @@ const KIT_CSS=`
 @keyframes kt-bg{to{transform:rotate(8deg) scale(1.1)}}
 .kt-brring{position:absolute;width:42vmin;aspect-ratio:1;border-radius:50%;border:2px dashed color-mix(in srgb,var(--kc) 60%,transparent);animation:kt-spin 30s linear infinite}
 .kt-brb h2{position:relative;margin:0;font:900 clamp(28px,9vmin,120px)/1.1 "Alexandria",sans-serif;text-shadow:0 0 30px var(--kc)}.kt-brb p{position:relative;margin:0;font:500 clamp(14px,3vmin,36px)/1.4 "IBM Plex Sans Arabic",sans-serif;opacity:.85}.kt-brcd{position:relative;font:800 clamp(18px,5vmin,64px)/1 "Orbitron",monospace;color:var(--kc)}
+/* الأهداف */
+.kg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2.5%;color:#fff;font-family:var(--kff,"Alexandria",sans-serif)}
+.kg-hd{display:flex;align-items:center;gap:.4em;font:800 calc(var(--kfs)*.5)/1.1 "Alexandria",sans-serif;text-shadow:0 2px 8px rgba(0,0,0,.6)}.kg-ic{font-size:.9em}
+.kg-num{display:flex;align-items:baseline;gap:.3em;font:800 calc(var(--kfs)*.48)/1 "Alexandria",sans-serif;direction:ltr;text-shadow:0 2px 8px rgba(0,0,0,.6)}.kg-num span{opacity:.6}.kg-num em{font:600 .55em/1 "IBM Plex Sans Arabic",sans-serif;opacity:.8;font-style:normal;direction:rtl}.kg-v{color:var(--kc)}
+.kg-bar{position:relative;width:80%;height:calc(var(--kfs)*.55);border-radius:99px;background:rgba(10,14,22,.75);border:2px solid rgba(255,255,255,.25);overflow:hidden}
+.kg-bar .kg-fill{position:absolute;inset:0;transform-origin:100% 50%;transform:scaleX(var(--kp,0));background:linear-gradient(90deg,color-mix(in srgb,var(--kc) 70%,#fff),var(--kc));transition:transform .8s cubic-bezier(.2,.9,.3,1)}
+[data-kdir=ltr] .kg-bar .kg-fill{transform-origin:0 50%}
+.kg-shine{position:absolute;inset:0;background:linear-gradient(110deg,transparent 40%,rgba(255,255,255,.45) 50%,transparent 60%) -200% 0/200% 100% no-repeat;animation:kg-sh 3s linear infinite}@keyframes kg-sh{to{background-position:200% 0}}
+.kgs-pill .kg-bar{height:calc(var(--kfs)*.75);box-shadow:0 0 18px color-mix(in srgb,var(--kc) 60%,transparent);border-color:var(--kc)}
+.kg-ring{width:auto;height:52%;aspect-ratio:1}.kg-trk{fill:none;stroke:rgba(255,255,255,.15);stroke-width:9}.kg-prg{fill:none;stroke:var(--kc);stroke-width:9;stroke-linecap:round;transform:rotate(-90deg);transform-origin:50% 50%;transition:stroke-dasharray .8s;filter:drop-shadow(0 0 6px var(--kc))}
+.kg-shape{height:55%;width:auto;filter:drop-shadow(0 4px 12px rgba(0,0,0,.5))}.kg-lvl,.kg-wave{transition:all .8s}.kg-wave{animation:kg-wv 2s linear infinite}@keyframes kg-wv{to{translate:-25px 0}}
+.kg-batt{position:relative;width:62%;height:34%;border:4px solid #fff;border-radius:14px;padding:4px}.kg-bcap{position:absolute;right:-14px;top:30%;width:10px;height:40%;background:#fff;border-radius:0 4px 4px 0}[data-kdir=rtl] .kg-bcap{right:auto;left:-14px;border-radius:4px 0 0 4px}
+.kg-bcells{display:flex;gap:4px;height:100%}.kg-bcells i{flex:1;border-radius:5px;background:rgba(255,255,255,.08);transition:background .4s}.kg-bcells i.on{background:var(--kc);box-shadow:0 0 8px var(--kc)}
+.kg-th{position:relative;height:55%;width:calc(var(--kfs)*.9);display:flex;flex-direction:column;align-items:center}.kg-tube{position:relative;flex:1;width:45%;border:3px solid #fff;border-bottom:0;border-radius:99px 99px 0 0;overflow:hidden;background:rgba(255,255,255,.08)}.kg-tube .kg-fill{position:absolute;left:0;right:0;bottom:0;height:calc(var(--kp,0)*100%);background:var(--kc);transition:height .8s}.kg-bulb{width:100%;aspect-ratio:1;border-radius:50%;background:var(--kc);border:3px solid #fff;margin-top:-6px;box-shadow:0 0 14px var(--kc)}
+.kg-img{position:relative;height:58%;aspect-ratio:1}.kg-img img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.kg-ie{filter:grayscale(1) brightness(.35);opacity:.8}.kg-im{position:absolute;inset:0;clip-path:inset(calc((1 - var(--kp,0))*100%) 0 0 0);transition:clip-path .8s}.kg-im img{filter:drop-shadow(0 0 8px var(--kc))}
+.kg-noimg{font:600 calc(var(--kfs)*.3)/1.4 "IBM Plex Sans Arabic",sans-serif;opacity:.7;border:2px dashed rgba(255,255,255,.3);padding:1em;border-radius:12px}
+.kg.done .kg-hd::after{content:" ✓";color:var(--kc)}.kg-fx{position:absolute;inset:0;pointer-events:none}
 /* نص نيون */
 .kt-neon{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:.5em;white-space:nowrap;font:800 calc(var(--kfs)*.62)/1.2 "Alexandria",sans-serif;color:#fff;text-shadow:0 0 4px #fff,0 0 12px var(--nc),0 0 28px var(--nc),0 0 52px var(--nc)}
 .kt-neon .kt-hand{height:1.1em;color:#fff;filter:drop-shadow(0 0 6px var(--nc)) drop-shadow(0 0 14px var(--nc));animation:kt-pt 1.2s ease-in-out infinite}
