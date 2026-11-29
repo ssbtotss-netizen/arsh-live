@@ -2,7 +2,7 @@
 const RK_ORDER=["likes","gifts","combo","shares","don","lastgift","weekgift"];
 const RK_SCOPE_LBL={likes:"الإعجابات",gifts:"الهدايا",shares:"المشاركات",all:"كل البيانات"};
 function rkW(src){ const l=kitLay(); let w=l.widgets.find(x=>x.type==="rank"&&x.rkSrc===src); S.rkV=S.rkV||{};
- if(!w) w=S.rkV[src]||(S.rkV[src]=Object.assign(newWidget("rank",{...RK_DEFAULT,...rkPresetVals(RK_PRESETS[src==="likes"||src==="combo"?1:src==="gifts"?2:src==="shares"?1:0]),rkSrc:src,rkD:{likes:"r6_rFacet",gifts:"r6_kThrone",combo:"r6_sGlass",shares:"r6_gHolo",don:"r6_rMarble",lastgift:"r6_gFeed",weekgift:"r6_kTrophy"}[src]||"",rkN:5,x:0,y:0,w:1,h:1,name:RK_SOURCES[src].label}),{visible:true})); return w }
+ if(!w) w=S.rkV[src]||(S.rkV[src]=Object.assign(newWidget("rank",{...RK_DEFAULT,...rkPresetVals(RK_PRESETS[src==="likes"||src==="combo"?1:src==="gifts"?2:src==="shares"?1:0]),rkSrc:src,rkD:{likes:"l7_crystalEye",gifts:"l7_royalGold",combo:"l8_ghostGlass",shares:"l8_gaming",don:"l8_black",lastgift:"l8_goldSignature",weekgift:"l7_diamond"}[src]||"",rkN:5,x:0,y:0,w:1,h:1,name:RK_SOURCES[src].label}),{visible:true})); return w }
 /** التصاميم المحفوظة: عنصر مخفي داخل مشهد التراكبات (الإعدادات العامة صغيرة الحجم) */
 function rkStore(create){ const l=kitLayReal(); let w=l&&l.widgets.find(x=>x.type==="kit"&&x.kind==="store"); if(!w&&create){ w=newWidget("kit",{kind:"store",x:0,y:0,w:.01,h:.01,name:"تصاميم التصنيفات المحفوظة",rkDesigns:[]}); w.visible=false; if(!kitReal(w)) return null } return w }
 function rkUrlRefresh(src){ const i=document.querySelector(`[data-rkurl="${src}"]`); if(i) i.value=kitURL(rkW(src)) }
@@ -26,9 +26,9 @@ function ranksHTML(){ const l=kitLay();
   </div></div>` }).join("")}</div>
   <p class="mut small" style="margin-top:10px">ℹ️ «تصفير البيانات» يمسح نقاط هذه القائمة فقط بعد التأكيد. التجربة ▶ تعرض أسماء وصور وهمية 12 ثانية ولا تُحفظ.</p>` }
 let rkIO=null;
-function ranksMount(){ if(rkIO) rkIO.disconnect(); rkIO=new IntersectionObserver(es=>es.forEach(e=>{ const h=e.target; if(e.isIntersecting) rkMountPv(h); else kitUnmountPv(h) }),{rootMargin:"100px"}); document.querySelectorAll("[data-rkpv]").forEach(h=>rkIO.observe(h)) }
+function ranksMount(){ dpvObserve("ranks","[data-rkpv]",rkMountPv,kitUnmountPv) }
 function rkStage(host,w,W,H,opts){ const stg=document.createElement("div"); stg.style.cssText=`position:absolute;left:0;top:0;width:${W}px;height:${H}px;transform-origin:0 0`; host.style.position=host.style.position||"relative"; host.innerHTML=""; host.appendChild(stg);
- const s=Math.min(host.clientWidth/W,host.clientHeight/H)||1; stg.style.transform=`scale(${s})`; stg.style.left=Math.max(0,(host.clientWidth-W*s)/2)+"px"; stg.style.top=Math.max(0,(host.clientHeight-H*s)/2)+"px";
+ dpvFit(host,stg,W,H);
  const v=new View({...w,x:0,y:0,w:1,h:1,visible:true},{w:W,h:H},{data:SRC,mute:true,...(opts||{})}); stg.appendChild(v.el); v.refresh(SRC(),true); host.__v=v; liveViews.add(v); return v }
 function rkMountPv(host){ if(host.__v) return host.__v; const src=host.dataset.rkpv, w=rkW(src); const v=rkStage(host,w,960,420); if(!rkRows(w,SRC()).length) v.rkDemo(4000); return v }
 function rkRemount(src){ const h=document.querySelector(`[data-rkpv="${src}"]`); if(!h) return; kitUnmountPv(h); rkMountPv(h) }
@@ -42,7 +42,7 @@ function rkDesignsOpen(src){ const w=rkW(src); S.rkPick={src,vals:rkVals(w),sel:
   <b class="rk-sub">الاتجاه</b><div class="seg">${[["rtl","يمين"],["ltr","يسار"]].map(([v,t])=>`<button class="btn xs ${S.rkPick.vals.rkDir===v?"on":""}" data-rkpv2="rkDir" data-v="${v}">${t}</button>`).join("")}</div>
   <b class="rk-sub">اتجاه القائمة</b><div class="seg">${[["v","عمودي"],["h","أفقي"]].map(([v,t])=>`<button class="btn xs ${S.rkPick.vals.rkOrient===v?"on":""}" data-rkpv2="rkOrient" data-v="${v}">${t}</button>`).join("")}</div>
   <div class="row" style="gap:8px;margin-top:14px"><button class="btn pri" data-rkx="pickSave" data-s="${src}">💾 حفظ</button><button class="btn" data-close>إلغاء</button></div></div>`);
- m.classList.add("rk-m"); requestAnimationFrame(()=>m.querySelectorAll("[data-rkdpv]").forEach(h=>{ const d=list.find(x=>x.id===h.dataset.rkdpv); const vv={type:"rank",id:"rkpv_"+d.id,...RK_DEFAULT,...rkPresetVals(d),rkSrc:src}; rkStage(h,vv,960,420,{rkDemo:true}) })) }
+ m.classList.add("rk-m"); requestAnimationFrame(()=>dpvObserve("rkold","[data-rkdpv]",h=>{ const d=list.find(x=>x.id===h.dataset.rkdpv); if(!d) throw new Error("design id"); rkStage(h,{type:"rank",id:"rkpv_"+d.id,...RK_DEFAULT,...rkPresetVals(d),rkDesign:d.id,rkD:"",rkLegacy:1,rkSrc:src},960,420,{rkDemo:true}) },kitUnmountPv,{hover:true})) }
 /* ---------- معالج «اصنع الشكل بنفسك» ---------- */
 const RKW_STEPS=["الاسم","الشكل","الإطار","البنر","الاسم والعداد","المعاينة النهائية"];
 function rkWizOpen(src){ document.querySelector(".rk-m")&&document.querySelector(".rk-m").remove(); const w=rkW(src); S.rkWiz={src,step:0,name:"",vals:rkVals(w)};
@@ -85,7 +85,7 @@ document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closes
   const w=rkW(Z.src); Object.assign(w,Z.vals,{rkDesign:id,rkSrc:Z.src,rkD:"",rkLegacy:1}); if(!kitReal(w)) return; rkUrlRefresh(Z.src); document.querySelector(".rk-wm")&&document.querySelector(".rk-wm").remove(); S.rkWiz=null; rkRemount(Z.src); return toast("✓ حُفظ التصميم «"+des.name+"» وطُبّق") }
  const src=d.s, a=d.rkx;
  if(a==="designs") return r6GalleryOpen(src);
- if(a==="motion") return afSettingsOpen(src);
+ if(a==="motion") return L7_BY_ID[rkW(src).rkD]?l7SettingsOpen(src):afSettingsOpen(src);
  if(a==="wizard") return rkWizOpen(src);
  if(a==="pickSave"){ const P=S.rkPick, w=rkW(src); Object.assign(w,P.vals,{rkDesign:P.sel,rkSrc:src}); if(!kitReal(w)) return; rkUrlRefresh(src); document.querySelector(".rk-m")&&document.querySelector(".rk-m").remove(); rkRemount(src); return toast("✓ طُبّق التصميم — "+RK_SOURCES[src].label) }
  if(a==="save"){ if(!kitReal(rkW(src))) return; rkUrlRefresh(src); return toast("✓ حُفظ — "+RK_SOURCES[src].label) }

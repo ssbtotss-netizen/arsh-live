@@ -189,8 +189,8 @@ Object.assign(View.prototype,{
   const b=document.createElement("div"); b.className="r6-lead r6-ld-"+d.lead; if(d.lead==="confetti"||d.lead==="sparkle") b.innerHTML=Array.from({length:24},(_,i)=>`<i style="--x:${(i*37)%100}%;--d:${(i%6)*.08}s;--c:${["#f6c94a","#ff3d71","#4d8dff","#22c55e","#fff","#a855f7"][i%6]}"></i>`).join(""); if(d.lead==="crownDrop") b.innerHTML='<svg viewBox="0 0 64 40"><path d="M4 34 8 8l14 14L32 4l10 18L56 8l4 26z" fill="#f6c94a"/><rect x="4" y="33" width="56" height="6" rx="2" fill="#d4a017"/></svg>';
   fx.appendChild(b); setTimeout(()=>b.remove(),2600); if(this.opts.onLead) this.opts.onLead(el) },
  /** تجربة: تبديل المراكز / وصول دعم (معاينة فقط) */
- r6TestShuffle(){ this.rkDemoUntil=Date.now()+12000; this.r6Shuffle=(this.r6Shuffle||0)+1; this.refreshR6(null,true) },
- r6TestSupport(){ this.rkDemoUntil=Date.now()+12000; const R=this.r6; if(!R.els.size) this.refreshR6(null,true); const els=[...R.els.values()]; const el=els[Math.min(els.length-1,2)]; if(el) this.r6Pulse(el,this.w.rkSrc==="likes"?300:1000) },
+ r6TestShuffle(){ if(this.l7) return this.l7TestShuffle(); this.rkDemoUntil=Date.now()+12000; this.r6Shuffle=(this.r6Shuffle||0)+1; this.refreshR6(null,true) },
+ r6TestSupport(){ if(this.l7) return this.l7TestSupport(); this.rkDemoUntil=Date.now()+12000; const R=this.r6; if(!R.els.size) this.refreshR6(null,true); const els=[...R.els.values()]; const el=els[Math.min(els.length-1,2)]; if(el) this.r6Pulse(el,this.w.rkSrc==="likes"?300:1000) },
 });
 
 let r6Css=false;

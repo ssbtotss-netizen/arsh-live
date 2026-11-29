@@ -36,9 +36,9 @@ const lay=await p.evaluate(()=>{ const w=rkW('likes'); w.rkD='r6_aUnderline'; ki
   for(const d of R6_DESIGNS){ host.innerHTML=''; const w=newWidget('rank',{rkSrc:'gifts',rkD:d.id,rkN:5,x:0,y:0,w:1,h:1}); const v=new View(w,{w:960,h:540},{data:()=>({D:{gifts:{}}}),rkDemo:true}); host.appendChild(v.el); v.refresh({D:{}},true); const n=v.el.querySelectorAll('.r6-it').length; if(n!==Math.min(5,d.maxN)) out.push(d.id+':'+n) } host.remove(); return out });
  ok(!bad.length,'4. all 60 designs render their places '+bad.join(','));
  // 5. معرض التصاميم
- await p.click('[data-rkx="designs"][data-s="likes"]'); await p.waitForTimeout(900);
- const g=await p.evaluate(()=>({cards:document.querySelectorAll('[data-r6card]').length,paused:document.querySelectorAll('.r6g-pv.r6-paused').length}));
- ok(g.cards>=60&&g.paused>=55,'5. gallery shows all designs with paused previews until hover ('+g.cards+')');
+ await p.click('[data-rkx="designs"][data-s="likes"]'); await p.waitForTimeout(900); await p.click('[data-r6tag=""]'); await p.waitForTimeout(500);
+ const g=await p.evaluate(()=>({cards:document.querySelectorAll('[data-r6card]').length,paused:document.querySelectorAll('.r6g-pv.r6-paused,.r6g-pv.dpv-still').length}));
+ ok(g.cards>=76&&g.paused>=55,'5. gallery shows all designs with paused previews until hover ('+g.cards+')');
  await p.click('[data-r6tag="crown"]'); await p.waitForTimeout(300); const nc=await p.evaluate(()=>document.querySelectorAll('[data-r6card]').length); ok(nc>=10&&await p.evaluate(()=>[...document.querySelectorAll('[data-r6card]')].every(c=>R6_BY_ID[c.dataset.r6card].tags.includes('crown'))),'5. filter «تتويج» shows only coronation-tagged designs ('+nc+')');
  await p.click('[data-r6x="use"][data-id="r6_kTrophy"]'); await o.waitForTimeout(900);
  ok(await o.evaluate(()=>!!document.querySelector('.r6-kTrophy .r6-trophy')),'5. «استخدام» switches OBS to the trophy design with the same link');

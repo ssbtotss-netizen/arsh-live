@@ -23,10 +23,10 @@ function stLibHTML(){ const q=(S.stQ||"").toLowerCase(), g=S.stG||"", fav=stFavs
 function stPvState(){ const now=Date.now(); return {status:"running",endsAt:now+ST_PV_DEF,remainingMs:ST_PV_DEF,initialMs:ST_PV_DEF,totalAddedMs:0,name:"السابثون"} }
 function stMountPv(host,id,big){ if(host.__v) return host.__v; const d=ST_BY_ID[id]; if(!d) return null; const W=big?900:320, H=big?380:150;
  const stg=document.createElement("div"); stg.className="stage"; stg.style.cssText=`background:none;width:${W}px;height:${H}px;transform-origin:0 0;position:relative`; host.innerHTML=""; host.appendChild(stg);
- const fit=()=>{ const s=Math.min(host.clientWidth/W,(host.clientHeight||H)/H)||1; stg.style.transform=`scale(${s})`; stg.style.marginInline=Math.max(0,(host.clientWidth-W*s)/2)+"px" }; fit();
+ stg.style.position="absolute"; stg.style.left="0"; stg.style.top="0"; host.style.position=host.style.position||"relative"; if(!host.clientHeight) host.style.minHeight=H*(host.clientWidth/W||1)+"px"; dpvFit(host,stg,W,H);
  const pv={s:stPvState()}; const w=newWidget("subathon",{design:id,x:0,y:.08,w:1,h:.84,stEvo:false,title:"السابثون"});
  const v=new View(w,{w:W,h:H},{data:SRC,mute:true,stPreview:pv}); stg.appendChild(v.el); v.refresh(SRC(),true); v.__pv=pv; host.__v=v; liveViews.add(v); return v }
-function stUnmountPv(host){ const v=host.__v; if(!v) return; liveViews.delete(v); v.el.remove(); host.__v=null; host.innerHTML="" }
+function stUnmountPv(host){ if(host.__ro){ host.__ro.disconnect(); host.__ro=null } const v=host.__v; if(!v) return; liveViews.delete(v); v.el.remove(); host.__v=null; host.innerHTML="" }
 function stPvAct(v,a){ if(!v) return; const s=v.__pv.s, now=Date.now(), rem=()=>s.status==="running"?Math.max(0,s.endsAt-now):s.remainingMs, set=ms=>{ if(s.status==="running") s.endsAt=now+ms; else s.remainingMs=ms };
  if(a==="add"||a==="big"){ const d=a==="big"?2*3600000:5*60000; if(s.status==="ended"){ Object.assign(s,stPvState()) } set(rem()+d); s.totalAddedMs+=d; v.stPlayDelta(d,"تجربة",1) }
  else if(a==="sub"){ const d=Math.min(rem(),5*60000); set(rem()-d); v.stPlayDelta(-d,"تجربة",1) }
@@ -35,8 +35,7 @@ function stPvAct(v,a){ if(!v) return; const s=v.__pv.s, now=Date.now(), rem=()=>
  v.refresh(SRC(),true) }
 let stIO=null;
 function stLibMount(){ if(stIO) stIO.disconnect(); /* إيقاف المعاينات غير الظاهرة لتوفير الأداء */
- stIO=new IntersectionObserver(es=>es.forEach(e=>{ const h=e.target; if(e.isIntersecting) stMountPv(h,h.dataset.stpv); else stUnmountPv(h) }),{rootMargin:"120px"});
- document.querySelectorAll("[data-stpv]").forEach(h=>stIO.observe(h)) }
+ stIO={disconnect(){}}; dpvObserve("stlib","[data-stpv]",h=>stMountPv(h,h.dataset.stpv),stUnmountPv,{hover:true}) }
 function stUse(id,silent){ const l=L(); let w=stTgt();
  if(w){ w.design=id } else { w=newWidget("subathon",{design:id,z:Math.max(0,...l.widgets.map(x=>x.z))+1}); l.widgets.push(w) }
  save(); pushLayout(); refreshView(w); if(!silent) toast(`✓ صار «${ST_BY_ID[id].name}» تصميم ${esc(w.name||"السابثون")} — الوقت ما تغيّر`); return w }

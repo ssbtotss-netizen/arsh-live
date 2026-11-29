@@ -46,15 +46,46 @@ function kitHTML(){ const l=kitLay();
   </div></div>` }).join("")}</div>
   <p class="mut small" style="margin-top:10px">ℹ️ التجربة ▶ تعرض بيانات وهمية لمدة 12 ثانية في المعاينة وفي رابط OBS نفسه، ولا تُضاف لأي قائمة ترتيب أو إحصائية أو للجرة. التنبيهات الحقيقية تشتغل تلقائياً بعد «اتصال» بالأعلى.</p>` }
 
+/* ====== Automatic Design Preview Generator (V10): نظام مركزي لكل مكتبات التصاميم ======
+   • كل بطاقة تُرسم بمحرك التصميم نفسه وبيانات تجريبية (لا صور ثابتة مشتركة).
+   • تحميل كسول قبل الظهور، وتبقى المعاينة مرسومة (متوقفة) بعد الخروج من الشاشة بدل أن تصير فارغة.
+   • تتحرك عند تمرير الماوس/اللمس فقط في المكتبات، وتتوقف خارج الشاشة. حد أقصى للمعاينات المحمّلة (LRU).
+   • ملاءمة الحجم تلقائياً مع ResizeObserver (سبب البطاقات الفارغة: تركيب المعاينة والبطاقة بعرض 0).
+   • تحقق من الرسم، وحالة خطأ واضحة مع زر إعادة المحاولة بدلاً من بطاقة فارغة. */
+const DPV={max:96,seq:0,io:new Map()};
+function dpvFit(host,stg,W,H){ const fit=()=>{ const cw=host.clientWidth, ch=host.clientHeight||H*(cw/W); if(!cw) return false; const s=Math.min(cw/W,ch/H); stg.style.transform=`scale(${s})`; stg.style.left=Math.max(0,(cw-W*s)/2)+"px"; stg.style.top=Math.max(0,(ch-H*s)/2)+"px"; return true };
+ fit(); if(typeof ResizeObserver!=="undefined"){ if(host.__ro) host.__ro.disconnect(); host.__ro=new ResizeObserver(()=>fit()); host.__ro.observe(host) } return fit }
+function dpvHasContent(h){ const v=h.__v; if(!v||!v.el||!v.el.isConnected) return false; if(v.el.style.display==="none") return true; const r=v.el.getBoundingClientRect(); return r.width>0&&r.height>0 }
+function dpvSkeleton(h,txt){ if(h.querySelector(":scope>.dpv-sk")) return; h.insertAdjacentHTML("beforeend",`<i class="dpv-sk"><b></b><span>${txt||"جارٍ تجهيز المعاينة…"}</span></i>`) }
+function dpvError(h,key){ h.classList.add("dpv-err"); h.innerHTML=`<div class="dpv-e">⚠️ تعذّر عرض المعاينة<button class="btn xs" data-dpvretry="${key}">↻ إعادة المحاولة</button></div>` }
+/** يراقب مجموعة بطاقات: sel = محدِّد البطاقات، mount(h) يرسم، unmount(h) يزيل. hover=true: الحركة عند التمرير فقط */
+function dpvObserve(key,sel,mount,unmount,opt){ opt=opt||{}; const old=DPV.io.get(key); if(old) old.io.disconnect();
+ const E={key,sel,mount,unmount,hover:!!opt.hover,lru:[]}; DPV.io.set(key,E);
+ E.show=h=>{ h.__dpvSeen=++DPV.seq; if(!h.__v){ h.classList.remove("dpv-err"); try{ mount(h) }catch(err){ console.warn("[preview]",key,err); return dpvError(h,key) }
+   if(!h.__v) return dpvError(h,key); E.lru.push(h); h.__dpvBorn=Date.now(); if(E.hover){ h.classList.remove("dpv-still"); setTimeout(()=>{ if(!h.__dpvHot) h.classList.add("dpv-still") },1400) } setTimeout(()=>{ if(h.__v&&!dpvHasContent(h)){ try{ unmount(h) }catch(_){} dpvError(h,key) } },1500);
+   // حد أقصى للمعاينات المحمّلة: نزيل الأقدم غير الظاهر ونترك مكانه هيكلاً يُرسم عند العودة
+   while(E.lru.length>DPV.max){ const o=E.lru.find(x=>!x.__dpvIn); if(!o) break; E.lru.splice(E.lru.indexOf(o),1); try{ unmount(o) }catch(_){} dpvSkeleton(o) } }
+  if(Date.now()-(h.__dpvBorn||0)>1400) h.classList.toggle("dpv-still",E.hover&&!h.__dpvHot) };
+ E.io=new IntersectionObserver(es=>es.forEach(e=>{ const h=e.target; h.__dpvIn=e.isIntersecting; if(e.isIntersecting) E.show(h); else h.classList.add("dpv-still") }),{rootMargin:"500px 0px"});
+ document.querySelectorAll(sel).forEach(h=>{ h.classList.add("dpv"); if(E.hover) h.classList.add("dpv-still"); if(!h.__v) dpvSkeleton(h); E.io.observe(h) });
+ // احتياط: لو ما اشتغل المراقب (نافذة مخفية/متصفح قديم) نرسم أول البطاقات مباشرة
+ setTimeout(()=>{ [...document.querySelectorAll(sel)].filter(h=>!h.__v&&!h.classList.contains("dpv-err")).slice(0,8).forEach(h=>{ const r=h.getBoundingClientRect(); if(r.width&&r.top<innerHeight+500) E.show(h) }) },900);
+ return E }
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-dpvretry]"); if(!b) return; e.stopPropagation(); const E=DPV.io.get(b.dataset.dpvretry), h=b.closest(".dpv"); if(!E||!h) return; h.innerHTML=""; h.__v=null; dpvSkeleton(h); E.show(h) },true);
+document.addEventListener("mouseover",e=>{ const h=e.target.closest&&e.target.closest(".dpv"); if(h&&!h.__dpvHot){ h.__dpvHot=1; h.classList.remove("dpv-still","r6-paused") } });
+document.addEventListener("mouseout",e=>{ const h=e.target.closest&&e.target.closest(".dpv"); if(!h||h.contains(e.relatedTarget)) return; h.__dpvHot=0; const E=[...DPV.io.values()].find(x=>h.matches(x.sel)); if(E&&E.hover&&!h.__dpvTouch) h.classList.add("dpv-still") });
+document.addEventListener("touchstart",e=>{ const h=e.target.closest&&e.target.closest(".dpv"); if(!h) return; h.__dpvTouch=!h.__dpvTouch; h.__dpvHot=h.__dpvTouch?1:0; h.classList.toggle("dpv-still",!h.__dpvTouch) },{passive:true});
+
 let kitIO=null;
-function kitMount(){ if(kitIO) kitIO.disconnect(); kitIO=new IntersectionObserver(es=>es.forEach(e=>{ const h=e.target; if(e.isIntersecting) kitMountPv(h); else kitUnmountPv(h) }),{rootMargin:"100px"}); document.querySelectorAll("[data-kitpv]").forEach(h=>kitIO.observe(h)) }
+function kitMount(){ dpvObserve("kit","[data-kitpv]",kitMountPv,kitUnmountPv) }
 function kitMountPv(host){ if(host.__v) return host.__v; const k=host.dataset.kitpv, w=kitW(k), W=k==="jar"?640:960, H=k==="jar"?480:k==="brb"?540:420;
  const stg=document.createElement("div"); stg.className="stage"; stg.style.cssText=`background:none;width:${W}px;height:${H}px;transform-origin:0 0;position:absolute;left:0;top:0`; host.innerHTML=""; host.appendChild(stg);
- const fit=()=>{ const s=Math.min(host.clientWidth/W,host.clientHeight/H)||1; stg.style.transform=`scale(${s})`; stg.style.left=Math.max(0,(host.clientWidth-W*s)/2)+"px"; stg.style.top=Math.max(0,(host.clientHeight-H*s)/2)+"px" }; fit();
+ dpvFit(host,stg,W,H);
  const pw=k==="fcount"?{...w,x:.15,y:.3,w:.7,h:.4}:{...w,x:0,y:0,w:1,h:1};
  const v=new View(pw,{w:W,h:H},{data:SRC,mute:true,kitPreview:true}); stg.appendChild(v.el); v.refresh(SRC(),true); host.__v=v; liveViews.add(v);
- if(KIT_KINDS[k]&&KIT_KINDS[k].alert) setTimeout(()=>kitDemoOne(v,k,0),300); return v }
-function kitUnmountPv(host){ const v=host.__v; if(!v) return; liveViews.delete(v); v.el.remove(); host.__v=null; host.innerHTML="" }
+ // التنبيهات والمؤثرات اللحظية تبقى فارغة بين الأحداث — نكرر عرضها التجريبي ما دامت البطاقة ظاهرة حتى لا تبدو البطاقة فارغة
+ const evk=(KIT_KINDS[k]&&KIT_KINDS[k].alert)||k==="fireworks"||k==="hearts"; if(evk){ let n=0; setTimeout(()=>kitDemoOne(v,k,n++),300); v.__dpvLoop=setInterval(()=>{ if(!host.isConnected){ clearInterval(v.__dpvLoop); return } if(host.__dpvIn!==false&&(v.el.innerHTML.length<80||!host.classList.contains("dpv-still"))&&v.el.innerHTML.length<80) kitDemoOne(v,k,n++) },600) } return v }
+function kitUnmountPv(host){ if(host.__ro){ host.__ro.disconnect(); host.__ro=null } const v=host.__v; if(!v) return; clearInterval(v.__dpvLoop); liveViews.delete(v); if(v.l7c){ try{ v.l7c.destroy() }catch(_){} } v.el.remove(); host.__v=null; host.innerHTML="" }
 function kitRemount(k){ const h=document.querySelector(`[data-kitpv="${k}"]`); if(!h) return; kitUnmountPv(h); kitMountPv(h) }
 /** حدث تجربة: نوعه حسب التراكب */
 function kitDemoEv(k,i){ const u=kitDemoUser(i), G=[["Rose",1,5655],["Galaxy",1000,0],["Heart Me",1,0],["Finger Heart",5,0],["Lion",29999,0]][i%5];

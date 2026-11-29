@@ -706,3 +706,28 @@ body.flc-pip{margin:0}body.flc-pip .flc-root{height:100vh;border-radius:0}
 .afs-fr{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 4px 6px;border:1px solid var(--line);border-radius:10px;background:#0b0e16;color:inherit;font-size:10.5px;cursor:pointer}.afs-fr.on{border:2px solid #f6c94a}.afs-fr i{position:absolute;top:2px;left:4px;font-style:normal;color:#f6c94a}
 .afs-mini .af{--afz:44px}
 @media(max-width:800px){.afs-b{grid-template-columns:1fr}.r6g-grid{grid-template-columns:1fr}}
+/* V7/V8 — تخصيص التصاميم الحصرية */
+.l7s-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px;margin:6px 0 10px}
+.l7s-opt{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 4px;border-radius:10px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03);color:inherit;font:inherit;font-size:12px;cursor:pointer}
+.l7s-opt.on{border-color:var(--pri,#4d8dff);box-shadow:0 0 0 1px var(--pri,#4d8dff) inset;background:rgba(77,141,255,.1)}
+.l7s-mini{display:block;width:110px;height:40px;overflow:hidden;position:relative;direction:ltr;background:conic-gradient(#2a2d36 25%,#1d2027 0 50%,#2a2d36 0 75%,#1d2027 0) 0 0/12px 12px;border-radius:8px}
+.l7s-mini>div{position:absolute;right:-6px;top:-8px}
+.l7s-pv{background:conic-gradient(#2a2d36 25%,#1d2027 0 50%,#2a2d36 0 75%,#1d2027 0) 0 0/20px 20px}
+.l7s-pv[data-bg="game"]{background:linear-gradient(180deg,#0b1030,#3b1d5e 55%,#c2477a 82%,#ffb35c)}
+.l7s-pv[data-bg="cam"]{background:radial-gradient(circle at 70% 35%,#6b4a3a,#2a1e22 55%,#0d0a10)}
+.l7g-c .r6g-meta .mut{display:block;width:100%}
+/* V10 — Automatic Design Preview Generator */
+.dpv{position:relative}
+.dpv-still *,.dpv-still *::before,.dpv-still *::after{animation-play-state:paused!important}
+.dpv-sk{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:12px;color:#8c95ab;background:linear-gradient(100deg,rgba(255,255,255,.02) 30%,rgba(255,255,255,.07) 50%,rgba(255,255,255,.02) 70%) 0 0/200% 100%;animation:dpvsk 1.4s linear infinite;border-radius:inherit;pointer-events:none}
+.dpv-sk b{width:42%;height:8px;border-radius:6px;background:rgba(255,255,255,.08)}
+@keyframes dpvsk{to{background-position:-200% 0}}
+.dpv-err .dpv-e,.dpv-e{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:12.5px;color:#fca5a5;background:rgba(127,29,29,.12);border:1px dashed rgba(252,165,165,.35);border-radius:inherit}
+.dpv-chk .r6g-pv{background:conic-gradient(#2a2d36 25%,#1d2027 0 50%,#2a2d36 0 75%,#1d2027 0) 0 0/18px 18px!important}
+.r6z{width:min(1100px,94vw)}
+.r6z-pv{position:relative;width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;margin-top:10px}
+.r6z-m .modal-b,.r6z-m>div{max-width:none}
+/* V10: المعرض لا يتجاوز عرض النافذة (كان المحتوى أعرض من الإطار بمقدار الحشوة فيقص العمود الأيسر) */
+.r6g-m .mbox{width:min(1280px,96vw);max-width:96vw;box-sizing:border-box}
+.r6g-m .r6g{width:100%;max-width:100%;box-sizing:border-box}
+.r6z-m .mbox{width:min(1140px,96vw);max-width:96vw;box-sizing:border-box}.r6z-m .r6z{width:100%}

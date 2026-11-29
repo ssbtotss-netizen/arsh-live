@@ -1,13 +1,14 @@
 // ====== التصنيفات — B6O6 Rankings Studio V1 ======
 // عنصر «rank»: قوائم ترتيب بشكلين (دائري توب 5 / قائمة توب 10) وإطارات متحركة وتاج للمركز الأول وإضاءة حواف وبنر واسم وعداد.
 // كل الخيارات مفاتيح rk* في العنصر نفسه، والتصاميم الجاهزة/المحفوظة مجرد مجموعة قيم لهذه المفاتيح.
+import { L7_BY_ID } from "./lux7.js";
 import { View } from "./view.js";
 import { esc, avatar } from "./defs.js";
 import { R6_BY_ID, R6_LEGACY } from "./rank60.js";
 import { donorTotals, defaultDonCfg } from "./donations.js";
 
 /** التصميم V5 الفعلي: المختار، أو بديل آمن للتصاميم القديمة الجاهزة (تصاميم المستخدم المخصصة تبقى كما هي) */
-export function rkV5Of(w){ if(w.rkD&&R6_BY_ID[w.rkD]) return w.rkD; if(w.rkLegacy) return ""; const d=w.rkDesign; if(d&&String(d).startsWith("my_")) return ""; return R6_LEGACY[d||"def"]||"" }
+export function rkV5Of(w){ if(w.rkD&&L7_BY_ID[w.rkD]) return ""; if(w.rkD&&R6_BY_ID[w.rkD]) return w.rkD; if(w.rkLegacy) return ""; const d=w.rkDesign; if(d&&String(d).startsWith("my_")) return ""; return R6_LEGACY[d||"def"]||"" }
 export const RK_SOURCES={
  likes:{label:"أعلى الإعجابات",icon:"heart",scope:"likes"},
  gifts:{label:"أفضل الداعمين",icon:"coin",scope:"gifts"},
@@ -62,7 +63,7 @@ export function rkRows(w,src){ const D=(src&&src.D)||{}, n=Math.max(1,Math.min(1
 const fmtK=v=>v>=1e6?(v/1e6).toFixed(v>=1e7?0:1).replace(/\.0$/,"")+"M":v>=1e3?(v/1e3).toFixed(v>=1e4?0:1).replace(/\.0$/,"")+"K":String(Math.round(v));
 
 Object.assign(View.prototype,{
- applyRank(w,W,H){ const v5=rkV5Of(w); if(v5){ this.rk=null; this.rkRowsFn=rkRows; this.applyR6({...w,rkD:v5},W,H); return } this.r6=null; ensureRkCSS(); const e=this.el, ed=this.opts.editor, o={...RK_DEFAULT,...w};
+ applyRank(w,W,H){ if(w.rkD&&L7_BY_ID[w.rkD]){ this.rk=null; this.r6=null; return this.applyL7(w,W,H) } if(this.l7c){ try{ this.l7c.destroy() }catch(_){} this.l7c=null } this.l7=null; const v5=rkV5Of(w); if(v5){ this.rk=null; this.rkRowsFn=rkRows; this.applyR6({...w,rkD:v5},W,H); return } this.r6=null; ensureRkCSS(); const e=this.el, ed=this.opts.editor, o={...RK_DEFAULT,...w};
   e.className=`wd rk rk-${o.rkShape==="podium"?"pod":"list"} rk-o-${o.rkOrient==="h"?"h":"v"} rk-e-${o.rkEdge||"none"} rk-p-${o.rkPlate||"pill"}${ed?(" "+(w.locked?"locked":"")+(w.visible?"":" hid")+(this.opts.sel===w.id?" sel":"")):""}`;
   if(!ed) e.style.display=w.visible===false?"none":"";
   const S=e.style, set=(k,v)=>v?S.setProperty(k,v):S.removeProperty(k), c=x=>/^#[0-9a-f]{3,8}$/i.test(x||"")?x:"";
@@ -71,7 +72,7 @@ Object.assign(View.prototype,{
   const n=Math.max(1,Math.min(10,+o.rkN||3)), pod=o.rkShape==="podium";
   const u=pod?Math.min(H*.3,W/(Math.min(n,5)*1.25+.4)):(o.rkOrient==="h"?Math.min(H*.42,W/(n*2.6)):Math.min(H/(n*1.35+.3),W*.14)); set("--ru",u*(+o.rkScale||1)+"px");
   e.innerHTML=`<div class="rk-in" dir="${o.rkDir==="ltr"?"ltr":"rtl"}"></div>${ed?'<div class="rh"></div><div class="lockb">🔒</div>':""}`; this.rk={o,key:""} },
- refreshRank(src,force){ if(this.r6) return this.refreshR6(src,force); const R=this.rk; if(!R) return; const o=R.o, n=Math.max(1,Math.min(10,+o.rkN||3)); let rows=this.rkDemoUntil>Date.now()||this.opts.rkDemo?rkDemoRows(o.rkSrc,n):rkRows(o,src);
+ refreshRank(src,force){ if(this.l7) return this.refreshL7(src,force); if(this.r6) return this.refreshR6(src,force); const R=this.rk; if(!R) return; const o=R.o, n=Math.max(1,Math.min(10,+o.rkN||3)); let rows=this.rkDemoUntil>Date.now()||this.opts.rkDemo?rkDemoRows(o.rkSrc,n):rkRows(o,src);
   if(o.rkShape==="podium") rows=rows.slice(0,Math.min(n,5));
   const key=rows.map(r=>r.k+":"+r.v+":"+r.av).join("|"); if(key===R.key&&!force) return; R.key=key; const host=this.el.querySelector(".rk-in"); if(!host) return;
   const ic=ICONS[(RK_SOURCES[o.rkSrc]||RK_SOURCES.likes).icon], fr=o.rkFrame||"none", F=FR[fr]||{};
@@ -80,7 +81,7 @@ Object.assign(View.prototype,{
   if(!rows.length){ host.innerHTML=`<div class="rk-empty">${esc((RK_SOURCES[o.rkSrc]||{}).label||"")} — بانتظار أول تفاعل</div>`; return }
   if(o.rkShape==="podium"){ const order=[3,1,0,2,4].filter(i=>i<rows.length); host.innerHTML=order.map(i=>item(rows[i],i)).join("") }
   else host.innerHTML=rows.map(item).join("") },
- rkDemo(ms){ this.rkDemoUntil=Date.now()+(ms||12000); if(this.r6) this.r6Shuffle=(this.r6Shuffle||0)+1; this.refreshRank(null,true); clearTimeout(this.rkDT); this.rkDT=setTimeout(()=>{ this.rkDemoUntil=0; this.refreshRank(this.opts.data?this.opts.data():null,true) },(ms||12000)+50) },
+ rkDemo(ms){ this.rkDemoUntil=Date.now()+(ms||12000); if(this.l7){ this.l7Demo=null; clearTimeout(this.l7DT); this.l7DT=setTimeout(()=>{ if(this.l7&&this.rkDemoUntil>Date.now()) this.l7TestShuffle() },1800) } if(this.r6) this.r6Shuffle=(this.r6Shuffle||0)+1; this.refreshRank(null,true); clearTimeout(this.rkDT); this.rkDT=setTimeout(()=>{ this.rkDemoUntil=0; this.refreshRank(this.opts.data?this.opts.data():null,true) },(ms||12000)+50) },
 });
 
 export const FR_PUB=FR, rkFrameSVG=frameSVG, rkCrownSVG=crownSVG;

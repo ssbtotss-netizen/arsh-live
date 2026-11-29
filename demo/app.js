@@ -514,7 +514,7 @@ function galHTML(){ const list=galList(), F=galFlags(), fav=new Set(S.galFav||[]
    ${chip("galTier","","مجاني + PRO")}${chip("galTier","free","مجاني")}${chip("galTier","pro","PRO")}<span class="mut">|</span>${chip("galAn","","الكل")}${chip("galAn","an","متحرك")}${chip("galAn","st","ثابت")}<span class="mut">|</span>
    ${chip("galSort","","الترتيب الافتراضي")}${chip("galSort","new","الأحدث")}${chip("galSort","used","الأكثر استخداماً")}</div>
   <div class="small mut" style="margin-top:6px">${list.length} تصميماً — كل صورة مرسومة من التصميم الحقيقي بنفس محرك البث. مرّر الماوس لتشغيل الحركة، واضغط للمعاينة الكبيرة.${galMeasureAll.run?" ⏳ جارٍ قياس الحركة والشفافية…":""}</div></div>
- <div class="gal-grid">${shown.map(({f,d,k,tags})=>{ const m=F[k], pro=isProDesign(d.id); return `<div class="gal-card" data-galk="${k}"><div class="gal-pv pv-off" data-galpv="${k}" style="aspect-ratio:${GAL_FAMS[f].ar>1.6?"2/1":GAL_FAMS[f].ar===1?"1/1":"4/3"}"></div>
+ <div class="gal-grid">${shown.map(({f,d,k,tags})=>{ const m=F[k], pro=isProDesign(d.id); return `<div class="gal-card" data-galk="${k}"><div class="gal-pv" data-galpv="${k}" style="aspect-ratio:${GAL_FAMS[f].ar>1.6?"2/1":GAL_FAMS[f].ar===1?"1/1":"4/3"}"></div>
    <button class="gal-fav ${fav.has(k)?"on":""}" data-galfav="${k}" title="المفضلة">★</button>
    <div class="gal-meta"><div class="gal-nm"><b>${esc(d.ar||d.name)}</b>${d.ar&&d.name?`<span class="mut small"> · ${esc(d.name)}</span>`:""}</div>
     <div class="row small" style="gap:4px;flex-wrap:wrap"><span class="tag">${GAL_FAMS[f].l}</span><span class="tag ${m?(m.anim?"ok":""):""}">${m?(m.anim?"🎞️ متحرك":"🖼️ ثابت"):"…"}</span><span class="tag ${pro?"pro":"ok"}">${pro?"PRO":"مجاني"}</span>${[...tags].filter(x=>x!=="anim"&&x!=="basic").slice(0,2).map(x=>`<span class="tag">${GAL_STYLES[x].split(" ")[0]}</span>`).join("")}</div>
@@ -522,10 +522,8 @@ function galHTML(){ const list=galList(), F=galFlags(), fav=new Set(S.galFav||[]
  ${list.length>shown.length?`<div class="row" style="justify-content:center;margin:14px"><button class="btn" data-galmore>عرض المزيد (${list.length-shown.length})</button></div>`:""}` }
 const galFind=k=>{ const [f,...r]=k.split(":"), id=r.join(":"), d=GAL_FAMS[f]&&GAL_FAMS[f].list().find(x=>x.id===id); return d?{f,d}:null };
 function galAfter(){ const g=document.querySelector(".gal-grid"); if(!g) return;
- const mount=b=>{ if(b.dataset.done) return; b.dataset.done="1"; const x=galFind(b.dataset.galpv); if(x) galMount(b,x.f,x.d) };
- try{ if(window.__galIO) window.__galIO.disconnect(); window.__galIO=new IntersectionObserver(es=>es.forEach(en=>{ if(en.isIntersecting) mount(en.target) }),{rootMargin:"400px"}); g.querySelectorAll("[data-galpv]").forEach(b=>window.__galIO.observe(b)) }catch(e){}
- setTimeout(()=>{ if(!g.querySelector("[data-galpv][data-done]")) [...g.querySelectorAll("[data-galpv]")].slice(0,12).forEach(mount) },1500);
- g.querySelectorAll(".gal-card").forEach(c=>c.addEventListener("pointerenter",()=>mount(c.querySelector("[data-galpv]")),{once:true}));
+ /* V10: مولّد المعاينات المركزي — هيكل تحميل، رسم كسول، حركة عند التمرير فقط، وحالة خطأ مع إعادة المحاولة */
+ dpvObserve("gal","[data-galpv]",b=>{ const x=galFind(b.dataset.galpv); if(!x) throw new Error("design id "+b.dataset.galpv); b.dataset.done="1"; b.__v=galMount(b,x.f,x.d) },b=>{ const v=b.__v; if(v){ liveViews.delete(v); v.el.remove() } b.__v=null; b.innerHTML=""; delete b.dataset.done },{hover:true});
  if(!galMeasureAll.run&&Object.keys(galFlags()).length<Object.values(GAL_FAMS).reduce((a,F)=>a+F.list().length,0)) setTimeout(()=>galMeasureAll(()=>{ if(S.page==="library"&&S.libTab==="gallery") renderPage(true) }),800) }
 function galBig(k){ const x=galFind(k); if(!x) return; const {f,d}=x, pro=isProDesign(d.id), lock=pro&&proLocked();
  const m=modal(`<div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(d.ar||d.name)} ${pro?'<span class="probadge sm">PRO</span>':""}</h3><button class="btn sm" data-close>✕</button></div><div class="small mut">${esc(GAL_FAMS[f].l)} — ${esc(d.desc||d.name||"")}</div>
@@ -568,7 +566,9 @@ const lsHasReal=()=>Object.keys(R.D.gifts||{}).length+Object.keys(R.D.likes||{})
 function lsMount(box,w,design,o={}){ box.innerHTML=""; const cv=CV(), W=Math.max(120,Math.round(w.w*cv.w)), H=Math.max(60,Math.round(w.h*cv.h));
  const pw={...JSON.parse(JSON.stringify(w)),id:"pv_ls_"+(o.key||"")+design,design,x:0,y:0,w:1,h:1,visible:true,locked:false,pos:"custom"};
  const stg=document.createElement("div"); stg.className="stage"; stg.style.cssText=`width:${W}px;height:${H}px;background:none;position:absolute;transform-origin:0 0`;
- const sc=Math.min(box.clientWidth/W,(box.clientHeight||box.clientWidth*.75)/H,o.max||1); stg.style.transform=`scale(${sc})`; stg.style.left=(box.clientWidth-W*sc)/2+"px"; stg.style.top=((box.clientHeight||H*sc)-H*sc)/2+"px"; box.appendChild(stg);
+ if(getComputedStyle(box).position==="static") box.style.position="relative"; box.appendChild(stg); { const mx=o.max||1, cw=box.clientWidth, ch=box.clientHeight;
+  if(cw){ const sc=Math.min(cw/W,(ch||cw*.75)/H,mx); stg.style.transform=`scale(${sc})`; stg.style.left=(cw-W*sc)/2+"px"; stg.style.top=((ch||H*sc)-H*sc)/2+"px" }
+  else if(typeof ResizeObserver!=="undefined"){ /* البطاقة بعرض 0 وقت التركيب: ننتظر مقاسها بدل رسم معاينة غير مرئية */ const ro=new ResizeObserver(()=>{ const cw2=box.clientWidth, ch2=box.clientHeight; if(!cw2) return; const sc=Math.min(cw2/W,(ch2||cw2*.75)/H,mx); stg.style.transform=`scale(${sc})`; stg.style.left=(cw2-W*sc)/2+"px"; stg.style.top=((ch2||H*sc)-H*sc)/2+"px"; ro.disconnect() }); ro.observe(box) } }
  const real=o.real&&lsHasReal(), src=real?SRC:lsSample; const v=new View(pw,{w:W,h:H},{globalFx:S.settings.fx,mute:true,data:src}); stg.appendChild(v.el); try{ v.refresh(src(),true) }catch(e){} if(real) liveViews.add(v); return v }
 /** خصائص مقاسة من التصميم المرسوم فعلياً: متحرك؟ شفاف؟ */
 function lsMeasure(v){ try{ const root=v.el, r0=root.getBoundingClientRect(), A=Math.max(1,r0.width*r0.height); const anim=(root.getAnimations?root.getAnimations({subtree:true}).length:0)>0;
@@ -605,7 +605,7 @@ function lsEditor(w){ const t=TYPES[w.type], ds=lsDesigns(w), cats=lsCats(w), q=
    ${gf?`<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><span class="mut small">الطابع:</span>${chip("lsSty","","الكل")}${["butterfly","girls","youth","royal","clear","anim","top3","basic"].filter(k=>ds.some(d=>galTags(gf,d).has(k))).map(k=>chip("lsSty",k,GAL_STYLES[k])).join("")}</div>`:""}
    ${cats?`<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${chip("lsCat","","كل الفئات")}${Object.entries(cats).filter(([k])=>ds.some(d=>lsCatOf(w,d)===k)).map(([k,n])=>chip("lsCat",k,n)).join("")}</div>`:""}
    <div class="small mut" style="margin-top:4px">مرّر الماوس على أي تصميم لتشغيل حركته، واضغطه لمعاينة كبيرة. «متحرك/شفاف» مقاسة من التصميم المرسوم فعلياً.</div>
-   <div class="ls-gal">${list.map(d=>`<div class="ls-d ${w.design===d.id?"on":""}" data-lsd="${d.id}" title="${esc(d.desc||d.name)}"><div class="ls-pv pv-off" data-lspvbox="${d.id}"></div>${isProDesign(d.id)?`<span class="probadge">${proLocked()?"🔒 ":""}PRO</span>`:""}${w.design===d.id?'<span class="ls-on">✓ المستخدم</span>':""}<div class="ls-dn">${esc(d.name)}</div></div>`).join("")||'<div class="empty">لا توجد تصاميم بهذه الفلاتر</div>'}</div>`
+   <div class="ls-gal">${list.map(d=>`<div class="ls-d ${w.design===d.id?"on":""}" data-lsd="${d.id}" title="${esc(d.desc||d.name)}"><div class="ls-pv" data-lspvbox="${d.id}"></div>${isProDesign(d.id)?`<span class="probadge">${proLocked()?"🔒 ":""}PRO</span>`:""}${w.design===d.id?'<span class="ls-on">✓ المستخدم</span>':""}<div class="ls-dn">${esc(d.name)}</div></div>`).join("")||'<div class="empty">لا توجد تصاميم بهذه الفلاتر</div>'}</div>`
   :`<div class="note small">هذا النوع يُخصَّص بالكامل من قسم «التخصيص» (تصميم واحد مرن).</div>`}</section>
  <section data-lssecn="custom"><div class="ttl">🖌️ التخصيص (الألوان، الخطوط، الحجم، الشفافية، الحركة، الاتجاه، المسافات)</div><div id="props" class="ls-props"></div></section>
  </div><aside class="ls-side">
@@ -621,10 +621,9 @@ function lsEditor(w){ const t=TYPES[w.type], ds=lsDesigns(w), cats=lsCats(w), q=
 function lsAfter(){ document.querySelectorAll("[data-lsthumb]").forEach(b=>{ const w=lsW(b.dataset.lsthumb); if(w) lsMount(b,w,w.design,{key:"th_"}) });
  const ed=document.getElementById("ls-ed"); if(!ed) return; const w=lsW(ed.dataset.lsed); if(!w){ S.lsOpen=null; return }
  if(L().id!==lsLayoutOf(w.id).id){ S.active=lsLayoutOf(w.id).id } S.sel=w.id; renderProps(); lsLive(w);
- try{ if(window.__lsIO) window.__lsIO.disconnect(); window.__lsIO=new IntersectionObserver(es=>es.forEach(en=>{ const b=en.target; if(!en.isIntersecting||b.dataset.done) return; b.dataset.done="1"; const v=lsMount(b,w,b.dataset.lspvbox,{key:"g_"}); const k=dKind(w)+":"+b.dataset.lspvbox; if(!S.lsFlags[k]) setTimeout(()=>{ S.lsFlags[k]=lsMeasure(v) },900) }),{rootMargin:"300px"}); ed.querySelectorAll("[data-lspvbox]").forEach(b=>window.__lsIO.observe(b)) }catch(e){ ed.querySelectorAll("[data-lspvbox]").forEach(b=>lsMount(b,w,b.dataset.lspvbox,{key:"g_"})) }
- /* احتياط: إن لم يعمل التحميل الكسول (نافذة مخفية/متصفح قديم) نرسم أول 24 تصميماً مباشرة، والبقية عند تمرير الماوس */
- setTimeout(()=>{ const left=[...ed.querySelectorAll("[data-lspvbox]:not([data-done])")]; if(!ed.isConnected||!left.length||ed.querySelector("[data-lspvbox][data-done]")) return; left.slice(0,24).forEach(b=>{ b.dataset.done="1"; lsMount(b,w,b.dataset.lspvbox,{key:"g_"}) }) },1500);
- ed.querySelectorAll(".ls-d").forEach(c=>c.addEventListener("pointerenter",()=>{ const b=c.querySelector("[data-lspvbox]"); if(b&&!b.dataset.done){ b.dataset.done="1"; lsMount(b,w,b.dataset.lspvbox,{key:"g_"}) } },{once:true}));
+ dpvObserve("lsgal","#ls-ed [data-lspvbox]",b=>{ b.dataset.done="1"; const v=lsMount(b,w,b.dataset.lspvbox,{key:"g_"}); b.__v=v; const k=dKind(w)+":"+b.dataset.lspvbox; if(!S.lsFlags[k]) setTimeout(()=>{ S.lsFlags[k]=lsMeasure(v) },900) },b=>{ const v=b.__v; if(v) v.el.remove(); b.__v=null; b.innerHTML=""; delete b.dataset.done },{hover:true});
+
+ ed.querySelectorAll(".ls-d").forEach(c=>c.addEventListener("pointerenter",()=>{ const b=c.querySelector("[data-lspvbox]"), E=DPV.io.get("lsgal"); if(b&&!b.__v&&E) E.show(b) },{once:true}));
  if(S.lsJump){ const s=ed.querySelector(`[data-lssecn="${S.lsJump}"]`); S.lsJump=null; if(s) setTimeout(()=>s.scrollIntoView({behavior:"smooth",block:"start"}),60) } }
 function lsLive(w){ const b=document.querySelector("[data-lslive]"); if(!b||!w) return; for(const v of [...liveViews]) if(String(v.w.id).startsWith("pv_ls_live")) liveViews.delete(v); lsMount(b,w,w.design,{key:"live",real:S.lsReal,max:1}); const th=document.querySelector(`[data-lsthumb="${w.id}"]`); if(th) lsMount(th,w,w.design,{key:"th_"}) }
 /** تعديل حقل → حفظ + إرسال فوري للرابط المفتوح (نفس الرابط) + تحديث المعاينة */
@@ -2872,7 +2871,7 @@ function lyAfter(){ const Y=LYS(); if(!("IntersectionObserver" in window)){ docu
  const imp=/[#&?]import=([^&]+)/.exec(location.hash); if(imp){ history.replaceState(null,"","#/layouts"); lyImportModal(decodeURIComponent(imp[1])) } }
 const lyFindItem=id=>(LYS().items||[]).find(x=>x.id===id)||lsOfficial().find(x=>x.id===id);
 async function lyPkgOf(x){ if(x.pkg) return {pkg:x.pkg,src:x.official?"official":"local",meta:{name:x.name}}; const j=await alApi("/api/layouts/"+x.id); if(j.error) return {error:j.message||"غير متاح"}; const v=lsValidate(j.layout.data); return v.ok?{pkg:v.value,src:"server",meta:j.layout}:{error:"تالف"} }
-async function lyThumb(el){ const x=lyFindItem(el.dataset.lyrender); if(!x) return; let pkg=x.pkg; if(!pkg){ if(x.data) pkg=x.data; else { el.innerHTML=`<div class="ly-th-ph">${esc(LS_SHAPES[x.shape]||"")}<br>${x.widgets} عنصر</div>`; return } } try{ lyRender(el,lsImport(pkg).layouts[0],{lite:true}) }catch(e){} }
+async function lyThumb(el){ const x=lyFindItem(el.dataset.lyrender); if(!x) return; let pkg=x.pkg; if(!pkg){ if(x.data) pkg=x.data; else { el.innerHTML=`<div class="ly-th-ph">${esc(LS_SHAPES[x.shape]||"")}<br>${x.widgets} عنصر</div>`; return } } try{ lyRender(el,lsImport(pkg).layouts[0],{lite:true}) }catch(e){ console.warn("[preview] layout",e); el.style.position="relative"; el.innerHTML=`<div class="dpv-e">⚠️ تعذّر عرض المعاينة<button class="btn xs" data-lyretry>↻ إعادة المحاولة</button></div>`; const b=el.querySelector("[data-lyretry]"); if(b) b.onclick=ev=>{ ev.stopPropagation(); el.innerHTML=""; lyThumb(el) } } }
 function lyClick(t,d){
  if(t.hasAttribute("data-lyshare")){ lyShareModal(); return true }
  if(t.hasAttribute("data-lyimp")){ lyImportModal(""); return true }

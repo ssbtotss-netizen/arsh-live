@@ -12,7 +12,7 @@ function goalsHTML(){ return head("🎯 الأهداف","أهداف حيّة ل�
    <input class="inp kit-url" readonly value="${esc(kitURL(w))}" placeholder="اضغط «حفظ» أو «نسخ» لإنشاء الرابط" data-gurl="${src}"><button class="btn sm" data-gx="copy" data-s="${src}">نسخ</button></div></div>` }).join("")}</div>
  <p class="mut small" style="margin-top:10px">ℹ️ «أحبني» يحسب هدية Heart Me فقط. «ابدأ من الصفر» في الإعدادات يخلي الهدف يبدأ من الحين بدون ما يمسح أي بيانات.</p>` }
 let gIO=null;
-function goalsMount(){ if(gIO) gIO.disconnect(); gIO=new IntersectionObserver(es=>es.forEach(e=>{ const h=e.target; if(e.isIntersecting) goalMountPv(h); else kitUnmountPv(h) }),{rootMargin:"100px"}); document.querySelectorAll("[data-goalpv]").forEach(h=>gIO.observe(h)) }
+function goalsMount(){ dpvObserve("goals","[data-goalpv]",goalMountPv,kitUnmountPv) }
 function goalMountPv(h){ if(h.__v) return h.__v; return rkStage(h,goalW(h.dataset.goalpv),960,420) }
 function goalRemount(src){ const h=document.querySelector(`[data-goalpv="${src}"]`); if(h){ kitUnmountPv(h); goalMountPv(h) } const u=document.querySelector(`[data-gurl="${src}"]`); if(u) u.value=kitURL(goalW(src)) }
 function goalCfgOpen(src){ const w=goalW(src), raw=goalRaw(src,R.D), now=Math.max(0,raw-(+w.gBase||0));
