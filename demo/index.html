@@ -739,6 +739,18 @@ body.flc-pip{margin:0}body.flc-pip .flc-root{height:100vh;border-radius:0}
 .r6g-m .mbox{width:min(1280px,96vw);max-width:96vw;box-sizing:border-box}
 .r6g-m .r6g{width:100%;max-width:100%;box-sizing:border-box}
 .r6z-m .mbox{width:min(1140px,96vw);max-width:96vw;box-sizing:border-box}.r6z-m .r6z{width:100%}
+.wow-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;margin-bottom:6px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.02)}
+.wow-row .kit-f{margin:0}
+/* V8 — باقات البث */
+.col-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px}
+.col-card{background:#0b0e16;border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 0 0 1px color-mix(in srgb,var(--cc) 18%,transparent) inset}
+.col-pv{position:relative;aspect-ratio:16/9;background:radial-gradient(circle at 70% 30%,color-mix(in srgb,var(--cc) 22%,#0d1020),#06070c 70%);overflow:hidden}
+.col-meta{display:flex;flex-direction:column;gap:2px;padding:10px 12px 4px}.col-meta b{font-size:16px;color:var(--cc)}
+.col-items{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;padding:6px 12px 10px;font-size:12.5px}
+.col-plan{display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto}
+.col-pl{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;font-size:13px}.col-pl em{font-style:normal;color:#7fd3ff}.col-pl.skip{opacity:.6}
+.col-zg{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:700px){.col-zg{grid-template-columns:1fr}.col-items{grid-template-columns:1fr}}
 
 /* ============ OVERLAY WIDGETS (shared by editor, previews and OBS) ============ */
 body.ov{background:transparent!important;overflow:hidden}
@@ -6355,7 +6367,7 @@ function deliver(views,msg,src){
  rqSrc=src; // التحديث المؤجل يستخدم أحدث بيانات دائماً (لا يعيد قيمة قديمة فوق رسالة أحدث)
  if(msg.t==="kitdemo"&&msg.ev&&msg.ev.type==="alertdemo"){ const e=msg.ev; const it={id:"demo:"+Date.now(),ruleId:"demo",alertId:String(e.alertId||""),event:"action",vars:{username:"demo",display_name:"تجربة"},over:{...(e.text?{sub:String(e.text).replace(/\{user\}/g,"تجربة")}:{}),...(+e.dur>0?{durationSec:+e.dur}:{})},priority:9,at:Date.now(),test:true,...(e.screen?{screen:String(e.screen)}:{})}; for(const v of views) if(TYPES[v.w.type]?.abox) v.aboxPush([it]); return }
  if(msg.t==="kitdemo"&&msg.ev){ for(const v of views){ if(msg.wid&&msg.wid!==v.w.id) continue; if(v.kit) v.kitPush(msg.ev,true); else if((v.rk||v.r6||v.l7)&&msg.ev.type==="rankdemo") v.rkDemo(12000) } return }
- if(msg.t==="event"){ const ev=msg.ev; for(const v of views){ if(TYPES[v.w.type]?.fa){ v.faPush(ev); continue } if(TYPES[v.w.type]?.kit){ v.kitPush(ev); if(v.kit&&v.kit.k==="jar") v.refreshKit(src); continue } if(TYPES[v.w.type]?.rank){ queueRefresh(v,src); continue } if(TYPES[v.w.type]?.le){ if(LE_KINDS[v.w.kind]?.derived) v.refreshLe(src,false); else v.lePush(ev); continue } if(TYPES[v.w.type]?.chat){ v.chatPush(ev); continue } if(!affects(v.w,ev)) continue; if(v.w.type==="donAlert"){ if(ev.type==="donation") v.alertPush(ev,src); continue } if(v.vg) v.refreshVG(src,false,ev); else queueRefresh(v,src); if(ev.type==="gift"&&ev.big&&v.w.type==="gifts") v.burst(ev) } }
+ if(msg.t==="event"){ const ev=msg.ev; for(const v of views){ if(TYPES[v.w.type]?.fa){ v.faPush(ev); continue } if(TYPES[v.w.type]?.kit){ v.kitPush(ev); if(v.kit&&(v.kit.k==="jar"||v.kit.k==="wow")) v.refreshKit(src); continue } if(TYPES[v.w.type]?.rank){ queueRefresh(v,src); continue } if(TYPES[v.w.type]?.le){ if(LE_KINDS[v.w.kind]?.derived) v.refreshLe(src,false); else v.lePush(ev); continue } if(TYPES[v.w.type]?.chat){ v.chatPush(ev); continue } if(!affects(v.w,ev)) continue; if(v.w.type==="donAlert"){ if(ev.type==="donation") v.alertPush(ev,src); continue } if(v.vg) v.refreshVG(src,false,ev); else queueRefresh(v,src); if(ev.type==="gift"&&ev.big&&v.w.type==="gifts") v.burst(ev) } }
  else if(msg.t==="clock"&&msg.cm){ for(const v of views) if(v.ucRoot&&v.ucRender){ v.ucRender(false); v.ucPinRender&&v.ucPinRender() } return } // إدارة الشات: إخفاء فوري + بطاقة التثبيت
  else if(msg.t==="clock"){ for(const v of views){ if(TYPES[v.w.type]?.fc||TYPES[v.w.type]?.np||TYPES[v.w.type]?.bt||(TYPES[v.w.type]?.le&&LE_KINDS[v.w.kind]?.derived)){ v.refresh(src); continue } if(TYPES[v.w.type]?.rules){ v.refresh(src); for(const l of msg.logs||[]) v.ruleHit(l); continue } if(!TYPES[v.w.type]?.clock) continue; v.refresh(src); if(v.w.type==="subathon") for(const l of msg.logs||[]){ if(l.deltaMs) v.timeFx(l); else if(v.st&&l.sa) v.stLog(l) } } }
  else if(msg.t==="snapshot"){ for(const v of views){ if(TYPES[v.w.type]?.chat){ // سجل الشات: من اللقطة أو من سجل الصفحة — ولا نفرّغ الطبقة إذا لم يُرسل سجل (كان تحديث التخطيط يمسح رسائل OBS)
@@ -12659,10 +12671,136 @@ const ST_CSS=`
 .st-textonly .st-num{font-size:.55em}
 `;
 
+/* ---- engine/wow.js ---- */
+// ====== V8 — WOW Effects: مؤثر سينمائي قصير وفخم عند الأحداث المميزة ثم يعود البث لوضعه ======
+// يعمل كعنصر «kit» بنوع wow. الاحتساب منفصل: هذا العنصر يقرأ الأحداث فقط ولا يغيّر أي بيانات.
+
+
+const WOW_EVENTS = {
+  top: { label: "متصدر جديد في قائمة التكبيس أو الداعمين", icon: "👑" },
+  gift: { label: "هدية تيك توك مرتفعة القيمة", icon: "🎁" },
+  don: { label: "دعم مالي كبير (دونيشن)", icon: "💸" },
+  likes: { label: "تجاوز هدف التكبيس", icon: "❤️" },
+  dong: { label: "اكتمال هدف الدعم المالي للجلسة", icon: "🎯" },
+};
+const WOW_FX = { crown: "تتويج ذهبي", diamonds: "انفجار ألماسي", flare: "وهج سينمائي", wings: "أجنحة ملكية", shock: "موجة طاقة" };
+const WOW_SOUNDS = { none: "بدون صوت", chime: "رنين فاخر", fanfare: "فانفار التتويج", boom: "ضربة سينمائية" };
+const WOW_DEFAULTS = {
+  color: "#f2c443", wowDur: 4.5, wowSnd: "chime", wowVol: 0.6, wowFull: false,
+  wowTop: true, wowTopFx: "crown", wowGift: true, wowGiftMin: 1000, wowGiftFx: "diamonds",
+  wowDon: true, wowDonMin: 50, wowDonFx: "flare", wowLikes: true, wowLikesStep: 10000, wowLikesFx: "shock",
+  wowDong: false, wowDongTarget: 500, wowDongFx: "wings",
+};
+const wowFmt = (n) => { n = +n || 0; return n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : n >= 1e4 ? (n / 1e3).toFixed(1).replace(/\.0$/, "") + "K" : Math.round(n).toLocaleString("en-US"); };
+
+let wowAC = null;
+/** أصوات مركّبة داخل المتصفح (بدون ملفات خارجية) */
+function wowSound(kind, vol) {
+  if (!kind || kind === "none" || typeof window === "undefined") return;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    wowAC = wowAC || new AC(); const ac = wowAC, t0 = ac.currentTime + 0.02, out = ac.createGain(); out.gain.value = Math.max(0, Math.min(1, +vol || 0.6)) * 0.5; out.connect(ac.destination);
+    const tone = (f, t, d, type, g) => { const o = ac.createOscillator(), e = ac.createGain(); o.type = type || "sine"; o.frequency.setValueAtTime(f, t); e.gain.setValueAtTime(0.0001, t); e.gain.exponentialRampToValueAtTime(g || 0.6, t + 0.02); e.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(e); e.connect(out); o.start(t); o.stop(t + d + 0.05); return o; };
+    if (kind === "chime") [1318.5, 1760, 2093, 2637].forEach((f, i) => tone(f, t0 + i * 0.09, 1.1, "sine", 0.35));
+    else if (kind === "fanfare") { [[523.3, 0], [659.3, 0.14], [784, 0.28], [1046.5, 0.42]].forEach(([f, d]) => { tone(f, t0 + d, 0.5, "triangle", 0.4); tone(f * 2, t0 + d, 0.35, "sine", 0.12); }); tone(1046.5, t0 + 0.56, 1.2, "triangle", 0.45); }
+    else if (kind === "boom") { const o = tone(160, t0, 1.4, "sine", 0.9); o.frequency.exponentialRampToValueAtTime(38, t0 + 1.2); tone(2093, t0 + 0.05, 0.9, "sine", 0.15); }
+  } catch (_) {}
+}
+function wowFeathers(cls) {
+  let s = ""; for (let k = 0; k < 7; k++) { const a = ((-168 + k * 13) * Math.PI) / 180, L = 54 - k * 4.2, w = 6.2 - k * 0.35, rx = 58, ry = 44; const tx = rx + Math.cos(a) * L, ty = ry + Math.sin(a) * L, nx = -Math.sin(a) * w, ny = Math.cos(a) * w, mx = rx + Math.cos(a) * L * 0.55, my = ry + Math.sin(a) * L * 0.55; s += `<path d="M${rx} ${ry}Q${(mx + nx).toFixed(1)} ${(my + ny).toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)}Q${(mx - nx).toFixed(1)} ${(my - ny).toFixed(1)} ${rx} ${ry}z" fill="url(#wowwg)" stroke="#6b4708" stroke-width=".4"/>`; }
+  return `<svg class="${cls}" viewBox="0 0 60 50"><defs><linearGradient id="wowwg" x1="1" x2="0" y1="1" y2="0"><stop offset="0" stop-color="#fff3c4"/><stop offset=".45" stop-color="var(--wc)"/><stop offset="1" stop-color="#8a5a06"/></linearGradient></defs>${cls.includes("-r") ? `<g transform="translate(60 0) scale(-1 1)">${s}</g>` : s}</svg>`;
+}
+const WOW_LAYERS = {
+  crown: () => `<i class="wow-rays"></i><svg class="wow-crown" viewBox="0 0 40 28"><path d="M4 22L2 7l9 7 9-12 9 12 9-7-2 15z" fill="var(--wc)" stroke="#5a3b05" stroke-width=".8"/><rect x="4" y="21" width="32" height="4.5" rx="1.5" fill="var(--wc)" stroke="#5a3b05" stroke-width=".7"/><circle cx="20" cy="14" r="2.4" fill="#e11d48"/></svg>${Array.from({ length: 18 }, (_, k) => `<i class="wow-pt" style="--a:${k * 20}deg;--d:${(k % 6) * 0.05}s"></i>`).join("")}`,
+  diamonds: () => Array.from({ length: 22 }, (_, k) => `<i class="wow-dm" style="--a:${k * 16.4}deg;--r:${90 + (k % 4) * 30}px;--d:${(k % 5) * 0.04}s"></i>`).join("") + `<i class="wow-glow"></i>`,
+  flare: () => `<i class="wow-flare"></i><i class="wow-flare wow-flare2"></i><i class="wow-glow"></i>`,
+  wings: () => wowFeathers("wow-wing wow-wing-l") + wowFeathers("wow-wing wow-wing-r") + `<i class="wow-glow"></i>`,
+  shock: () => `<i class="wow-ring"></i><i class="wow-ring" style="animation-delay:.18s"></i><i class="wow-ring" style="animation-delay:.36s"></i><i class="wow-glow"></i>`,
+};
+const WOW_CSS = `
+.kit-wow{pointer-events:none;overflow:visible}
+.kit-wow.wow-full{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;z-index:9999}
+.wow-st{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;container-type:size}
+.wow-fx{position:relative;width:min(92cqw,150cqh);aspect-ratio:2/1;display:flex;align-items:center;justify-content:center;--wc:#f2c443;animation:wowLife var(--wd,4.5s) cubic-bezier(.2,.8,.2,1) forwards;font-family:"Alexandria","IBM Plex Sans Arabic",sans-serif}
+.wow-full .wow-fx::before{content:"";position:fixed;inset:0;background:radial-gradient(circle,rgba(0,0,0,.35),rgba(0,0,0,.7));animation:wowDim var(--wd,4.5s) ease forwards;z-index:-1}
+@keyframes wowDim{0%,100%{opacity:0}10%,85%{opacity:1}}
+@keyframes wowLife{0%{opacity:0;transform:scale(.6)}9%{opacity:1;transform:scale(1.06)}14%{transform:scale(1)}86%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.08)}}
+.wow-card{position:relative;z-index:3;display:flex;flex-direction:column;align-items:center;gap:1.2cqh;text-align:center}
+.wow-av{width:26cqh;height:26cqh;border-radius:50%;object-fit:cover;border:.9cqh solid var(--wc);box-shadow:0 0 4cqh var(--wc),0 0 0 .5cqh rgba(255,255,255,.7) inset;background:#111}
+.wow-t{white-space:nowrap;font-weight:800;font-size:5.4cqh;color:var(--wc);letter-spacing:.2px;text-shadow:0 .4cqh 1.6cqh rgba(0,0,0,.7)}
+.wow-n{font-weight:800;font-size:9cqh;color:#fff;-webkit-text-stroke:.5cqh rgba(0,0,0,.55);paint-order:stroke fill;text-shadow:0 0 3cqh var(--wc);max-width:90cqw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wow-v{font:800 6cqh/1 "Poppins","Alexandria",sans-serif;color:#fff;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--wc) 60%,#000),transparent);padding:.8cqh 6cqh;border-radius:99px}
+.wow-fx>i,.wow-fx>svg{position:absolute;left:50%;top:42%;pointer-events:none}
+.wow-rays{width:110cqh;height:110cqh;margin:-55cqh;border-radius:50%;background:repeating-conic-gradient(from 0deg,color-mix(in srgb,var(--wc) 70%,transparent) 0 5deg,transparent 5deg 18deg);-webkit-mask:radial-gradient(circle,#000 15%,transparent 68%);mask:radial-gradient(circle,#000 15%,transparent 68%);animation:wowSpin 6s linear infinite}
+.wow-crown{width:24cqh;margin-left:-12cqh;margin-top:-40cqh;z-index:4;filter:drop-shadow(0 1cqh 1.5cqh rgba(0,0,0,.5));animation:wowCrown 1s cubic-bezier(.2,1.6,.4,1) .25s both}
+@keyframes wowCrown{from{transform:translateY(-30cqh) scale(1.8);opacity:0}to{transform:none;opacity:1}}
+.wow-pt{width:1.2cqh;height:1.2cqh;margin:-.6cqh;border-radius:50%;background:#fff3c4;box-shadow:0 0 1.5cqh var(--wc);animation:wowPt 1.6s ease-out var(--d) both}
+@keyframes wowPt{from{transform:rotate(var(--a)) translateX(60cqh);opacity:0}30%{opacity:1}to{transform:rotate(calc(var(--a) + 60deg)) translateX(16cqh);opacity:0}}
+.wow-dm{width:3cqh;height:3cqh;margin:-1.5cqh;background:linear-gradient(135deg,#fff,#9ad8ff 60%,#3b82f6);clip-path:polygon(50% 0,100% 40%,50% 100%,0 40%);filter:drop-shadow(0 0 1cqh #9ad8ff);animation:wowDm 1.4s cubic-bezier(.1,.8,.3,1) var(--d) both}
+@keyframes wowDm{from{transform:rotate(var(--a)) translateX(0) scale(.3);opacity:0}20%{opacity:1}to{transform:rotate(var(--a)) translateX(var(--r)) rotate(180deg) scale(1);opacity:0}}
+.wow-glow{width:70cqh;height:70cqh;margin:-35cqh;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--wc) 55%,transparent),transparent 65%);animation:wowGlow 2.2s ease-in-out infinite}
+@keyframes wowGlow{50%{transform:scale(1.12);opacity:.75}}
+.wow-flare{width:180cqh;height:.8cqh;margin:-.4cqh -90cqh;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--wc) 70%,#fff) 35%,#fff 50%,color-mix(in srgb,var(--wc) 70%,#fff) 65%,transparent);box-shadow:0 0 3cqh var(--wc);animation:wowFlare 1.6s cubic-bezier(.4,0,.2,1) both}
+.wow-flare2{top:62%;animation-delay:.25s;height:.4cqh;opacity:.7}
+@keyframes wowFlare{from{transform:scaleX(0);opacity:0}35%{transform:scaleX(1);opacity:1}to{transform:scaleX(1.2);opacity:.15}}
+.wow-wing{width:62cqh;top:auto!important;bottom:50%;z-index:1;filter:drop-shadow(0 0 2cqh color-mix(in srgb,var(--wc) 60%,transparent))}
+.wow-wing-l{margin-left:-70cqh;transform-origin:97% 88%;animation:wowWingL 1.2s cubic-bezier(.2,1.4,.4,1) both}
+.wow-wing-r{margin-left:8cqh;transform-origin:3% 88%;animation:wowWingR 1.2s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes wowWingL{from{transform:rotate(40deg) scale(.3);opacity:0}to{transform:none;opacity:1}}
+@keyframes wowWingR{from{transform:rotate(-40deg) scale(.3);opacity:0}to{transform:none;opacity:1}}
+.wow-ring{width:40cqh;height:40cqh;margin:-20cqh;border-radius:50%;border:.8cqh solid var(--wc);box-shadow:0 0 3cqh var(--wc),inset 0 0 2cqh var(--wc);animation:wowRing 1.4s ease-out both}
+@keyframes wowRing{from{transform:scale(.3);opacity:1}to{transform:scale(3.2);opacity:0}}
+@keyframes wowSpin{to{transform:rotate(360deg)}}
+.wow-fx .wow-card{animation:wowCard .8s cubic-bezier(.2,1.3,.4,1) .15s both}
+@keyframes wowCard{from{transform:translateY(6cqh) scale(.85);opacity:0}to{transform:none;opacity:1}}
+`;
+let wowCssOn = false;
+function ensureWowCSS() { if (wowCssOn || typeof document === "undefined") return; wowCssOn = true; const s = document.createElement("style"); s.id = "b6o6-wow"; s.textContent = WOW_CSS; document.head.appendChild(s); }
+
+Object.assign(View.prototype, {
+  wowInit(o) { ensureWowCSS(); this.el.classList.toggle("wow-full", !!o.wowFull); this.el.insertAdjacentHTML("afterbegin", `<div class="wow-st"></div>`); this.kit.W = { q: [], busy: false, likes: 0, don: 0, top: {} }; },
+  /** حدث حقيقي أو تجربة — يقرر هل يستحق مؤثر WOW */
+  wowPush(ev, demo) {
+    const K = this.kit, o = K.o, W = K.W; if (!W) return;
+    const u = ev.user || {}, nm = String(ev.name || u.name || u.display_name || u.nickname || "").slice(0, 28), av = ev.avatar || u.avatar || u.profilePictureUrl || "";
+    if (ev.type === "wowdemo") { const k = ev.kind || "top", D = { top: ["👑 متصدر جديد في التكبيس", "526K ❤"], gift: ["🎁 هدية أسد!", "29,999 كوينز"], don: ["💸 دعم كبير", "250 SAR"], likes: ["❤️ تجاوزنا 100K تكبيس", ""], dong: ["🎯 اكتمل هدف الدعم", "500 SAR"] }[k] || ["✨", ""]; return this.wowPlay(k, { t: D[0], n: ev.name || "نورة", av: ev.avatar || "", v: D[1] }); }
+    if (ev.type === "gift" && o.wowGift) { const v = +ev.value || 0; if (v >= (+o.wowGiftMin || 1000) || (demo && v > 0)) this.wowPlay("gift", { t: `🎁 ${esc(ev.gift || "هدية")} قيمة عالية`, n: nm, av, v: wowFmt(v) + " كوينز" }); }
+    if (ev.type === "donation" && (ev.verified || ev.test) && !ev.refunded) {
+      const a = +ev.amount || 0, cur = String(ev.currency || "").toUpperCase();
+      if (o.wowDon && a >= (+o.wowDonMin || 50)) this.wowPlay("don", { t: "💸 دعم كبير", n: ev.anonymous ? "داعم مجهول" : nm, av: ev.anonymous ? "" : av, v: `${wowFmt(a)} ${cur}` });
+      if (o.wowDong) { const T = +o.wowDongTarget || 500, before = W.don; W.don += a; if (before < T && W.don >= T) this.wowPlay("dong", { t: "🎯 اكتمل هدف الدعم!", n: nm, av, v: `${wowFmt(T)} ${cur}` }); }
+    }
+    if (ev.type === "like" && o.wowLikes) { const S = Math.max(100, +o.wowLikesStep || 10000), b = Math.floor(W.likes / S); W.likes += Math.max(1, +ev.count || 1); const a = Math.floor(W.likes / S); if (a > b) this.wowPlay("likes", { t: `❤️ تجاوزنا ${wowFmt(a * S)} تكبيس`, n: nm, av, v: "" }); }
+  },
+  /** تغيّر المتصدر من بيانات البث الحقيقية */
+  wowSync(src) {
+    const K = this.kit, o = K && K.o, W = K && K.W; if (!W || !o.wowTop) return; const D = src && src.D; if (!D) return;
+    for (const sc of ["likes", "gifts"]) {
+      let top = null; for (const r of Object.values(D[sc] || {})) if (r && r.v > 0 && (!top || r.v > top.v)) top = r;
+      if (!top) continue; const prev = W.top[sc]; W.top[sc] = top.k;
+      if (prev && prev !== top.k) this.wowPlay("top", { t: `👑 متصدر جديد · ${sc === "likes" ? "التكبيس" : "الداعمين"}`, n: String(top.name || "").slice(0, 28), av: top.av || "", v: wowFmt(top.v) + (sc === "likes" ? " ❤" : " 🪙") });
+    }
+  },
+  wowPlay(kind, p) {
+    const W = this.kit.W; if (W.q.length >= 3) W.q.shift(); W.q.push({ kind, p }); if (!W.busy) this.wowNext();
+  },
+  wowNext() {
+    const K = this.kit, W = K && K.W; if (!W) return; const it = W.q.shift(); if (!it) { W.busy = false; return; } W.busy = true;
+    const o = K.o, fx = o["wow" + { top: "Top", gift: "Gift", don: "Don", likes: "Likes", dong: "Dong" }[it.kind] + "Fx"] || "crown", dur = Math.max(2, Math.min(15, +o.wowDur || 4.5));
+    const st = this.el.querySelector(".wow-st"); if (!st) { W.busy = false; return; }
+    const c = /^#[0-9a-f]{3,8}$/i.test(o.color || "") ? o.color : "#f2c443";
+    const avs = it.p.av ? esc(it.p.av) : avatar(it.p.n || "?");
+    st.innerHTML = `<div class="wow-fx wow-${fx}" style="--wc:${c};--wd:${dur}s">${(WOW_LAYERS[fx] || WOW_LAYERS.crown)()}<div class="wow-card"><img class="wow-av" src="${avs}" alt="" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${avatar(String(it.p.n || "?")).replace(/'/g, "%27")}'"><b class="wow-t">${it.p.t}</b>${it.p.n ? `<b class="wow-n">${esc(it.p.n)}</b>` : ""}${it.p.v ? `<span class="wow-v">${esc(it.p.v)}</span>` : ""}</div></div>`;
+    if (!this.opts.mute && !this.opts.editor) wowSound(o.wowSnd || "chime", o.wowVol);
+    clearTimeout(W.t); W.t = setTimeout(() => { st.innerHTML = ""; W.t = setTimeout(() => this.wowNext(), 350); }, dur * 1000);
+  },
+});
+
 /* ---- engine/kit.js ---- */
 // ====== التراكبات — B6O6 Studio Kit V1 ====== 
 // عنصر واحد «kit» بأنواع: تنبيهات (متابعة/إعجاب/دخول/مشاركة/هدية/اشتراك) · جرة الهدايا · شريط الأخبار · نافورة القلوب · الألعاب النارية · سأعود قريباً · نص نيون.
 // البيانات حقيقية من أحداث البث، والتجربة (kitdemo) تُعرض فقط ولا تُحفظ في أي قائمة أو إحصائية.
+
 
 
 
@@ -12680,6 +12818,7 @@ const KIT_KINDS={
  brb:{label:"سأعود قريبًا",icon:"⏸️",ev:[]},
  neon:{label:"نص نيون",icon:"✳️",ev:[]},
  goal:{label:"هدف",icon:"🎯",ev:[]},
+ wow:{label:"مؤثرات WOW",icon:"💥",ev:["gift","like","donation","wowdemo"]},
 };
 /** مصادر الأهداف — القيمة من بيانات البث الحقيقية ناقص نقطة البداية (gBase) */
 const GOAL_SRC={follow:{label:"هدف المتابعة",unit:"متابع",icon:"👤",title:"هدف المتابعين"},love:{label:"هدف «أحبني»",unit:"أحبني",icon:"❤️",title:"هدف أحبني"},gifts:{label:"هدف الهدايا",unit:"كوينز",icon:"🎁",title:"هدف الدعم"},likes:{label:"هدف الإعجابات",unit:"إعجاب",icon:"👍",title:"هدف اللايكات"}};
@@ -12706,6 +12845,7 @@ const KIT_DEFAULTS={
  fireworks:{fwMin:99,fwFollow:false,fwSub:true,color:""},
  brb:{brbText:"سأعود قريبًا",brbSub:"لا تطلعون… راجعين بعد شوي",brbMin:5,color:"#4d8dff"},
  neon:{neonText:"رابط الدعم في البايو",color:"#ffffff",neonHand:true,neonFlicker:true},
+ wow:WOW_DEFAULTS,
  goal:{gSrc:"follow",gTarget:100,gShape:"bar",color:"#22c55e",gAuto:true,gStep:100,gBase:0,gShowNum:true,gTitle:""},
 };
 function kitDefaults(kind){ return {...(KIT_DEFAULTS[kind]||{})} }
@@ -12748,6 +12888,7 @@ Object.assign(View.prototype,{
   else if(k==="fireworks") e.innerHTML=`<div class="kt-fw"></div>`;
   else if(k==="brb") e.innerHTML=`<div class="kt-brb"><i class="kt-brbg"></i><i class="kt-brring"></i><h2>${esc(o.brbText||"سأعود قريبًا")}</h2><p>${esc(o.brbSub||"")}</p><b class="kt-brcd"></b></div>`;
   else if(k==="goal") this.goalBuild(o);
+  else if(k==="wow"){ e.innerHTML=""; this.wowInit(o) }
   else if(k==="neon") e.innerHTML=`<div class="kt-neon${o.neonFlicker!==false?" flick":""}" style="--nc:${kitCol(o.color)||"#fff"}"><span>${esc(o.neonText||"")}</span>${o.neonHand!==false?HAND:""}</div>`;
   if(e.firstElementChild) e.firstElementChild.dir=o.dir==="ltr"?"ltr":"rtl"; e.dataset.kdir=o.dir==="ltr"?"ltr":"rtl";
   if(ed) e.insertAdjacentHTML("beforeend",'<div class="rh"></div><div class="lockb">🔒</div>');
@@ -12757,10 +12898,12 @@ Object.assign(View.prototype,{
   if(K.k==="jar") this.jarSync(src);
   else if(K.k==="ticker"&&K.o.nwLive!==false){ const D=src&&src.D; const g=D&&D.recentGifts&&D.recentGifts[0]; const key=g?g.k:""; if(key!==K.tk){ K.tk=key; this.tickBuild(D) } }
   else if(K.k==="goal") this.goalSync(src);
+  else if(K.k==="wow") this.wowSync(src);
   else if(K.k==="brb"){ const cd=this.el.querySelector(".kt-brcd"); if(!cd) return; const end=(+K.o.brbAt||0)+(+K.o.brbMin||0)*60000; const left=end-Date.now()-(src&&src.skew||0); cd.textContent=K.o.brbAt&&K.o.brbMin>0?(left>0?`${Math.floor(left/60000)}:${String(Math.floor(left/1000)%60).padStart(2,"0")}`:"راجعين الحين!"):"" } },
  /** حدث حقيقي أو تجربة */
  kitPush(ev,demo){ const K=this.kit; if(!K||!ev) return; const k=K.k, o=K.o; if(k==="goal"&&demo&&ev.type==="goaldemo") return this.goalDemo(12000); if(!(KIT_KINDS[k].ev||[]).includes(ev.type)) return;
   if(!demo&&ev.id){ if(K.seen.has(ev.id)) return; K.seen.add(ev.id); if(K.seen.size>400) K.seen=new Set([...K.seen].slice(-200)) }
+  if(k==="wow") return this.wowPush(ev,demo);
   if(KIT_KINDS[k].alert){
    if(ev.type==="like"){ const key=ev.user&&(ev.user.id||ev.user.name)||"?", L=K.last[key]||(K.last[key]={n:0,t:0}); L.n+=Math.max(1,+ev.count||1); if(L.n<(+o.likeMin||1)&&!demo) return; if(Date.now()-L.t<15000&&!demo) return; ev={...ev,count:L.n}; L.n=0; L.t=Date.now() }
    if(ev.type==="gift"&&(+ev.value||0)<(+o.giftMin||0)&&!demo) return;
@@ -14828,7 +14971,7 @@ function overlayURL(l,only,acc){ if(CFG) return CFG.overlayURL(l.id,only,acc); c
 function copy(t){ (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast("تم النسخ")).catch(()=>{const a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();try{document.execCommand("copy");toast("تم النسخ")}catch(e){toast("انسخ يدوياً")}a.remove()}) }
 
 /* ---- الهيكل ---- */
-const PAGES=[["home","الرئيسية","🏠"],["academy","أكاديمية بطوط ستريم","🎓"],["live","الاتصال بالبث المباشر","📡"],["perf","مراقبة أداء البث","📈"],["sounds","مكتبة الأصوات","🔊"],["livechat","الشات المباشر والإدارة","💬"],["connections","مركز ربط البثوث","🔌"],["music","طلبات الأغاني","🎵"],["actions","الإجراءات التلقائية","⚡"],["community","المجتمعات والإشعارات","📣"],["bio","رابط البايو","🔗"],["poststats","إحصائيات نهاية البث","📊"],["billing","الاشتراك","💎"],["falerts","تنبيهات المتابعين","✦"],["alerts","إشعارات الدعم","🔔"],["donalerts","الدونيشن والآيرتات","💸"],["layouts","مكتبة تصاميم البث","🎨"],["dondiag","فحص اتصال الدونيشن","🩺"],["boards","قوائم الترتيب","🏆"],["likes","التكبيس والإعجابات","❤️"],["gifts","الدعم والهدايا","🎁"],["comments","التعليقات والتفاعلات","💬"],["bots","مركز البوتات والصوت","🤖"],["followers","عداد المتابعين","👥"],["rotations","القوائم المتناوبة","🔁"],["layers","الطبقات","🧩"],["latest","آخر التفاعلات","✨"],["library","مكتبة التصاميم","🎨"],["subathon","نظام السبثون","⏳"],["stlib","تصاميم مؤقت السابثون","⏱️"],["timers","مؤقتات البث","⏱️"],["duration","مدة البث","⏲️"],["chatcfg","إعدادات الشات","💬"],["donations","الدونيشن والتبرعات","💰"],["socials","حساباتي","🌐"],["stats","الإحصائيات والتقارير","📊"],["studio","استوديو البث","🎬"],["overlays","التراكبات","🎛️"],["ranks","التصنيفات","🏆"],["kgoals","الأهداف","🎯"],["alib","مكتبة الأليرتات","🎬"],["obs","روابط OBS","🔗"],["settings","الإعدادات","⚙️"],["account","حسابي","👤"]];
+const PAGES=[["home","الرئيسية","🏠"],["academy","أكاديمية بطوط ستريم","🎓"],["live","الاتصال بالبث المباشر","📡"],["perf","مراقبة أداء البث","📈"],["sounds","مكتبة الأصوات","🔊"],["livechat","الشات المباشر والإدارة","💬"],["connections","مركز ربط البثوث","🔌"],["music","طلبات الأغاني","🎵"],["actions","الإجراءات التلقائية","⚡"],["community","المجتمعات والإشعارات","📣"],["bio","رابط البايو","🔗"],["poststats","إحصائيات نهاية البث","📊"],["billing","الاشتراك","💎"],["falerts","تنبيهات المتابعين","✦"],["alerts","إشعارات الدعم","🔔"],["donalerts","الدونيشن والآيرتات","💸"],["layouts","مكتبة تصاميم البث","🎨"],["dondiag","فحص اتصال الدونيشن","🩺"],["boards","قوائم الترتيب","🏆"],["likes","التكبيس والإعجابات","❤️"],["gifts","الدعم والهدايا","🎁"],["comments","التعليقات والتفاعلات","💬"],["bots","مركز البوتات والصوت","🤖"],["followers","عداد المتابعين","👥"],["rotations","القوائم المتناوبة","🔁"],["layers","الطبقات","🧩"],["latest","آخر التفاعلات","✨"],["library","مكتبة التصاميم","🎨"],["subathon","نظام السبثون","⏳"],["stlib","تصاميم مؤقت السابثون","⏱️"],["timers","مؤقتات البث","⏱️"],["duration","مدة البث","⏲️"],["chatcfg","إعدادات الشات","💬"],["donations","الدونيشن والتبرعات","💰"],["socials","حساباتي","🌐"],["stats","الإحصائيات والتقارير","📊"],["studio","استوديو البث","🎬"],["collections","باقات البث","💎"],["overlays","التراكبات","🎛️"],["ranks","التصنيفات","🏆"],["kgoals","الأهداف","🎯"],["alib","مكتبة الأليرتات","🎬"],["obs","روابط OBS","🔗"],["settings","الإعدادات","⚙️"],["account","حسابي","👤"]];
 const ROADMAP=[["المرحلة 3","قوانين البث + مكتبة تصاميمها"],["المرحلة 4","التنبيهات، الأهداف الموسعة، التعليقات المباشرة، القارئ الصوتي"],["المرحلة 5","بوت الشات، التصويت، مشغل الموسيقى، التقارير"],["المرحلة 6","بطاقات الشكر، تيليجرام، الباقات، لوحة الإدارة"],["المرحلة 7","استكمال 50 تصميماً للقوائم وتحسين الأداء"]];
 function shell(){
  document.getElementById("root").innerHTML=`<div class="mobnav" id="mobnav">${PAGES.map(p=>`<button data-go="${p[0]}">${p[2]} ${p[1]}</button>`).join("")}</div>
@@ -14996,6 +15139,7 @@ function renderPage(soft){
  else if(p==="stlib"){ h=stLibHTML() }
  else if(p==="overlays"){ h=kitHTML() }
  else if(p==="ranks"){ h=ranksHTML() }
+ else if(p==="collections"){ h=colHTML() }
  else if(p==="kgoals"){ h=goalsHTML() }
  else if(p==="alib"){ h=alibHTML() }
  else if(p==="rblab"){ h=rblabHTML() }
@@ -15067,7 +15211,7 @@ function renderPage(soft){
  if(p==="layouts") lyAfter();
  if(p==="socials") mountSocials();
  if(p==="donations") mountDonations();
- if(p==="duration") duMount(); if(p==="chatcfg") ccMount(); if(p==="sounds") sndMount(); if(p==="academy") acMount(); if(p==="rlib") rlibMount(); if(p==="rotations") rotMount(); if(p==="stlib") stLibMount(); if(p==="overlays") kitMount(); if(p==="ranks") ranksMount(); if(p==="kgoals") goalsMount(); if(p==="alib") alibMount(); ttMount(); if(p==="rblab") rblabMount(); if(p==="subathon") setTimeout(rbFillImgs,300); acInject(p); if(p==="livechat"){ const L=document.getElementById("flc-list"); if(L&&!FLCV().pause) L.scrollTop=L.scrollHeight; if(!S.connsAt&&CFG){ S.connsAt=Date.now(); connLoad() } }
+ if(p==="duration") duMount(); if(p==="chatcfg") ccMount(); if(p==="sounds") sndMount(); if(p==="academy") acMount(); if(p==="rlib") rlibMount(); if(p==="rotations") rotMount(); if(p==="stlib") stLibMount(); if(p==="overlays") kitMount(); if(p==="ranks") ranksMount(); if(p==="collections") colMount(); if(p==="kgoals") goalsMount(); if(p==="alib") alibMount(); ttMount(); if(p==="rblab") rblabMount(); if(p==="subathon") setTimeout(rbFillImgs,300); acInject(p); if(p==="livechat"){ const L=document.getElementById("flc-list"); if(L&&!FLCV().pause) L.scrollTop=L.scrollHeight; if(!S.connsAt&&CFG){ S.connsAt=Date.now(); connLoad() } }
  if(p==="subathon"){ const sw=l.widgets.find(w=>w.type==="subathon"&&w.id===S.saW)||l.widgets.find(w=>w.type==="subathon"); if(sw) mountClockPreview("sa-pv",sw) }
  setConn();
 }
@@ -19327,7 +19471,7 @@ function stPropsHTML(w,sel,rng){ const d=ST_BY_ID[w.design], id=w.id, yn=(f,l,de
 /* ====== تطوير الاستوديو: شريط اتصال TikTok العلوي + صفحة «التراكبات» ====== */
 /* كل تراكب = عنصر kit في مشهد مستقل «التراكبات» برابط OBS خاص به. التجربة (12 ثانية) بيانات وهمية للعرض فقط — لا تُحفظ في القوائم */
 const KIT_FONTS=[["","الافتراضي"],["Alexandria","Alexandria"],["Changa","Changa"],["Readex Pro","Readex Pro"],["IBM Plex Sans Arabic","IBM Plex"],["Amiri","Amiri (أميري)"]];
-const KIT_ORDER=["follow","like","join","share","gift","sub","jar","fcount","ticker","hearts","fireworks","brb","neon"];
+const KIT_ORDER=["wow","follow","like","join","share","gift","sub","jar","fcount","ticker","hearts","fireworks","brb","neon"];
 const KIT_DEMO_USERS=[["نورة",0],["فهد",1],["سارة",2],["عبدالله",3],["ريم",4],["خالد",5]];
 function kitDemoUser(i){ const [n]=KIT_DEMO_USERS[i%KIT_DEMO_USERS.length]; return {id:"demo_"+i,name:n,avatar:avatar(n)} }
 
@@ -19414,7 +19558,7 @@ function kitMountPv(host){ if(host.__v) return host.__v; const k=host.dataset.ki
 function kitUnmountPv(host){ if(host.__ro){ host.__ro.disconnect(); host.__ro=null } const v=host.__v; if(!v) return; clearInterval(v.__dpvLoop); liveViews.delete(v); if(v.l7c){ try{ v.l7c.destroy() }catch(_){} } v.el.remove(); host.__v=null; host.innerHTML="" }
 function kitRemount(k){ const h=document.querySelector(`[data-kitpv="${k}"]`); if(!h) return; kitUnmountPv(h); kitMountPv(h) }
 /** حدث تجربة: نوعه حسب التراكب */
-function kitDemoEv(k,i){ const u=kitDemoUser(i), G=[["Rose",1,5655],["Galaxy",1000,0],["Heart Me",1,0],["Finger Heart",5,0],["Lion",29999,0]][i%5];
+function kitDemoEv(k,i){ if(k==="wow") return {type:"wowdemo",kind:["top","gift","don","likes","dong"][i%5],name:kitDemoUser(i).name,avatar:kitDemoUser(i).avatar,test:true}; const u=kitDemoUser(i), G=[["Rose",1,5655],["Galaxy",1000,0],["Heart Me",1,0],["Finger Heart",5,0],["Lion",29999,0]][i%5];
  const t=k==="like"||k==="hearts"?"like":k==="join"?"join":k==="share"?"share":k==="sub"?"subscribe":k==="follow"||k==="fcount"?"follow":"gift";
  return {type:t,user:u,count:t==="like"?[15,40,120,300][i%4]:t==="gift"?[1,5,10,3][i%4]:1,value:t==="gift"?G[1]*([1,5,10,3][i%4]):0,gift:t==="gift"?G[0]:"",test:true} }
 function kitDemoOne(v,k,i){ if(!v||!v.kit) return; const ev=kitDemoEv(k,i); if(k==="fireworks"){ ev.value=99999 } v.kitPush(ev,true) }
@@ -19441,6 +19585,11 @@ function kitCfgHTML(k,w){ const o={...(KIT_DEFAULTS[k]||{}),...w}, f=(n,lbl,inp)
  if(k==="hearts") return `<div class="kit-cfg2">${col("color","لون القلوب","#ff3d71")}${seg("hSide","المكان",[["right","يمين"],["center","وسط"],["left","يسار"]])}${num("hMax","أقصى عدد قلوب في نفس الوقت",5,80,1)}</div>`;
  if(k==="fireworks") return `<div class="kit-cfg2">${num("fwMin","تنطلق عند هدية قيمتها ≥",1,1000000,1,"كوينز")}${col("color","لون ثابت (اختياري)","#ffd166")}</div><div class="row" style="gap:14px">${tog("fwFollow","مع كل متابعة",false)}${tog("fwSub","مع كل اشتراك")}</div><button class="btn xs" data-kitreset="color" style="margin-top:6px">↺ ألوان عشوائية</button>`;
  if(k==="brb") return `<div class="kit-cfg2">${txt("brbText","العنوان","سأعود قريبًا")}${txt("brbSub","النص الفرعي","")}${col("color","اللون","#4d8dff")}${num("brbMin","عدّاد تنازلي (دقائق، 0 = بدون)",0,240,1)}</div><button class="btn sm" data-kitbrb="start">⏱️ ابدأ العدّاد الآن</button>`;
+ if(k==="wow"){ const fxs=Object.entries(WOW_FX); const row=(key,ev,extra)=>`<div class="wow-row">${tog("wow"+key,WOW_EVENTS[ev].icon+" "+WOW_EVENTS[ev].label,WOW_DEFAULTS["wow"+key])}${extra||""}${sel("wow"+key+"Fx","المؤثر",fxs)}<button class="btn xs" data-kitwow="${ev}">▶ جرّب</button></div>`;
+  return `<p class="mut small" style="margin:0 0 8px">مؤثر سينمائي قصير عند الأحداث المميزة فقط، ثم يرجع البث لوضعه. ما يغيّر أي بيانات.</p>
+   ${row("Top","top")}${row("Gift","gift",num("wowGiftMin","أقل قيمة (كوينز)",1,10000000,1))}${row("Don","don",num("wowDonMin","أقل مبلغ",1,1000000,1))}${row("Likes","likes",num("wowLikesStep","كل كم تكبيس",100,100000000,100))}${row("Dong","dong",num("wowDongTarget","هدف مجموع الجلسة",1,10000000,1))}
+   <div class="kit-cfg2">${col("color","لون المؤثر","#f2c443")}${rng("wowDur","مدة المؤثر",2,12,.5,v=>v+" ث")}${sel("wowSnd","الصوت",Object.entries(WOW_SOUNDS))}${rng("wowVol","مستوى الصوت",0,1,.05,v=>Math.round(v*100)+"%")}</div>
+   <div class="row" style="gap:14px">${tog("wowFull","يغطي الشاشة كاملة (معتّم خفيف)",false)}</div><p class="mut small">بدون «يغطي الشاشة» يظهر المؤثر داخل مكان العنصر فقط ولا يحجب اللعبة أو وجهك.</p>` }
  if(k==="neon") return `<div class="kit-cfg2">${txt("neonText","النص","رابط الدعم في البايو")}${col("color","لون النيون (يشمل الأبيض)","#ffffff")}${rng("scale","الحجم",.4,2,.05,v=>Math.round(v*100)+"%")}</div><div class="row" style="gap:14px">${tog("neonHand","أيقونة الإصبع")}${tog("neonFlicker","وميض نيون خفيف")}</div><div class="row" style="gap:6px;margin-top:6px">${["#ffffff","#ff2d95","#22e1ff","#a855f7","#22c55e","#f6c94a","#ef4444"].map(c=>`<button class="kit-sw" data-kswatch="${c}" style="background:${c}"></button>`).join("")}</div>`;
  return "" }
 function kitCfgOpen(k){ if(k==="fcount"){ const w=kitW(k); if(!kitReal(w)) return; S.sel=w.id; return go("followers") }
@@ -19470,6 +19619,10 @@ document.addEventListener("change",e=>{ const t=e.target;
  if(t.dataset&&t.dataset.kitshape){ const k=t.dataset.kitshape, w=kitW(k); w[kitShapeKey(k)]=t.value; if(!kitReal(w)) return; kitUrlRefresh(k); kitRemount(k); return toast("✓ تغيّر الشكل — "+kitLabel(k)) }
  if(t.dataset&&t.dataset.kf&&t.closest("[data-kitmodal]")){ const n=t.dataset.kf; let v=t.type==="checkbox"?t.checked:t.type==="number"||t.type==="range"?+t.value:t.value; if(t.type==="number"){ const mn=+t.min, mx=+t.max; if(!isNaN(mn)&&v<mn) v=mn; if(!isNaN(mx)&&v>mx) v=mx; t.value=v } kitDraftSet(n,v) } });
 document.addEventListener("input",e=>{ const t=e.target; if(t.dataset&&t.dataset.kf&&t.type==="range"&&t.closest("[data-kitmodal]")) kitDraftSet(t.dataset.kf,+t.value) });
+
+/* زر «جرّب» لكل حدث في إعدادات WOW */
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-kitwow]"); if(!b) return; const D=S.kitDraft; const pv=document.querySelector('[data-kitpv="wow"]'); const v=pv&&pv.__v; const ev={type:"wowdemo",kind:b.dataset.kitwow,name:"نورة",test:true};
+ if(v&&v.kit){ if(D) Object.assign(v.kit.o,D.o); v.kitPush(ev,true) } try{ send({t:"kitdemo",wid:kitW("wow").id,ev}) }catch(_){} });
 
 /* ====== صفحة «التصنيفات» + «تصاميم» + معالج «اصنع الشكل بنفسك» ====== */
 const RK_ORDER=["likes","gifts","combo","shares","don","lastgift","weekgift"];
@@ -19700,6 +19853,63 @@ document.addEventListener("input",e=>{ const t=e.target; if(!S.l7D||!t.dataset) 
  if(t.dataset.l7rng){ o[t.dataset.l7rng]=+t.value; o.l7Mode="custom"; const b=t.nextElementSibling; if(b) b.textContent=t.value; clearTimeout(S.l7T); S.l7T=setTimeout(l7SettingsPv,180) }
  if(t.dataset.l7col){ o[t.dataset.l7col]=t.value; clearTimeout(S.l7T); S.l7T=setTimeout(l7SettingsPv,180) } });
 document.addEventListener("change",e=>{ const t=e.target; if(S.l7D&&t.matches&&t.matches("[data-l7font]")){ S.l7D.o.l7Font=t.value; l7SettingsPv() } });
+
+/* ====== V8 — Stream Collections: باقات تصاميم متكاملة ومتناسقة لكل البث ====== */
+const COLS=[
+ {id:"diamond",name:"Diamond Elite",ar:"نخبة الألماس",desc:"ألماس وكريستال فاخر",c:"#7fd3ff",likes:"l7_diamond",gifts:"l8_diamondElite",don:"l8_diamondElite",timer:"st_diamondOrbit",goal:"ring",alert:"card",fx:"diamonds"},
+ {id:"royal",name:"Royal Gold",ar:"الذهب الملكي",desc:"ذهب ملكي وخامات معدنية",c:"#f2c443",likes:"l7_royalGold",gifts:"l7_royalGold",don:"l8_black",timer:"st_royalGold",goal:"pill",alert:"banner",fx:"crown"},
+ {id:"ghost",name:"Ghost Collection",ar:"الشفافة بالكامل",desc:"شفافية حقيقية لا تحجب اللعبة ولا وجهك",c:"#ffffff",likes:"l8_ghostGlass",gifts:"l8_crystalWings",don:"l7_pureSilver",timer:"st_pureTime",goal:"bar",alert:"minimal",fx:"flare"},
+ {id:"butterfly",name:"Butterfly Luxury",ar:"الفراشات الفاخرة",desc:"فراشات ناعمة ومتحركة",c:"#f5c6e4",likes:"l7_butterfly",gifts:"l7_butterfly",don:"l8_rose",timer:"st_butterflyElegance",goal:"heart",alert:"spot",fx:"wings"},
+ {id:"midnight",name:"Midnight",ar:"منتصف الليل",desc:"أسود وكحلي وفضي",c:"#c9d0de",likes:"l7_crystalEye",gifts:"l8_midnight",don:"l8_midnight",timer:"st_midnightLuxury",goal:"ring",alert:"card",fx:"flare"},
+ {id:"ice",name:"Ice Platinum",ar:"البلاتين الجليدي",desc:"كريستال جليدي وبلاتين",c:"#a9e3ff",likes:"l8_icePlatinum",gifts:"l8_icePlatinum",don:"l8_diamondElite",timer:"st_frozenTime",goal:"thermo",alert:"card",fx:"diamonds"},
+ {id:"black",name:"Black Edition",ar:"الإصدار الأسود",desc:"طابع أسود فاخر بلمسة ذهب",c:"#f2c443",likes:"l8_black",gifts:"l7_blackViolet",don:"l8_black",timer:"st_blackDiamond",goal:"bar",alert:"card",fx:"crown"},
+ {id:"rose",name:"Rose Luxury",ar:"الورد الفاخر",desc:"ورد وحرير وذهب وردي",c:"#f3a8a0",likes:"l8_rose",gifts:"l8_rose",don:"l7_butterfly",timer:"st_elegantTypography",goal:"heart",alert:"spot",fx:"wings"},
+ {id:"gaming",name:"Gaming Elite",ar:"نخبة القيمنق",desc:"طابع قيمنق احترافي",c:"#00e5ff",likes:"l8_gaming",gifts:"l8_gaming",don:"l7_blackViolet",timer:"st_gamingHUD",goal:"battery",alert:"banner",fx:"shock"},
+ {id:"white",name:"White Signature",ar:"التوقيع الأبيض",desc:"أبيض وفضي وتصاميم نظيفة",c:"#ffe08a",likes:"l8_goldSignature",gifts:"l7_pureSilver",don:"l8_goldSignature",timer:"st_goldenLine",goal:"bar",alert:"minimal",fx:"flare"},
+ {id:"cinema",name:"Cinematic",ar:"السينمائي",desc:"إضاءة وانعكاسات سينمائية",c:"#9fd0ff",likes:"l7_crystalEye",gifts:"l7_diamond",don:"l8_b6o6",timer:"st_cinematicCountdown",goal:"ring",alert:"spot",fx:"flare"},
+ {id:"b6o6",name:"B6O6 Exclusive",ar:"حصرية بطوط ستريم",desc:"تصاميم حصرية بهوية المنصة",c:"#4d8dff",likes:"l8_b6o6",gifts:"l8_b6o6",don:"l8_b6o6",timer:"st_b6o6Signature",goal:"ring",alert:"card",fx:"shock"},
+];
+const COL_ITEMS=[["likes","قائمة المكبسين"],["gifts","قائمة الداعمين (كوينز)"],["don","قائمة داعمي الدونيشن"],["timer","مؤقت السابثون"],["goalLikes","هدف التكبيس"],["goalGifts","هدف الدعم"],["alerts","تنبيهات المتابعة والهدايا والاشتراك"],["brb","شاشة سأعود قريباً"],["wow","مؤثرات WOW"]];
+function colSel(id){ S.colSel=S.colSel||{}; return S.colSel[id]||(S.colSel[id]=Object.fromEntries(COL_ITEMS.map(([k])=>[k,true]))) }
+function colHTML(){ return head("💎 باقات البث","اختر هوية كاملة متناسقة بضغطة: القوائم والمؤقت والأهداف والتنبيهات وشاشة الاستراحة ومؤثرات WOW بنفس الطابع. تقدر تختار عناصر محددة، وما يتغير شي في بثك قبل ما توافق على قائمة التغييرات.")+
+ `<div class="col-grid">${COLS.map(c=>{ const sel=colSel(c.id); return `<div class="col-card" data-colcard="${c.id}" style="--cc:${c.c}">
+  <div class="col-pv dpv" data-colpv="${c.id}"></div>
+  <div class="col-meta"><b>${esc(c.name)}</b><span class="mut small">${esc(c.ar)} — ${esc(c.desc)}</span></div>
+  <div class="col-items">${COL_ITEMS.map(([k,t])=>`<label class="kit-ck"><input type="checkbox" data-colitem="${c.id}:${k}" ${sel[k]?"checked":""}> ${t}</label>`).join("")}</div>
+  <div class="row" style="gap:6px;padding:0 12px 12px;flex-wrap:wrap"><button class="btn pri sm" data-colapply="${c.id}" data-all="1">✨ تطبيق الباقة بالكامل</button><button class="btn sm" data-colapply="${c.id}">تطبيق المحدد فقط</button><button class="btn sm" data-colzoom="${c.id}">🔍 معاينة</button></div></div>` }).join("")}</div>
+ ${S.colUndo?`<div class="card" style="margin-top:12px;display:flex;gap:10px;align-items:center;justify-content:space-between"><span>طبّقت باقة «${esc(S.colUndo.name)}». تبي ترجع لإعداداتك السابقة؟</span><button class="btn sm" data-colundo>↩ تراجع</button></div>`:""}` }
+function colMount(){ dpvObserve("col","[data-colpv]",h=>{ const c=COLS.find(x=>x.id===h.dataset.colpv); if(!c) throw new Error("collection"); rkStage(h,{type:"rank",id:"colpv_"+c.id,rkSrc:"likes",rkD:c.likes,rkN:3},720,405,{rkDemo:true,pvCenter:true}) },kitUnmountPv,{hover:true}) }
+/** ما الذي سيتغير لو طُبّقت الباقة (قبل الموافقة) */
+function colPlan(c,items){ const P=[], ST=stLayW()[0];
+ const rk=(src,id,lbl)=>{ const w=rkW(src); P.push({k:src,lbl,from:(L7_BY_ID[w.rkD]||R6_BY_ID[w.rkD]||{}).name||"التصميم الحالي",to:L7_BY_ID[id].name,apply:()=>{ w.rkD=id; w.rkLegacy=0; return kitReal(w) },snap:()=>{ const v={rkD:w.rkD,rkLegacy:w.rkLegacy}; return ()=>{ Object.assign(w,v); kitReal(w) } }}) };
+ if(items.likes) rk("likes",c.likes,"قائمة المكبسين"); if(items.gifts) rk("gifts",c.gifts,"قائمة الداعمين"); if(items.don) rk("don",c.don,"داعمي الدونيشن");
+ if(items.timer){ if(ST&&ST_BY_ID[c.timer]) P.push({k:"timer",lbl:"مؤقت السابثون",from:(ST_BY_ID[ST.design]||{}).name||"الحالي",to:ST_BY_ID[c.timer].name+" (الوقت ما يتغير)",apply:()=>{ stUse(c.timer,true); return true },snap:()=>{ const d=ST.design; return ()=>{ ST.design=d; save(); pushLayout(); refreshView(ST) } }}); else P.push({k:"timer",lbl:"مؤقت السابثون",skip:"ما عندك مؤقت سابثون في التخطيط الحالي — أضفه من «نظام السبثون» أولاً"}) }
+ const kw=(w,lbl,vals)=>{ const keys=Object.keys(vals); P.push({k:lbl,lbl,from:"الإعدادات الحالية",to:Object.values(vals).filter(v=>typeof v==="string").join(" · "),apply:()=>{ Object.assign(w,vals); return kitReal(w) },snap:()=>{ const v=Object.fromEntries(keys.map(k=>[k,w[k]])); return ()=>{ Object.assign(w,v); kitReal(w) } }}) };
+ if(items.goalLikes) kw(goalW("likes"),"هدف التكبيس",{gShape:c.goal,color:c.c});
+ if(items.goalGifts) kw(goalW("gifts"),"هدف الدعم",{gShape:c.goal,color:c.c});
+ if(items.alerts) for(const k of ["follow","gift","sub"]) kw(kitW(k),"تنبيه "+KIT_KINDS[k].label.replace("تنبيه ",""),{shape:c.alert,color:c.c});
+ if(items.brb) kw(kitW("brb"),"شاشة سأعود قريباً",{color:c.c});
+ if(items.wow) kw(kitW("wow"),"مؤثرات WOW",{color:c.c,wowTopFx:c.fx==="diamonds"?"crown":c.fx,wowGiftFx:c.fx,wowDonFx:"flare",wowLikesFx:"shock"});
+ return P }
+function colConfirm(id,all){ const c=COLS.find(x=>x.id===id); if(!c) return; const items=all?Object.fromEntries(COL_ITEMS.map(([k])=>[k,true])):colSel(id); const P=colPlan(c,items); S.colP={c,P};
+ if(!P.length) return toast("اختر عنصراً واحداً على الأقل");
+ modal(`<div style="width:min(620px,92vw)"><h3 style="margin-top:0">💎 تطبيق باقة «${esc(c.name)}»</h3><p class="mut small">هذي التغييرات اللي بتصير — ما يتغير شي قبل ما تضغط «موافق». بيانات البث والعدادات والوقت ما تنمس، والروابط نفسها.</p>
+  <div class="col-plan">${P.map(p=>`<div class="col-pl ${p.skip?"skip":""}"><b>${esc(p.lbl)}</b><span>${p.skip?esc(p.skip):`${esc(p.from)} ← <em>${esc(p.to)}</em>`}</span></div>`).join("")}</div>
+  <div class="row" style="gap:8px;margin-top:12px"><button class="btn pri" data-colok>✓ موافق، طبّق</button><button class="btn" data-close>إلغاء</button></div></div>`) }
+function colApply(){ const X=S.colP; if(!X) return; const undo=[], fail=[]; for(const p of X.P){ if(p.skip) continue; const u=p.snap(); let ok=false; try{ ok=p.apply() }catch(e){ console.warn("[collections]",e) } if(ok) undo.push(u); else fail.push(p.lbl) }
+ S.colUndo={name:X.c.name,fns:undo}; document.querySelectorAll(".modal").forEach(m=>m.remove()); renderPage(true);
+ toast(fail.length?`✓ طُبّقت الباقة — ما قدرت أطبّق: ${fail.join("، ")}`:`✓ طُبّقت باقة «${X.c.name}» — الروابط نفسها ما تغيّرت`) }
+function colZoom(id){ const c=COLS.find(x=>x.id===id); if(!c) return; const m=modal(`<div class="r6z"><div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">💎 ${esc(c.name)}</h3><button class="btn sm" data-close>✕</button></div>
+  <div class="col-zg"><div class="r6z-pv l7s-pv" data-bg="game" data-colz="likes"></div><div class="r6z-pv l7s-pv" data-bg="cam" data-colz="gifts"></div><div class="r6z-pv l7s-pv" data-bg="checker" data-colz="wow"></div><div class="r6z-pv l7s-pv" data-bg="game" data-colz="goal"></div></div></div>`); m.classList.add("r6z-m");
+ requestAnimationFrame(()=>{ const q=s=>m.querySelector(`[data-colz="${s}"]`); rkStage(q("likes"),{type:"rank",id:"cz1",rkSrc:"likes",rkD:c.likes,rkN:5},960,540,{rkDemo:true,pvCenter:true}); rkStage(q("gifts"),{type:"rank",id:"cz2",rkSrc:"gifts",rkD:c.gifts,rkN:5},960,540,{rkDemo:true,pvCenter:true});
+  const wv=rkStage(q("wow"),{type:"kit",kind:"wow",id:"cz3",...KIT_DEFAULTS.wow,color:c.c,wowTopFx:c.fx==="diamonds"?"crown":c.fx,wowGiftFx:c.fx},960,540,{mute:true}); let n=0; const t=setInterval(()=>{ if(!wv.el.isConnected) return clearInterval(t); wv.kitPush({type:"wowdemo",kind:["top","gift","don","likes"][n++%4],name:"نورة",test:true},true) },5200); wv.kitPush({type:"wowdemo",kind:"top",name:"نورة",test:true},true);
+  const gv=rkStage(q("goal"),{type:"kit",kind:"goal",id:"cz4",...KIT_DEFAULTS.goal,gSrc:"likes",gShape:c.goal,color:c.c,gTarget:10000},960,540,{}); try{ gv.goalDemo&&gv.goalDemo(60000) }catch(_){} }) }
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-colapply],[data-colok],[data-colundo],[data-colzoom]"); if(!b) return;
+ if(b.dataset.colapply) return colConfirm(b.dataset.colapply,!!b.dataset.all);
+ if(b.dataset.colzoom!==undefined) return colZoom(b.dataset.colzoom);
+ if(b.hasAttribute("data-colok")) return colApply();
+ if(b.hasAttribute("data-colundo")){ const U=S.colUndo; if(!U) return; for(const f of U.fns) try{ f() }catch(_){} S.colUndo=null; save(); renderPage(true); return toast("↩ رجعت إعداداتك السابقة") } });
+document.addEventListener("change",e=>{ const t=e.target; if(t.dataset&&t.dataset.colitem){ const [id,k]=t.dataset.colitem.split(":"); colSel(id)[k]=t.checked } });
 
 /* ====== صفحة «الأهداف»: المتابعة · أحبني · الهدايا · الإعجابات — شكل جاهز أو «صمّم بنفسك» من صورة ====== */
 const GOAL_ORDER=["follow","love","gifts","likes"];

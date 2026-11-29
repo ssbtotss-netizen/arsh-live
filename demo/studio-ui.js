@@ -1,7 +1,7 @@
 /* ====== تطوير الاستوديو: شريط اتصال TikTok العلوي + صفحة «التراكبات» ====== */
 /* كل تراكب = عنصر kit في مشهد مستقل «التراكبات» برابط OBS خاص به. التجربة (12 ثانية) بيانات وهمية للعرض فقط — لا تُحفظ في القوائم */
 const KIT_FONTS=[["","الافتراضي"],["Alexandria","Alexandria"],["Changa","Changa"],["Readex Pro","Readex Pro"],["IBM Plex Sans Arabic","IBM Plex"],["Amiri","Amiri (أميري)"]];
-const KIT_ORDER=["follow","like","join","share","gift","sub","jar","fcount","ticker","hearts","fireworks","brb","neon"];
+const KIT_ORDER=["wow","follow","like","join","share","gift","sub","jar","fcount","ticker","hearts","fireworks","brb","neon"];
 const KIT_DEMO_USERS=[["نورة",0],["فهد",1],["سارة",2],["عبدالله",3],["ريم",4],["خالد",5]];
 function kitDemoUser(i){ const [n]=KIT_DEMO_USERS[i%KIT_DEMO_USERS.length]; return {id:"demo_"+i,name:n,avatar:avatar(n)} }
 
@@ -88,7 +88,7 @@ function kitMountPv(host){ if(host.__v) return host.__v; const k=host.dataset.ki
 function kitUnmountPv(host){ if(host.__ro){ host.__ro.disconnect(); host.__ro=null } const v=host.__v; if(!v) return; clearInterval(v.__dpvLoop); liveViews.delete(v); if(v.l7c){ try{ v.l7c.destroy() }catch(_){} } v.el.remove(); host.__v=null; host.innerHTML="" }
 function kitRemount(k){ const h=document.querySelector(`[data-kitpv="${k}"]`); if(!h) return; kitUnmountPv(h); kitMountPv(h) }
 /** حدث تجربة: نوعه حسب التراكب */
-function kitDemoEv(k,i){ const u=kitDemoUser(i), G=[["Rose",1,5655],["Galaxy",1000,0],["Heart Me",1,0],["Finger Heart",5,0],["Lion",29999,0]][i%5];
+function kitDemoEv(k,i){ if(k==="wow") return {type:"wowdemo",kind:["top","gift","don","likes","dong"][i%5],name:kitDemoUser(i).name,avatar:kitDemoUser(i).avatar,test:true}; const u=kitDemoUser(i), G=[["Rose",1,5655],["Galaxy",1000,0],["Heart Me",1,0],["Finger Heart",5,0],["Lion",29999,0]][i%5];
  const t=k==="like"||k==="hearts"?"like":k==="join"?"join":k==="share"?"share":k==="sub"?"subscribe":k==="follow"||k==="fcount"?"follow":"gift";
  return {type:t,user:u,count:t==="like"?[15,40,120,300][i%4]:t==="gift"?[1,5,10,3][i%4]:1,value:t==="gift"?G[1]*([1,5,10,3][i%4]):0,gift:t==="gift"?G[0]:"",test:true} }
 function kitDemoOne(v,k,i){ if(!v||!v.kit) return; const ev=kitDemoEv(k,i); if(k==="fireworks"){ ev.value=99999 } v.kitPush(ev,true) }
@@ -115,6 +115,11 @@ function kitCfgHTML(k,w){ const o={...(KIT_DEFAULTS[k]||{}),...w}, f=(n,lbl,inp)
  if(k==="hearts") return `<div class="kit-cfg2">${col("color","لون القلوب","#ff3d71")}${seg("hSide","المكان",[["right","يمين"],["center","وسط"],["left","يسار"]])}${num("hMax","أقصى عدد قلوب في نفس الوقت",5,80,1)}</div>`;
  if(k==="fireworks") return `<div class="kit-cfg2">${num("fwMin","تنطلق عند هدية قيمتها ≥",1,1000000,1,"كوينز")}${col("color","لون ثابت (اختياري)","#ffd166")}</div><div class="row" style="gap:14px">${tog("fwFollow","مع كل متابعة",false)}${tog("fwSub","مع كل اشتراك")}</div><button class="btn xs" data-kitreset="color" style="margin-top:6px">↺ ألوان عشوائية</button>`;
  if(k==="brb") return `<div class="kit-cfg2">${txt("brbText","العنوان","سأعود قريبًا")}${txt("brbSub","النص الفرعي","")}${col("color","اللون","#4d8dff")}${num("brbMin","عدّاد تنازلي (دقائق، 0 = بدون)",0,240,1)}</div><button class="btn sm" data-kitbrb="start">⏱️ ابدأ العدّاد الآن</button>`;
+ if(k==="wow"){ const fxs=Object.entries(WOW_FX); const row=(key,ev,extra)=>`<div class="wow-row">${tog("wow"+key,WOW_EVENTS[ev].icon+" "+WOW_EVENTS[ev].label,WOW_DEFAULTS["wow"+key])}${extra||""}${sel("wow"+key+"Fx","المؤثر",fxs)}<button class="btn xs" data-kitwow="${ev}">▶ جرّب</button></div>`;
+  return `<p class="mut small" style="margin:0 0 8px">مؤثر سينمائي قصير عند الأحداث المميزة فقط، ثم يرجع البث لوضعه. ما يغيّر أي بيانات.</p>
+   ${row("Top","top")}${row("Gift","gift",num("wowGiftMin","أقل قيمة (كوينز)",1,10000000,1))}${row("Don","don",num("wowDonMin","أقل مبلغ",1,1000000,1))}${row("Likes","likes",num("wowLikesStep","كل كم تكبيس",100,100000000,100))}${row("Dong","dong",num("wowDongTarget","هدف مجموع الجلسة",1,10000000,1))}
+   <div class="kit-cfg2">${col("color","لون المؤثر","#f2c443")}${rng("wowDur","مدة المؤثر",2,12,.5,v=>v+" ث")}${sel("wowSnd","الصوت",Object.entries(WOW_SOUNDS))}${rng("wowVol","مستوى الصوت",0,1,.05,v=>Math.round(v*100)+"%")}</div>
+   <div class="row" style="gap:14px">${tog("wowFull","يغطي الشاشة كاملة (معتّم خفيف)",false)}</div><p class="mut small">بدون «يغطي الشاشة» يظهر المؤثر داخل مكان العنصر فقط ولا يحجب اللعبة أو وجهك.</p>` }
  if(k==="neon") return `<div class="kit-cfg2">${txt("neonText","النص","رابط الدعم في البايو")}${col("color","لون النيون (يشمل الأبيض)","#ffffff")}${rng("scale","الحجم",.4,2,.05,v=>Math.round(v*100)+"%")}</div><div class="row" style="gap:14px">${tog("neonHand","أيقونة الإصبع")}${tog("neonFlicker","وميض نيون خفيف")}</div><div class="row" style="gap:6px;margin-top:6px">${["#ffffff","#ff2d95","#22e1ff","#a855f7","#22c55e","#f6c94a","#ef4444"].map(c=>`<button class="kit-sw" data-kswatch="${c}" style="background:${c}"></button>`).join("")}</div>`;
  return "" }
 function kitCfgOpen(k){ if(k==="fcount"){ const w=kitW(k); if(!kitReal(w)) return; S.sel=w.id; return go("followers") }
@@ -144,3 +149,7 @@ document.addEventListener("change",e=>{ const t=e.target;
  if(t.dataset&&t.dataset.kitshape){ const k=t.dataset.kitshape, w=kitW(k); w[kitShapeKey(k)]=t.value; if(!kitReal(w)) return; kitUrlRefresh(k); kitRemount(k); return toast("✓ تغيّر الشكل — "+kitLabel(k)) }
  if(t.dataset&&t.dataset.kf&&t.closest("[data-kitmodal]")){ const n=t.dataset.kf; let v=t.type==="checkbox"?t.checked:t.type==="number"||t.type==="range"?+t.value:t.value; if(t.type==="number"){ const mn=+t.min, mx=+t.max; if(!isNaN(mn)&&v<mn) v=mn; if(!isNaN(mx)&&v>mx) v=mx; t.value=v } kitDraftSet(n,v) } });
 document.addEventListener("input",e=>{ const t=e.target; if(t.dataset&&t.dataset.kf&&t.type==="range"&&t.closest("[data-kitmodal]")) kitDraftSet(t.dataset.kf,+t.value) });
+
+/* زر «جرّب» لكل حدث في إعدادات WOW */
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-kitwow]"); if(!b) return; const D=S.kitDraft; const pv=document.querySelector('[data-kitpv="wow"]'); const v=pv&&pv.__v; const ev={type:"wowdemo",kind:b.dataset.kitwow,name:"نورة",test:true};
+ if(v&&v.kit){ if(D) Object.assign(v.kit.o,D.o); v.kitPush(ev,true) } try{ send({t:"kitdemo",wid:kitW("wow").id,ev}) }catch(_){} });

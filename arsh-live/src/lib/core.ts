@@ -23,6 +23,7 @@ export * from "../engine/avframes.js";
 export * from "../engine/rank60.js";
 export * from "../engine/lux7.js";
 export * from "../engine/rank7.js";
+export * from "../engine/wow.js";
 export * from "../engine/mirror.js";
 export * from "../engine/rboard.js";
 export * from "../engine/vgoal.js";

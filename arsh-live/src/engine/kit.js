@@ -1,6 +1,7 @@
 // ====== التراكبات — B6O6 Studio Kit V1 ====== 
 // عنصر واحد «kit» بأنواع: تنبيهات (متابعة/إعجاب/دخول/مشاركة/هدية/اشتراك) · جرة الهدايا · شريط الأخبار · نافورة القلوب · الألعاب النارية · سأعود قريباً · نص نيون.
 // البيانات حقيقية من أحداث البث، والتجربة (kitdemo) تُعرض فقط ولا تُحفظ في أي قائمة أو إحصائية.
+import { WOW_DEFAULTS } from "./wow.js";
 import { View } from "./view.js";
 import { esc, avatar } from "./defs.js";
 import { AL_LOVE_NAMES } from "./alerts.js";
@@ -19,6 +20,7 @@ export const KIT_KINDS={
  brb:{label:"سأعود قريبًا",icon:"⏸️",ev:[]},
  neon:{label:"نص نيون",icon:"✳️",ev:[]},
  goal:{label:"هدف",icon:"🎯",ev:[]},
+ wow:{label:"مؤثرات WOW",icon:"💥",ev:["gift","like","donation","wowdemo"]},
 };
 /** مصادر الأهداف — القيمة من بيانات البث الحقيقية ناقص نقطة البداية (gBase) */
 export const GOAL_SRC={follow:{label:"هدف المتابعة",unit:"متابع",icon:"👤",title:"هدف المتابعين"},love:{label:"هدف «أحبني»",unit:"أحبني",icon:"❤️",title:"هدف أحبني"},gifts:{label:"هدف الهدايا",unit:"كوينز",icon:"🎁",title:"هدف الدعم"},likes:{label:"هدف الإعجابات",unit:"إعجاب",icon:"👍",title:"هدف اللايكات"}};
@@ -45,6 +47,7 @@ export const KIT_DEFAULTS={
  fireworks:{fwMin:99,fwFollow:false,fwSub:true,color:""},
  brb:{brbText:"سأعود قريبًا",brbSub:"لا تطلعون… راجعين بعد شوي",brbMin:5,color:"#4d8dff"},
  neon:{neonText:"رابط الدعم في البايو",color:"#ffffff",neonHand:true,neonFlicker:true},
+ wow:WOW_DEFAULTS,
  goal:{gSrc:"follow",gTarget:100,gShape:"bar",color:"#22c55e",gAuto:true,gStep:100,gBase:0,gShowNum:true,gTitle:""},
 };
 export function kitDefaults(kind){ return {...(KIT_DEFAULTS[kind]||{})} }
@@ -87,6 +90,7 @@ Object.assign(View.prototype,{
   else if(k==="fireworks") e.innerHTML=`<div class="kt-fw"></div>`;
   else if(k==="brb") e.innerHTML=`<div class="kt-brb"><i class="kt-brbg"></i><i class="kt-brring"></i><h2>${esc(o.brbText||"سأعود قريبًا")}</h2><p>${esc(o.brbSub||"")}</p><b class="kt-brcd"></b></div>`;
   else if(k==="goal") this.goalBuild(o);
+  else if(k==="wow"){ e.innerHTML=""; this.wowInit(o) }
   else if(k==="neon") e.innerHTML=`<div class="kt-neon${o.neonFlicker!==false?" flick":""}" style="--nc:${kitCol(o.color)||"#fff"}"><span>${esc(o.neonText||"")}</span>${o.neonHand!==false?HAND:""}</div>`;
   if(e.firstElementChild) e.firstElementChild.dir=o.dir==="ltr"?"ltr":"rtl"; e.dataset.kdir=o.dir==="ltr"?"ltr":"rtl";
   if(ed) e.insertAdjacentHTML("beforeend",'<div class="rh"></div><div class="lockb">🔒</div>');
@@ -96,10 +100,12 @@ Object.assign(View.prototype,{
   if(K.k==="jar") this.jarSync(src);
   else if(K.k==="ticker"&&K.o.nwLive!==false){ const D=src&&src.D; const g=D&&D.recentGifts&&D.recentGifts[0]; const key=g?g.k:""; if(key!==K.tk){ K.tk=key; this.tickBuild(D) } }
   else if(K.k==="goal") this.goalSync(src);
+  else if(K.k==="wow") this.wowSync(src);
   else if(K.k==="brb"){ const cd=this.el.querySelector(".kt-brcd"); if(!cd) return; const end=(+K.o.brbAt||0)+(+K.o.brbMin||0)*60000; const left=end-Date.now()-(src&&src.skew||0); cd.textContent=K.o.brbAt&&K.o.brbMin>0?(left>0?`${Math.floor(left/60000)}:${String(Math.floor(left/1000)%60).padStart(2,"0")}`:"راجعين الحين!"):"" } },
  /** حدث حقيقي أو تجربة */
  kitPush(ev,demo){ const K=this.kit; if(!K||!ev) return; const k=K.k, o=K.o; if(k==="goal"&&demo&&ev.type==="goaldemo") return this.goalDemo(12000); if(!(KIT_KINDS[k].ev||[]).includes(ev.type)) return;
   if(!demo&&ev.id){ if(K.seen.has(ev.id)) return; K.seen.add(ev.id); if(K.seen.size>400) K.seen=new Set([...K.seen].slice(-200)) }
+  if(k==="wow") return this.wowPush(ev,demo);
   if(KIT_KINDS[k].alert){
    if(ev.type==="like"){ const key=ev.user&&(ev.user.id||ev.user.name)||"?", L=K.last[key]||(K.last[key]={n:0,t:0}); L.n+=Math.max(1,+ev.count||1); if(L.n<(+o.likeMin||1)&&!demo) return; if(Date.now()-L.t<15000&&!demo) return; ev={...ev,count:L.n}; L.n=0; L.t=Date.now() }
    if(ev.type==="gift"&&(+ev.value||0)<(+o.giftMin||0)&&!demo) return;

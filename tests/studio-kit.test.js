@@ -19,7 +19,7 @@ const url='file:///home/claude/najd/demo/index.html';
  // 2. صفحة التراكبات
  await p.evaluate(()=>go('overlays')); await p.waitForTimeout(800);
  const cards=await p.evaluate(()=>[...document.querySelectorAll('[data-kitcard]')].map(c=>c.dataset.kitcard));
- ok(cards.length===13&&['follow','like','join','share','gift','jar','ticker','hearts','fireworks','brb','neon','fcount'].every(k=>cards.includes(k)),'2. 13 overlay cards ('+cards.join(',')+')');
+ ok(cards.length===14&&['wow','follow','like','join','share','gift','jar','ticker','hearts','fireworks','brb','neon','fcount'].every(k=>cards.includes(k)),'2. 14 overlay cards incl. WOW ('+cards.join(',')+')');
  const btns=await p.evaluate(()=>[...document.querySelectorAll('[data-kitcard]')].every(c=>c.querySelector('[data-kitx="cfg"]')&&c.querySelector('[data-kitx="save"]')&&c.querySelector('[data-kitx="demo"]')&&c.querySelector('[data-kitx="copy"]')&&c.querySelector('.kit-url')));
  ok(btns,'2. every card has settings / save / ▶ / link / copy');
  const ids=await p.evaluate(()=>{ const l=kitLay(); return {follow:kitW('follow').id,like:kitW('like').id,jar:kitW('jar').id,gift:kitW('gift').id,hearts:kitW('hearts').id,lay:l.id,act:S.active,n:L().widgets.length} });
