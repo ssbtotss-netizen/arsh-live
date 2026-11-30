@@ -160,7 +160,7 @@ const OLD_SOC={elite:"b6o6Signature",neon:"neonBlue",royal:"royalGold",glass:"gl
 const OLD_EXIT={slideRight:"slideOutRight",slideLeft:"slideOutLeft",slideUp:"slideOutDown",slideDown:"slideOutUp",zoomIn:"zoomAway",zoomOut:"fadeOut",fade:"fadeOut",flip3d:"fadeOut",rotate:"rotateOut",bounce:"slideOutUp",glitch:"glitchOut",neon:"fadeOut",sweep:"sweepOut",split:"maskOut"};
 function migrateWidget(w){ const d=newWidget(w.type in TYPES?w.type:"likes"); for(const k in d) if(w[k]===undefined) w[k]=d[k];
  if(TYPES[w.type]?.soc||["donTicker","donLatest","donAlert"].includes(w.type)){ if(OLD_SOC[w.design]) w.design=OLD_SOC[w.design]; if(OLD_EXIT[w.exit]) w.exit=OLD_EXIT[w.exit] }
- if(w.type==="timer"&&!CLOCK_DESIGNS.find(c=>c.id===w.design)) w.design="glass"; return w }
+ if(w.type==="timer"&&!CLOCK_DESIGNS.find(c=>c.id===w.design)&&!/^(st|tt)_/.test(String(w.design||""))) w.design="glass"; return w }
 function applyPreset(w,p,cv){
  w.pos=p; if(p==="custom") return;
  const mx=.025, my=.025*cv.w/cv.h;
@@ -1403,7 +1403,7 @@ const sid=now=>"s"+now.toString(36)+Math.random().toString(36).slice(2,6);
 function sessStats(D){ const t=(D&&D.tot)||{}, top=Object.values((D&&D.likes)||{}).sort((a,b)=>b.v-a.v).slice(0,5).map(x=>({name:x.name,v:x.v}));
  return {likes:t.likes||0,likers:Object.keys((D&&D.likes)||{}).length,gifts:t.gifts||0,giftCount:t.giftCount||0,comments:t.comments||0,follows:t.follows||0,topLikers:top} }
 /** النسخة المرسلة للواجهات (بدون تفاصيل داخلية زائدة) */
-function sessPublic(L){ return L?{sid:L.sid||null,roomId:L.roomId||null,startedAt:L.startedAt||null,streamStart:L.streamStart||null,durCarry:!!L.durCarry,durAcc:+L.durAcc||0,durMan:L.durMan||null,lastDurMs:L.lastDurMs||0,endedAt:L.endedAt||null,endWhy:L.endWhy||"",source:L.source||"",auto:L.auto!==false,keep:L.keep!==false,scopes:{...(L.scopes||{})},history:(L.history||[]).slice(0,SESS_HISTORY_CAP)}:null }
+function sessPublic(L){ return L?{sid:L.sid||null,roomId:L.roomId||null,startedAt:L.startedAt||null,streamStart:L.streamStart||null,durCarry:!!L.durCarry,durAcc:+L.durAcc||0,durPrev:+L.durPrev||0,durMan:L.durMan||null,lastDurMs:L.lastDurMs||0,endedAt:L.endedAt||null,endWhy:L.endWhy||"",source:L.source||"",auto:L.auto!==false,keep:L.keep!==false,scopes:{...(L.scopes||{})},history:(L.history||[]).slice(0,SESS_HISTORY_CAP)}:null }
 
 /** يغلق الجلسة الحالية ويحفظ إحصائياتها (لا يصفّر شيئاً) */
 function sessClose(L,D,now,why){ if(!L.sid||L.endedAt) return false; L.endedAt=now; L.endWhy=why||"";
@@ -1441,7 +1441,7 @@ function durStartOf(L){ if(!L) return null; const M=L.durMan; if(M&&M.at&&(M.sid
 function durOf(C,now){ const L=(C&&C.live)||{}, M=L.durMan, man=!!(M&&M.at&&(M.sid==null||M.sid===L.sid));
  const start=durStartOf(L); let end=null;
  if(man&&M.stop) end=M.stop; else if(!man&&L.sid&&L.endedAt) end=L.endedAt;
- const cur=start?Math.max(0,(end||now)-start):0, acc=L.durCarry?Math.max(0,+L.durAcc||0):0;
+ const cur=start?Math.max(0,(end||now)-start):0, acc=(L.durCarry?Math.max(0,+L.durAcc||0):0)+Math.max(0,+L.durPrev||0);
  return {ms:cur+acc,cur,acc,running:!!start&&!end,ended:!!start&&!!end,idle:!start,src:man?"manual":L.streamStart?"tiktok":start?"session":"none",start} }
 
 /** تقسيم المدة حسب المعادلات: إجمالي الساعات = ث÷3600، الأيام = ث÷86400، ساعات اليوم = إجمالي الساعات %24 */
@@ -1457,6 +1457,10 @@ const DU_MODES=[
  ["minimal","عرض مختصر — 7D : 13H : 20M : 38S"],
  ["days_dash","الأيام والساعات بشكل مستقل — 7 DAYS — 13:20:38"],
  ["dual","عرض مزدوج — 181:20:38 — 7 أيام"],
+ ["dual_words","عرض مزدوج بالكلمات — 181 ساعة — 7 أيام"],
+ ["hours_word","الساعات فقط — 181 ساعة"],
+ ["cur_day","اليوم الحالي من البث — اليوم الثامن"],
+ ["en_dh","عرض إنجليزي — 7 DAYS — 13 HOURS"],
  ["decimal","عرض عشري للأيام — 7.56 يوم"],
  ["custom","عرض مخصص — تختار الوحدات الظاهرة"],
  ["hours_days","الساعات مع الأيام — 48 ساعة | يومان"],
@@ -1526,6 +1530,10 @@ function duParts(ms,o={}){
    if(showD&&S.d>0||o.daysAlways) add(tag(durWord(S.d,"d",lang,{long:true,unit:unitD}),"d")); if(showH) add(tag(durWord(daysOn?S.h:S.th,"h",lang,{unit:unitH}),"h"));
    if(showM) add(tag(durWord(S.m,"m",lang),"m")); if(showS) add(tag(durWord(S.sec,"s",lang),"s")); return out.length?out:[{k:"n",t:"0",c:"s"}] }
   case "days_dash": { const dw=lang==="en"?[{k:"n",t:String(S.d),c:"d"},{k:"u",t:" "+(S.d===1?"DAY":"DAYS"),c:"d"}]:dShort(); return [...(showD?[...dw,{k:"|",t:" — ",c:"d"}]:[]),...clock(!showD)] }
+  case "hours_word": return tag(durWord(S.th,"h",lang,{unit:unitH}),"h");
+  case "dual_words": return [...tag(durWord(S.th,"h",lang,{unit:unitH}),"h"),{k:"|",t:" — ",c:"d"},...dLong()];
+  case "cur_day": { const c=S.d+1; if(lang==="en") return [{k:"u",t:"DAY ",c:"d"},{k:"n",t:String(c),c:"d"}]; return [{k:"u",t:"اليوم "+(AR_ORD[c]||c),c:"d"}] }
+  case "en_dh": return [{k:"n",t:String(S.d),c:"d"},{k:"u",t:S.d===1?" DAY":" DAYS",c:"d"},{k:"|",t:" — ",c:"h"},{k:"n",t:String(S.h),c:"h"},{k:"u",t:S.h===1?" HOUR":" HOURS",c:"h"}];
   case "dual": return [...clock(true),{k:"|",t:" — ",c:"d"},...dLong()];
   case "decimal": { const v=(S.s/86400).toFixed(+o.decimals>=0?Math.min(3,+o.decimals):2); return [{k:"n",t:v,c:"d"},{k:"u",t:" "+(lang==="en"?(v==="1.00"?"Day":"Days"):"يوم"),c:"d"}] }
   case "custom": { const tot=!!o.totalH||!daysOn; return [...(daysOn?[...dShort(),...SEP]:[]),...clock(tot)] }
@@ -1826,6 +1834,8 @@ function roomSessionOp(R,m,now){ const L=liveState(R.C);
  if(m.op==="durCarry"){ L.durCarry=!!m.on; if(!L.durCarry){ L.durAcc=0; L.durAdded=0 } return pub() }
  if(m.op==="durStart"){ L.durMan={sid:L.sid||null,at:now,stop:null}; return pub() }
  if(m.op==="durStartAt"){ const at=Math.round(+m.at); if(!(at>0)||at>now+60e3||at<now-400*86400e3) return {out:[],logs:[]}; L.durMan={sid:null,at:Math.min(at,now),stop:null}; return pub() }
+ if(m.op==="durAddPrev"){ const ms=Math.round(+m.ms); if(!isFinite(ms)||Math.abs(ms)>3650*86400e3) return {out:[],logs:[]}; L.durPrev=Math.max(0,(+L.durPrev||0)+ms); return pub() }
+ if(m.op==="durReset"){ L.durMan={sid:null,at:now,stop:null}; L.durAcc=0; L.durAdded=0; L.durPrev=0; return pub() }
  if(m.op==="durStop"){ const st=(L.durMan&&L.durMan.at&&(L.durMan.sid==null||L.durMan.sid===L.sid))?L.durMan.at:(L.sid?(L.streamStart||L.startedAt):null); if(!st) return {out:[],logs:[]}; L.durMan={sid:L.sid||null,at:st,stop:now}; return pub() }
  if(m.op==="durAuto"){ L.durMan=null; return pub() }
  if(m.op==="durAccReset"){ L.durAcc=0; L.durAdded=0; return pub() }
@@ -4273,8 +4283,10 @@ class View{
   Object.assign(e.style,{left:w.x*cv.w+"px",top:w.y*cv.h+"px",width:W+"px",height:Hh+"px",zIndex:w.z,opacity:w.opacity});
   e.style.rotate=w.rot?(+w.rot)+"deg":"";
   e.dataset.id=w.id;
-  if(w.type==="subathon"&&View.ST_BY_ID&&View.ST_BY_ID[w.design]){ this.q=null; this.applySt(w,W,Hh); return } // مؤقت السابثون V3
-  this.st=null;
+  if(w.type==="subathon"&&View.ST_BY_ID&&View.ST_BY_ID[w.design]){ this.q=null; this.libT=null; this.applySt(w,W,Hh); return } // مؤقت السابثون V3
+  if((w.type==="duration"||w.type==="timer")&&View.ST_BY_ID&&View.ST_BY_ID[w.design]&&this.applyLibTimer){ this.applyLibTimer(w,W,Hh); return } // المكتبة المركزية للمؤقتات
+  this.libT=null;
+  this.st=null; this.tt=null;
   const fx=w.effects&&(this.opts.globalFx!==false);
   const shape=ckLike?"ck-"+d.shape+(w.type==="donGoal"?" dgoal":""):chipLike?"so-"+(w.type==="donTicker"?"socialBar":w.type==="donLatest"||w.type==="donAlert"?"social "+w.type:w.type):T.board?"sh-"+d.shape:"sh-single";
   e.className=`wd ${ckLike?"ck":chipLike?"sw":"ds"}-${d.id} ${shape} t-${w.type} an-${w.anim} f-${w.font||"default"}${fx?"":" no-fx"}${this.opts.editor?(" "+(w.locked?"locked":"")+(w.visible?"":" hid")+(this.opts.sel===w.id?" sel":"")):""}`;
@@ -4362,6 +4374,7 @@ class View{
   if(t.bot) return;
   if(t.abox) return;
   if(t.fc) return this.refreshFc(src,silent);
+  if(this.libT&&(w.type==="duration"||w.type==="timer")) return this.refreshLibTimer(src);
   if(t.du) return this.refreshDur(src);
   if(t.sb) return this.refreshSb(src);
   if(t.snd) return;
@@ -4373,7 +4386,7 @@ class View{
   if(t.dt) return this.refreshDt(src,silent);
   if(t.dc) return this.refreshDc(src,silent);
   if(t.d5) return this.refreshD5(src,silent);
-  if(t.clock&&this.st) return this.refreshSt(src);
+  if(t.clock&&(this.st||this.tt)) return this.refreshSt(src);
   if(t.clock) return this.refreshClock(src);
   if(w.type==="donGoal") return this.refreshGoal(src,silent);
   if(CHIP_TYPES.has(w.type)) return this.refreshDonChip(src);
@@ -4608,6 +4621,7 @@ class View{
   q.rs.querySelector(".rs-nm").textContent=top.n; q.rs.querySelector(".rs-v").textContent=fmtDelta(top.ms);
   const av=q.rs.querySelector(".rs-av"); av.style.backgroundImage=top.av?`url("${String(top.av).replace(/"/g,"")}")`:""; av.textContent=top.av?"":(top.n||"?").slice(0,1) }
  timeFx(log){
+  if(this.tt){ if(this.w.sound&&log.deltaMs>0&&!this.opts.editor&&!this.opts.mute&&!this.opts.stPreview) chime(); return this.ttDelta(log) }
   if(this.st){ if(this.w.sound&&log.deltaMs>0&&!this.opts.editor&&!this.opts.mute&&!this.opts.stPreview) chime(); return this.stDeltaFx(log) }
   if(!this.q||!log.deltaMs) return;
   const fx=!this.el.classList.contains("no-fx");
@@ -6462,7 +6476,7 @@ Object.assign(View.prototype, {
   dvDecorate(w, d) {
     ensureDvCSS(); const U = this.du, e = this.el, box = U.box;
     const set = (k, v) => { if (v == null || v === "") e.style.removeProperty(k); else e.style.setProperty(k, v); };
-    e.classList.toggle("dv-nobg", !!w.duBgOff); e.classList.toggle("dv-noframe", !!w.duFrameOff); e.classList.toggle("dv-nodec", !!w.duDecOff);
+    const to = !!w.duTextOnly; e.classList.toggle("dv-nobg", to || !!w.duBgOff); e.classList.toggle("dv-noframe", to || !!w.duFrameOff); e.classList.toggle("dv-nodec", to || !!w.duDecOff);
     set("--duSp", w.duSpd ? String(Math.max(0.2, Math.min(3, +w.duSpd))) : null); set("--duStk", +w.duStk > 0 ? (+w.duStk) * 0.02 + "em" : null); set("--duSh", w.duShadow != null && w.duShadow !== "" ? String(+w.duShadow) : null);
     set("--duDayFont", w.duDayFont ? `"${String(w.duDayFont).replace(/["<>;]/g, "")}",sans-serif` : null); set("--duUlC", w.duUlC || null);
     box.classList.toggle("dv-stk", +w.duStk > 0);
@@ -6474,7 +6488,7 @@ Object.assign(View.prototype, {
   },
   /** أجزاء العرض بعد فصل الأيام (عند اختيار موضع مستقل للأيام) */
   dvParts(ms, w) {
-    const o = durOpts(w), pos = this.du && this.du.pos;
+    const o = durOpts(w), pos = (this.du && this.du.pos) || (DV_DAYPOS.some(([k]) => k === w.duDayPos) ? w.duDayPos : "inline");
     if (!pos || pos === "inline") return { parts: duParts(ms, o), days: "" };
     const S = durSplit(ms), days = durDaysText(ms, { lang: o.lang, tpl: w.duDayTpl });
     if (pos === "only") return { parts: [], days };
@@ -6484,7 +6498,7 @@ Object.assign(View.prototype, {
   },
   /** مراحل الاحتفال: تعمل فقط عند عبور المرحلة أثناء العرض — التحديث وإعادة الاتصال لا يكررانها */
   dvMilestone(R, demo) {
-    const U = this.du, w = this.w; if (!U) return;
+    const w = this.w, U = this._dvm || (this._dvm = {});
     const prev = U.prevMs; U.prevMs = R.ms;
     if (demo || prev == null || !R.running || R.ms <= prev || R.ms - prev > 6 * 3600e3) return;
     const key = (h) => `b6du:${w.id}:${R.start || 0}:${h}`, done = (h) => { try { return localStorage.getItem(key(h)) === "1"; } catch (_) { return false; } }, mark = (h) => { try { localStorage.setItem(key(h), "1"); } catch (_) {} };
@@ -6493,7 +6507,7 @@ Object.assign(View.prototype, {
   },
   /** مؤثر احتفالي قصير داخل مكان العنصر (من مكتبة WOW) */
   dvCelebrate(m, h, day) {
-    ensureWowCSS(); const U = this.du; if (!U) return; const box = this.el.querySelector(".du"); if (!box) return;
+    ensureWowCSS(); const box = this.el.querySelector(".du") || this.el.querySelector(".st-in"); if (!box) return;
     const en = this.w.duLang === "en", d = Math.floor(h / 24), hh = h % 24;
     const title = day ? (en ? `🌙 Day ${d + 1} begins` : `🌙 بدأ اليوم ${d + 1} من البث`) : en ? "🎉 Stream milestone!" : "🎉 مرحلة جديدة في مدة البث!";
     const val = d ? (en ? `${d} ${d === 1 ? "Day" : "Days"}${hh ? " " + hh + "h" : ""}` : `${d === 1 ? "يوم واحد" : d === 2 ? "يومان" : d + (d <= 10 ? " أيام" : " يوماً")}${hh ? " و" + hh + " ساعة" : ""}`) : (en ? `${h} Hours` : `${h} ساعة`);
@@ -10793,6 +10807,284 @@ const ROT_CSS=`
 .rcw .rc-empty{opacity:.5;font-size:14px}
 `;
 
+/* ---- engine/tt13.js ---- */
+// ====== V13 — Fantastic Luxury Typography & Timer Collection: الدفعة الأولى (10 نماذج) ======
+// التركيز على الأرقام نفسها: كل رقم في خانة ثابتة العرض (لا اهتزاز ولا تغيّر حجم مع كل ثانية)،
+// خامات حقيقية للأرقام (فضة مصقولة/ذهب/كريستال/زجاج...)، حركة أرقام مستقلة عن حركة الإطار،
+// وساعتان رمليتان واقعيتان مرتبطتان بالوقت فعلياً. يعمل للسابثون (تنازلي) ومدة البث (تصاعدي) والمؤقتات.
+
+
+
+
+const TT_DESIGNS = [
+  { id: "tt_silver", n: 51, name: "Silver Prestige", desc: "أرقام فضية مصقولة بعمق معدني وانعكاس يعبرها بهدوء", kind: "type" },
+  { id: "tt_gold", n: 52, name: "Royal Numbers", desc: "أرقام ذهبية معدنية بانعكاس واقعي وحافة محفورة", kind: "type" },
+  { id: "tt_crystal", n: 53, name: "Crystal Time", desc: "أرقام كريستالية شفافة بحواف ضوئية وانكسار متغير", kind: "type" },
+  { id: "tt_white", n: 54, name: "White Signature", desc: "شفاف بالكامل: أرقام بيضاء عريضة بحدود سوداء دقيقة", kind: "type" },
+  { id: "tt_swiss", n: 55, name: "Swiss Luxury", desc: "مستوحى من الساعات السويسرية: أرقام رفيعة ولوحة فولاذ مفرّش", kind: "type" },
+  { id: "tt_ocean", n: 56, name: "Ocean Numbers", desc: "موجة ماء شفافة تمر خلف الأرقام", kind: "motion" },
+  { id: "tt_wind", n: 57, name: "Wind Time", desc: "تيارات هواء رفيعة تنساب حول المؤقت", kind: "motion" },
+  { id: "tt_cinema", n: 58, name: "Cinematic Time", desc: "أرقام عريضة سينمائية ووهج عدسة يعبرها", kind: "type" },
+  { id: "tt_hgGold", n: 59, name: "Golden Hourglass", desc: "ساعة رملية ذهبية واقعية: الرمل ينزل حسب الوقت فعلياً", kind: "hourglass" },
+  { id: "tt_hgCrystal", n: 60, name: "Crystal Hourglass", desc: "ساعة رملية كريستالية بإطار بلاتيني ورمل لؤلؤي", kind: "hourglass" },
+];
+const TT_BY_ID = Object.fromEntries(TT_DESIGNS.map((d) => [d.id, d]));
+const TT_ANIMS = [["roll", "دوران عمودي ناعم"], ["flip", "قلب الأرقام Flip"], ["fade", "انتقال ناعم"], ["none", "بدون"]];
+const TT_SEPS = [[":", "نقطتان :"], ["·", "نقطة ·"], ["|", "خط |"], [" ", "مسافة"]];
+const TT_PRESETS = { numbers: "Numbers Only", pure: "Pure Transparent", luxury: "Luxury", metallic: "Metallic", crystal: "Crystal", cinematic: "Cinematic", interactive: "Interactive", custom: "Custom" };
+const TT_RANGES = [["full", "كامل المدة"], ["60", "آخر ساعة"], ["30", "آخر 30 دقيقة"], ["120", "آخر ساعتين"]];
+
+const AR_DIG = "٠١٢٣٤٥٦٧٨٩";
+const ttDig = (s, ar) => (ar ? String(s).replace(/\d/g, (d) => AR_DIG[+d]) : String(s));
+const ttP2 = (n) => String(n).padStart(2, "0");
+/** ساعة رملية متجهية بطبقات: زجاج + انعكاسات + رمل علوي/سفلي + خيط رمل + إطار معدني */
+function ttHourglass(u, frame) {
+  const F = frame === "silver" ? ["#ffffff", "#c9d0de", "#6b7590"] : ["#fff3c4", "#e2b13c", "#7a520b"];
+  return `<svg class="tt-hg" viewBox="0 0 64 100" width="64" height="100"><defs>
+  <linearGradient id="${u}fr" x1="0" x2="1"><stop offset="0" stop-color="${F[2]}"/><stop offset=".35" stop-color="${F[0]}"/><stop offset=".6" stop-color="${F[1]}"/><stop offset="1" stop-color="${F[2]}"/></linearGradient>
+  <linearGradient id="${u}gl" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".25" stop-color="#fff" stop-opacity=".05"/><stop offset=".8" stop-color="#fff" stop-opacity=".02"/><stop offset="1" stop-color="#fff" stop-opacity=".2"/></linearGradient>
+  <linearGradient id="${u}sd" x1="0" x2="0" y1="0" y2="1"><stop offset="0" style="stop-color:var(--tt-sand2,#ffe3a1)"/><stop offset="1" style="stop-color:var(--tt-sand,#d9a441)"/></linearGradient>
+  <clipPath id="${u}top"><path d="M16 14h32c0 14-8 22-14 30h-4c-6-8-14-16-14-30z"/></clipPath>
+  <clipPath id="${u}bot"><path d="M30 56h4c6 8 14 16 14 30H16c0-14 8-22 14-30z"/></clipPath></defs>
+  <g clip-path="url(#${u}top)"><rect class="tt-sandT" x="10" y="14" width="44" height="34" fill="url(#${u}sd)"/></g>
+  <g clip-path="url(#${u}bot)"><rect class="tt-sandB" x="10" y="52" width="44" height="34" fill="url(#${u}sd)"/><path class="tt-pile" d="M16 86c4-6 10-9 16-9s12 3 16 9z" fill="url(#${u}sd)" opacity=".85"/></g>
+  <rect class="tt-stream" x="31.4" y="44" width="1.2" height="40" fill="url(#${u}sd)"/>
+  <path d="M16 14h32c0 14-8 22-14 30v12c6 8 14 16 14 30H16c0-14 8-22 14-30V44c-6-8-14-16-14-30z" fill="url(#${u}gl)" style="fill-opacity:var(--tt-glass,1)" stroke="var(--tt-glassC,#dfe9ff)" stroke-opacity=".55" stroke-width=".8"/>
+  <path d="M19.5 17c1 8 4 13 8 18" stroke="#fff" stroke-opacity=".6" stroke-width="1.1" fill="none" stroke-linecap="round"/><path d="M19.5 83c1-6 3.4-10 7-14" stroke="#fff" stroke-opacity=".35" stroke-width="1" fill="none" stroke-linecap="round"/>
+  <rect x="8" y="6" width="48" height="8" rx="2" fill="url(#${u}fr)" stroke="${F[2]}" stroke-width=".6"/><rect x="8" y="86" width="48" height="8" rx="2" fill="url(#${u}fr)" stroke="${F[2]}" stroke-width=".6"/>
+  <rect x="10" y="7.2" width="44" height="1.4" rx=".7" fill="#fff" opacity=".7"/><rect x="10" y="87.2" width="44" height="1.4" rx=".7" fill="#fff" opacity=".55"/>
+  ${[11, 50].map((x) => `<rect x="${x}" y="13" width="3" height="74" rx="1.5" fill="url(#${u}fr)"/><circle cx="${x + 1.5}" cy="50" r="2.4" fill="url(#${u}fr)" stroke="${F[2]}" stroke-width=".4"/>`).join("")}
+  <rect class="tt-hgsheen" x="8" y="6" width="10" height="88" fill="#fff" opacity="0"/></svg>`;
+}
+const TT_DECOR = {
+  tt_silver: () => `<i class="tt-sweep"></i>`,
+  tt_gold: () => `<i class="tt-sweep tt-sweep-g"></i>`,
+  tt_crystal: () => `<i class="tt-refr"></i>`,
+  tt_white: () => "",
+  tt_swiss: () => `<i class="tt-brush"></i><i class="tt-screw tt-screw-a"></i><i class="tt-screw tt-screw-b"></i>`,
+  tt_ocean: (u) => `<svg class="tt-wave" viewBox="0 0 400 60" preserveAspectRatio="none"><defs><linearGradient id="${u}wv" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#9fe3ff" stop-opacity=".55"/><stop offset="1" stop-color="#2b7fff" stop-opacity="0"/></linearGradient></defs><g class="tt-wvA"><path d="M0 30c25-10 50-10 75 0s50 10 75 0 50-10 75 0 50 10 75 0 50-10 75 0 50 10 75 0 50-10 75 0 50 10 75 0V60H0z" fill="url(#${u}wv)"/></g><g class="tt-wvB"><path d="M0 34c25-8 50-8 75 0s50 8 75 0 50-8 75 0 50 8 75 0 50-8 75 0 50 8 75 0 50-8 75 0 50 8 75 0" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.4"/></g></svg>`,
+  tt_wind: () => `<svg class="tt-air" viewBox="0 0 400 100" preserveAspectRatio="none">${[[18, 0, 6], [40, 1.4, 7.5], [62, 2.8, 5.4], [84, 0.7, 8.2]].map(([y, d, s]) => `<path class="tt-str" style="animation-delay:-${d}s;animation-duration:calc(${s}s/var(--tt-sp,1))" d="M-20 ${y}C80 ${y - 14} 160 ${y + 12} 240 ${y - 4}S360 ${y - 10} 420 ${y + 2}" pathLength="100" fill="none" stroke="#fff" stroke-width="1.1" stroke-linecap="round"/>`).join("")}</svg>`,
+  tt_cinema: () => `<i class="tt-lb tt-lb-t"></i><i class="tt-lb tt-lb-b"></i><i class="tt-flare"></i>`,
+  tt_hgGold: (u) => ttHourglass(u, "gold"),
+  tt_hgCrystal: (u) => ttHourglass(u, "silver"),
+};
+const TT_CSS = `
+.ttw{display:flex;align-items:center;justify-content:center;container-type:size;overflow:visible}
+.tt{position:relative;display:inline-flex;align-items:center;gap:.35em;font-size:var(--tt-fs,60px);line-height:1;color:var(--tt-c,#fff);direction:ltr}
+.tt.tt-side-l{flex-direction:row-reverse}
+.tt-box{position:relative;display:inline-flex;flex-direction:column;align-items:center;gap:.12em;padding:.22em .5em;border-radius:.35em}
+.tt-t{font:600 calc(.26em*var(--tt-ts,1))/1 "Readex Pro","Alexandria",sans-serif;letter-spacing:.14em;color:var(--tt-tc,currentColor);opacity:.9;white-space:nowrap;direction:rtl}
+.tt-num{position:relative;display:inline-flex;align-items:baseline;font-family:var(--tt-font,"Orbitron","Readex Pro",sans-serif);font-weight:var(--tt-w,800);letter-spacing:0;white-space:nowrap;z-index:1}
+.tt-c{display:inline-block;position:relative;width:var(--tt-cw,.66em);text-align:center;overflow:hidden;height:1.06em;line-height:1.06em;vertical-align:bottom}
+.tt-c>b{display:block;font-weight:inherit;will-change:transform}
+.tt-sep{display:inline-block;width:auto;margin:0 calc(.06em + var(--tt-gap,0em));font-size:calc(1em*var(--tt-seps,.8));opacity:.85;transform:translateY(-.06em)}
+.tt-u{font:600 .3em/1 "Readex Pro","Alexandria",sans-serif;margin:0 .35em 0 .12em;opacity:.85;direction:rtl;white-space:nowrap}
+.tt-g{display:inline-flex;align-items:baseline}.tt-g.k-s{font-size:calc(1em*var(--tt-ss,1))}
+.tt-g.k-h{color:var(--tt-hc,inherit)}.tt-g.k-m{color:var(--tt-mc,inherit)}.tt-g.k-s{color:var(--tt-sc,inherit)}.tt-g.k-d{color:var(--tt-dc,inherit)}
+.tt-days{font:700 .36em/1 "Readex Pro","Alexandria",sans-serif;direction:rtl;opacity:.9;color:var(--tt-dc,inherit)}
+.tt-stk .tt-num{-webkit-text-stroke:var(--tt-sw,.04em) var(--tt-skc,#000);paint-order:stroke fill}
+.tt-num{filter:drop-shadow(0 calc(.03em*var(--tt-sh,1)) calc(.05em*var(--tt-sh,1)) rgba(0,0,0,calc(.55*var(--tt-sh,1))))}
+.tt-deco{position:absolute;inset:0;border-radius:inherit;pointer-events:none;overflow:hidden;z-index:0}
+.tt-nobg .tt-box{background:none!important;box-shadow:none!important;border-color:transparent!important}.tt-nodeco .tt-deco,.tt-nodeco .tt-hg{display:none}.tt-notitle .tt-t{display:none}.tt-nohg .tt-hg{display:none}
+.tt-still *{animation-play-state:paused!important}
+/* المادة على الأرقام — مستقلة عن لون التخصيص (has-c يلغيها) */
+.tt-mat .tt-num .tt-c b{background:var(--tt-mat);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.tt-mat .tt-num .tt-sep{background:var(--tt-mat);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.tt.has-c .tt-num .tt-sep,.tt.has-c .tt-num .tt-c b{-webkit-text-fill-color:currentColor;background:none}
+/* 51 Silver Prestige */
+.tt_silver .tt-box{background:linear-gradient(180deg,rgba(28,31,40,.88),rgba(10,12,18,.88));box-shadow:inset 0 0 0 .025em rgba(220,228,240,.55),inset 0 .04em .06em rgba(255,255,255,.15),0 .08em .3em rgba(0,0,0,.5)}
+.tt_silver .tt-num{--tt-mat:linear-gradient(180deg,#ffffff 0%,#eef2f8 30%,#9aa3b5 52%,#dfe5ee 64%,#ffffff 100%);filter:drop-shadow(0 .03em 0 #0c0e13) drop-shadow(0 -.012em 0 rgba(255,255,255,.4)) drop-shadow(0 .06em .06em rgba(0,0,0,.5))}
+.tt_silver .tt-t{color:var(--tt-tc,#cfd6e2)}
+.tt-sweep{position:absolute;top:0;bottom:0;left:-30%;width:22%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.28),transparent);transform:skewX(-18deg);animation:ttSweep calc(7s/var(--tt-sp,1)) cubic-bezier(.5,0,.5,1) infinite}
+.tt-sweep-g{background:linear-gradient(100deg,transparent,rgba(255,240,200,.35),transparent)}
+@keyframes ttSweep{0%,30%{left:-30%}70%,100%{left:120%}}
+/* 52 Royal Numbers */
+.tt_gold .tt-box{background:linear-gradient(180deg,rgba(26,18,6,.9),rgba(10,7,2,.9));box-shadow:inset 0 0 0 .03em #d9a93a,inset 0 0 0 .07em rgba(0,0,0,.6),inset 0 0 0 .09em rgba(242,196,67,.4),0 .08em .3em rgba(0,0,0,.55)}
+.tt_gold .tt-num{font-family:var(--tt-font,"Cinzel","Amiri",serif);--tt-mat:linear-gradient(180deg,#fff6d6 0%,#f6d27a 28%,#b8862a 50%,#7a520b 54%,#e8b947 72%,#fff3c4 100%);filter:drop-shadow(0 .035em 0 #3a2604) drop-shadow(0 .07em .06em rgba(0,0,0,.55))}
+.tt_gold .tt-t{color:var(--tt-tc,#f2c443);letter-spacing:.3em}
+/* 53 Crystal Time */
+.tt_crystal .tt-box{background:none}
+.tt_crystal .tt-num{--tt-mat:linear-gradient(115deg,rgba(255,255,255,.95) 0%,rgba(190,232,255,.55) 30%,rgba(255,255,255,.25) 45%,rgba(220,205,255,.6) 60%,rgba(255,255,255,.95) 80%) 0 0/250% 100%;-webkit-text-stroke:.022em rgba(255,255,255,.95);filter:drop-shadow(0 0 .05em rgba(160,220,255,.9)) drop-shadow(0 .05em .08em rgba(10,40,80,.6))}
+.tt_crystal .tt-num .tt-c b{animation:ttCryst calc(6s/var(--tt-sp,1)) linear infinite}
+@keyframes ttCryst{to{background-position:-250% 0}}
+.tt_crystal .tt-t{color:var(--tt-tc,#e6f6ff);text-shadow:0 0 .2em #8fd3ff}
+.tt-refr{position:absolute;inset:-10%;background:radial-gradient(40% 60% at var(--rx,30%) 50%,rgba(160,220,255,.16),transparent 70%);animation:ttRefr calc(8s/var(--tt-sp,1)) ease-in-out infinite alternate}
+@keyframes ttRefr{from{--rx:20%;opacity:.5}to{--rx:80%;opacity:1}}
+/* 54 White Signature */
+.tt_white .tt-box{background:none}.tt_white .tt-num{color:var(--tt-c,#fff);-webkit-text-stroke:.065em #000;paint-order:stroke fill;font-weight:900;filter:drop-shadow(0 .05em .04em rgba(0,0,0,.55))}
+.tt_white .tt-t{-webkit-text-stroke:.05em #000;paint-order:stroke fill;color:var(--tt-tc,#fff)}
+/* 55 Swiss Luxury */
+.tt_swiss .tt-box{padding:.26em .7em;border-radius:.5em;background:repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 .01em,transparent .01em .03em),linear-gradient(180deg,#e9edf3,#b7bfcc 55%,#d6dbe4);box-shadow:inset 0 0 0 .02em #6b7380,inset 0 .03em 0 #fff,0 .08em .25em rgba(0,0,0,.45)}
+.tt_swiss .tt-num{font-family:var(--tt-font,"Jost","Readex Pro",sans-serif);font-weight:var(--tt-w,300);color:var(--tt-c,#1b2230);letter-spacing:.04em;filter:none}
+.tt_swiss .tt-g.k-s{color:var(--tt-sc,#b3261e)}
+.tt_swiss .tt-t{color:var(--tt-tc,#3a4252);font-size:.18em;letter-spacing:.5em;font-weight:500}
+.tt-screw{position:absolute;top:50%;width:.12em;height:.12em;margin-top:-.06em;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff,#8b93a1);box-shadow:inset 0 0 0 .01em #5a616d}
+.tt-screw-a{left:.16em}.tt-screw-b{right:.16em}
+/* 56 Ocean Numbers */
+.tt_ocean .tt-box{background:none}.tt_ocean .tt-num{color:var(--tt-c,#fff);text-shadow:0 0 .18em rgba(80,180,255,.55);filter:drop-shadow(0 .04em .05em rgba(0,30,60,.6))}
+.tt-wave{position:absolute;left:-10%;right:-10%;bottom:-.06em;height:62%;width:120%;z-index:0}
+.tt-wvA{animation:ttWv calc(6s/var(--tt-sp,1)) linear infinite}.tt-wvB{animation:ttWv calc(4s/var(--tt-sp,1)) linear infinite reverse}
+@keyframes ttWv{from{transform:translateX(0)}to{transform:translateX(-150px)}}
+.tt_ocean .tt-t{color:var(--tt-tc,#bfe9ff)}
+/* 57 Wind Time */
+.tt_wind .tt-box{background:none}.tt_wind .tt-num{color:var(--tt-c,#fff);font-weight:var(--tt-w,600);filter:drop-shadow(0 .04em .05em rgba(0,0,0,.6))}
+.tt-air{position:absolute;inset:-20% -15%;width:130%;height:140%;z-index:0;opacity:.75}
+.tt-str{stroke-dasharray:28 72;animation:ttAir 6s linear infinite}
+@keyframes ttAir{from{stroke-dashoffset:100;opacity:0}15%{opacity:.85}85%{opacity:.85}to{stroke-dashoffset:-100;opacity:0}}
+/* 58 Cinematic */
+.tt_cinema .tt-box{padding:.3em .8em;background:radial-gradient(120% 140% at 50% 50%,rgba(14,18,30,.9),rgba(2,3,6,.92));border-radius:.12em;overflow:hidden}
+.tt_cinema .tt-num{font-family:var(--tt-font,"Oswald","Changa",sans-serif);font-weight:var(--tt-w,700);letter-spacing:.04em;--tt-mat:linear-gradient(180deg,#ffffff,#dfe6f2 60%,#9fb0cc);transform:scaleX(1.08)}
+.tt-lb{position:absolute;left:0;right:0;height:.08em;background:#000}.tt-lb-t{top:0}.tt-lb-b{bottom:0}
+.tt-flare{position:absolute;top:50%;left:-40%;width:40%;height:.04em;background:linear-gradient(90deg,transparent,#bfe0ff,#fff,#bfe0ff,transparent);box-shadow:0 0 .2em #4d8dff;animation:ttFlare calc(6.5s/var(--tt-sp,1)) cubic-bezier(.45,.05,.4,1) infinite}
+@keyframes ttFlare{0%,25%{left:-40%;opacity:0}35%{opacity:1}75%{opacity:1}90%,100%{left:110%;opacity:0}}
+/* الساعات الرملية */
+.tt-hg{height:2.6em;width:auto;flex:none;filter:drop-shadow(0 .05em .08em rgba(0,0,0,.5))}
+.tt-sandT,.tt-sandB{transition:transform 1.2s cubic-bezier(.3,.7,.3,1)}
+.tt-stream{stroke-dasharray:2 3;animation:ttFall .5s linear infinite}
+@keyframes ttFall{from{transform:translateY(-6px)}to{transform:translateY(0)}}
+.tt-empty .tt-stream,.tt-paused .tt-stream{opacity:0}
+.tt-hgsheen{animation:ttHgS calc(5s/var(--tt-sp,1)) ease-in-out infinite}
+@keyframes ttHgS{0%,60%{opacity:0;transform:translateX(0)}70%{opacity:.35}100%{opacity:0;transform:translateX(44px)}}
+.ttw.tt_hgGold .tt,.ttw.tt_hgCrystal .tt{gap:.08em}.tt_hgGold .tt-box,.tt_hgCrystal .tt-box{padding:.2em .25em}
+.tt_hgGold .tt-box{background:none}.tt_hgGold .tt-num{font-family:var(--tt-font,"Cinzel","Amiri",serif);--tt-mat:linear-gradient(180deg,#fff6d6,#f6d27a 35%,#b8862a 55%,#f2c443 75%,#fff3c4);filter:drop-shadow(0 .035em 0 #3a2604) drop-shadow(0 .06em .06em rgba(0,0,0,.5))}
+.tt_hgGold .tt-t{color:var(--tt-tc,#f2c443)}
+.tt_hgCrystal .tt-box{background:none}.tt_hgCrystal{--tt-sand:#d7dcea;--tt-sand2:#ffffff}.tt_hgCrystal .tt-num{--tt-mat:linear-gradient(180deg,#ffffff,#dfe6f2 45%,#8e97ab 55%,#eef2f8);-webkit-text-stroke:.015em rgba(255,255,255,.8);filter:drop-shadow(0 0 .05em rgba(180,220,255,.7)) drop-shadow(0 .05em .06em rgba(0,0,0,.5))}
+/* حركة الأرقام */
+.tt-roll-in{animation:ttRollIn .42s cubic-bezier(.2,.8,.2,1) both}.tt-roll-out{position:absolute;inset:0;animation:ttRollOut .42s cubic-bezier(.2,.8,.2,1) both}
+@keyframes ttRollIn{from{transform:translateY(-100%)}to{transform:none}}@keyframes ttRollOut{to{transform:translateY(100%);opacity:.2}}
+.tt-flip-in{animation:ttFlip .38s cubic-bezier(.3,1.3,.5,1) both;transform-origin:50% 50%}@keyframes ttFlip{from{transform:perspective(2em) rotateX(-85deg);opacity:.3}to{transform:none;opacity:1}}
+.tt-fade-in{animation:ttFadeIn .35s ease both}@keyframes ttFadeIn{from{opacity:0;filter:blur(.04em)}to{opacity:1;filter:none}}
+/* مراحل اقتراب النهاية (اختيارية) */
+.tt-n60 .tt-sweep{animation-duration:calc(4s/var(--tt-sp,1))}
+.tt-n30 .tt-num{--tt-c:var(--tt-n30c,#ffd27a)}.tt-n30.has-c .tt-num,.tt-n30 .tt-num{transition:color 2s ease}
+.tt-n10 .tt-box{box-shadow:0 0 0 .02em rgba(255,120,90,.7),0 0 .3em rgba(255,90,60,.25)}
+.tt-n1 .tt-num{animation:ttPulse 1.6s ease-in-out infinite}@keyframes ttPulse{50%{filter:brightness(1.35) drop-shadow(0 0 .12em rgba(255,200,120,.8))}}
+.tt-end .tt-num{animation:ttEnd 1.4s ease both}@keyframes ttEnd{0%{transform:scale(1)}40%{transform:scale(1.08);filter:brightness(1.6)}100%{transform:scale(1);opacity:.85}}
+/* زيادة/نقصان الوقت */
+.tt-delta{position:absolute;left:50%;top:100%;margin-top:.12em;font:800 .34em/1 "Orbitron","Readex Pro",sans-serif;white-space:nowrap;direction:ltr;color:var(--tt-addc,#7dffb0);text-shadow:0 0 .3em currentColor,0 .05em .08em #000;animation:ttDelta var(--tt-dd,2.6s) ease-out forwards;pointer-events:none}
+.tt-delta.neg{color:var(--tt-subc,#ff8a8a)}
+@keyframes ttDelta{0%{opacity:0;transform:translate(-50%,-.3em) scale(.8)}15%{opacity:1;transform:translate(-50%,0) scale(1)}80%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,.25em)}}
+`;
+let ttCss = false; let TT_UID = 0;
+function ensureTtCSS() { if (ttCss || typeof document === "undefined") return; ttCss = true; const s = document.createElement("style"); s.id = "b6o6-tt13"; s.textContent = TT_CSS; document.head.appendChild(s); }
+const MAT = new Set(["tt_silver", "tt_gold", "tt_crystal", "tt_cinema", "tt_hgGold", "tt_hgCrystal"]);
+
+Object.assign(View.prototype, {
+  applyTT(w, W, H) {
+    ensureTtCSS(); const d = TT_BY_ID[w.design], e = this.el, ed = this.opts.editor, u = "tt" + ++TT_UID + "_";
+    const col = (c) => (/^#[0-9a-f]{3,8}$/i.test(c || "") ? c : "");
+    const textOnly = !!(w.stTextOnly || w.duTextOnly);
+    e.className = `wd ttw ${d.id}${ed ? " " + (w.locked ? "locked" : "") + (w.visible ? "" : " hid") + (this.opts.sel === w.id ? " sel" : "") : ""}`;
+    if (!ed) e.style.display = w.visible === false ? "none" : "";
+    const hg = d.kind === "hourglass";
+    const base = Math.min(H * (hg ? 0.45 : 0.5), W * (hg ? 0.125 : 0.14)) * (+w.fontScale || 1);
+    const S = e.style, set = (k, v) => (v != null && v !== "" ? S.setProperty(k, v) : S.removeProperty(k));
+    set("--tt-fs", base + "px"); set("--tt-sp", String(+w.animSpeed || +w.duSpd || 1));
+    set("--tt-c", col(w.stNum || w.ttC)); set("--tt-hc", col(w.ttHC)); set("--tt-mc", col(w.ttMC)); set("--tt-sc", col(w.ttSC)); set("--tt-dc", col(w.ttDC || w.duDayC)); set("--tt-tc", col(w.ttTC || w.duTitleC));
+    set("--tt-gap", w.ttGap != null && w.ttGap !== "" ? +w.ttGap + "em" : ""); set("--tt-seps", w.ttSepS ? String(+w.ttSepS) : ""); set("--tt-ss", w.ttSecS ? String(+w.ttSecS) : "");
+    set("--tt-sw", +w.ttStk > 0 ? +w.ttStk * 0.01 + "em" : ""); set("--tt-skc", col(w.ttStkC)); set("--tt-sh", w.ttSh != null && w.ttSh !== "" ? String(+w.ttSh) : "");
+    set("--tt-w", w.ttW ? String(+w.ttW) : ""); set("--tt-font", w.ttFont ? `"${String(w.ttFont).replace(/["<>;]/g, "")}",sans-serif` : "");
+    set("--tt-addc", col(w.ttAddC)); set("--tt-subc", col(w.ttSubC)); set("--tt-dd", w.ttDeltaS ? +w.ttDeltaS + "s" : "");
+    set("--tt-sand", col(w.ttSand)); set("--tt-sand2", col(w.ttSand2)); set("--tt-glassC", col(w.ttGlassC)); set("--tt-cw", w.ttCw ? +w.ttCw + "em" : "");
+    const cls = ["tt", MAT.has(d.id) ? "tt-mat" : "", w.stNum || w.ttC ? "has-c" : "", w.ttSide === "left" ? "tt-side-l" : "", +w.ttStk > 0 ? "tt-stk" : "", textOnly || w.stNoBg || w.duBgOff ? "tt-nobg" : "", textOnly || w.stNoDeco || w.duDecOff ? "tt-nodeco" : "", w.stNoTitle || w.duShowTitle === false ? "tt-notitle" : "", w.ttNoHg ? "tt-nohg" : "", w.animOn === false || w.effects === false ? "tt-still" : ""].filter(Boolean).join(" ");
+    const deco = (TT_DECOR[d.id] || (() => ""))(u);
+    e.innerHTML = `<div class="${cls}">${hg ? deco : ""}<div class="tt-box"><div class="tt-deco">${hg ? "" : deco}</div><div class="tt-t"></div><div class="tt-num"></div><div class="tt-days"></div></div></div>${ed ? '<div class="rh"></div><div class="lockb">🔒</div>' : ""}`;
+    this.tt = { d, root: e.querySelector(".tt"), num: e.querySelector(".tt-num"), t: e.querySelector(".tt-t"), days: e.querySelector(".tt-days"), box: e.querySelector(".tt-box"), sT: e.querySelector(".tt-sandT"), sB: e.querySelector(".tt-sandB"), pile: e.querySelector(".tt-pile"), sig: "", cells: [], near: "", maxMs: 0 };
+    this.st = null;
+    if (this.opts.data) this.refreshTT(this.opts.data());
+  },
+  /** يرسم مجموعات الأرقام في خانات ثابتة — groups: [{k, v, unit?, pre?}] */
+  ttPaint(groups) {
+    const T = this.tt, w = this.w, ar = !!w.ttArabic, anim = w.ttAnim || "roll", sep = w.ttSep != null && w.ttSep !== "" ? w.ttSep : ":";
+    const sig = groups.map((g) => g.k + g.v.length + (g.unit || "") + (g.pre || "")).join("|") + sep + ar;
+    if (sig !== T.sig) {
+      T.sig = sig;
+      T.num.innerHTML = groups.map((g, i) => `${g.pre != null ? (g.pre ? `<span class="tt-u">${esc(g.pre)}</span>` : "") : i ? `<span class="tt-sep">${esc(sep)}</span>` : ""}<span class="tt-g k-${g.k}">${[...g.v].map((c) => /\d/.test(c) ? `<span class="tt-c"><b>${ttDig(c, ar)}</b></span>` : `<span class="tt-x">${esc(c)}</span>`).join("")}${g.unit ? `<span class="tt-u">${esc(g.unit)}</span>` : ""}</span>`).join("");
+      T.cells = [...T.num.querySelectorAll(".tt-c")]; T.vals = groups.map((g) => g.v).join("").replace(/\D/g, ""); return;
+    }
+    const v = groups.map((g) => g.v).join("").replace(/\D/g, ""), still = this.el.querySelector(".tt-still");
+    for (let i = 0; i < T.cells.length; i++) {
+      const nc = v[i], oc = T.vals[i]; if (nc === oc) continue;
+      const cell = T.cells[i], b = cell.querySelector("b:not(.tt-roll-out)");
+      if (still || anim === "none" || !b) { if (b) b.textContent = ttDig(nc, ar); continue; }
+      if (anim === "roll") { cell.querySelectorAll(".tt-roll-out").forEach((x) => x.remove()); b.className = "tt-roll-out"; const n = document.createElement("b"); n.className = "tt-roll-in"; n.textContent = ttDig(nc, ar); cell.appendChild(n); setTimeout(() => b.remove(), 450); }
+      else { b.textContent = ttDig(nc, ar); b.className = ""; void b.offsetWidth; b.className = anim === "flip" ? "tt-flip-in" : "tt-fade-in"; }
+    }
+    T.vals = v;
+  },
+  refreshTT(src) {
+    const T = this.tt, w = this.w; if (!T || !src) return;
+    const now = Date.now() + (+src.skew || 0); let ms = 0, title = "", running = true, total = 0, groups, daysTxt = "", sub = false;
+    if (w.type === "duration") {
+      const demo = w.duDemoMs != null && (this.opts.editor || String(w.id).startsWith("pv_"));
+      const R = demo ? { ms: +w.duDemoMs, running: true } : durOf(src.C, now); ms = R.ms; running = R.running; this.dvMilestone && this.dvMilestone(R, demo);
+      const X = this.dvParts(ms, w); groups = ttGroupsFromParts(X.parts, w.duLang); daysTxt = X.days || "";
+      title = w.duShowTitle === false ? "" : w.duTitle || (w.duLang === "en" ? "LIVE TIME" : "مدة البث");
+    } else if (w.type === "timer") {
+      const C = src.C; if (!C) return; const tm = (C.timers || []).find((x) => x.id === w.timerId) || (C.timers || [])[0]; if (!tm) return;
+      ms = timerValue(tm, now); running = tm.status === "running"; total = tm.durationMs || 0; title = w.title || tm.prefix || tm.name || "";
+    } else {
+      const s = (this.opts.stPreview && this.opts.stPreview.s) || (src.C && src.C.subathon); if (!s) return;
+      ms = remaining(s, now) + (this.opts.stPreview ? this.opts.stPreview.off || 0 : 0); running = s.status === "running"; sub = true;
+      total = Math.max(1, (s.initialMs || 0) + (s.totalAddedMs || 0)); title = w.title || s.name || "السابثون";
+      this.el.classList.toggle("tt-ended", s.status === "ended");
+    }
+    if (!groups) {
+      const s = Math.floor(ms / 1000), d = Math.floor(s / 86400), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60, f = w.stFmt || "hms";
+      if (f === "dhms" && d) { groups = [{ k: "h", v: ttP2(h % 24) }, { k: "m", v: ttP2(m) }, { k: "s", v: ttP2(x) }]; daysTxt = d === 1 ? "يوم" : d === 2 ? "يومان" : d + (d <= 10 ? " أيام" : " يوماً"); }
+      else groups = [...(w.stShowH !== false && (h || f !== "ms") ? [{ k: "h", v: ttP2(h) }] : []), ...(w.stShowM !== false ? [{ k: "m", v: ttP2(m) }] : []), ...(w.stShowS !== false ? [{ k: "s", v: ttP2(x) }] : [])];
+    }
+    this.ttPaint(groups);
+    if (T.days.textContent !== daysTxt) T.days.textContent = daysTxt;
+    if (T.t.textContent !== title) T.t.textContent = title;
+    T.root.classList.toggle("tt-paused", !running);
+    // الساعة الرملية: نطاق التعبئة قابل للتخصيص (كامل المدة/آخر ساعة/آخر 30 دقيقة) — تصاعدي = تقدم الساعة الحالية
+    if (T.sT) {
+      const rg = w.ttRange && w.ttRange !== "full" ? +w.ttRange * MIN : 0;
+      let pr = w.type === "duration" ? 1 - (ms % HOUR) / HOUR : rg ? Math.min(1, ms / rg) : Math.min(1, ms / Math.max(1, total || ms || 1));
+      if (!isFinite(pr)) pr = 0; pr = Math.max(0, Math.min(1, pr));
+      T.sT.style.transform = `translateY(${((1 - pr) * 30).toFixed(2)}px)`; T.sB.style.transform = `translateY(${(pr * 32).toFixed(2)}px)`;
+      if (T.pile) T.pile.style.opacity = String(0.25 + (1 - pr) * 0.75);
+      T.root.classList.toggle("tt-empty", pr <= 0.001);
+    }
+    // مراحل اقتراب النهاية (اختيارية، للسابثون)
+    if (sub && w.ttNear !== false) {
+      const n = ms <= 0 ? "end" : ms <= MIN ? "1" : ms <= 10 * MIN ? "10" : ms <= 30 * MIN ? "30" : ms <= HOUR ? "60" : "";
+      const off = (w.ttNearOff || {})[n];
+      const cur = off ? "" : n;
+      if (cur !== T.near) {
+        this.el.classList.remove("tt-n60", "tt-n30", "tt-n10", "tt-n1", "tt-end"); if (cur) this.el.classList.add(cur === "end" ? "tt-end" : "tt-n" + cur);
+        if (T.near !== "" || cur) { const snd = (w.ttNearSnd || {})[cur]; if (cur && snd && T.inited && !this.opts.mute && !this.opts.editor && !this.opts.stPreview) this.ttSound(snd); }
+        T.near = cur;
+      }
+    }
+    T.inited = true;
+  },
+  ttSound(s) { try { if (String(s).startsWith("lib:")) { const a = new Audio("/sounds/lib/" + String(s).slice(4).replace(/[^a-z0-9-]/gi, "") + ".mp3"); a.volume = 0.8; a.play().catch(() => {}); } } catch (_) {} },
+  /** زيادة/نقصان الوقت: «+ 00:05:00» بجانب المؤقت ثم يختفي — الوقت نفسه من الخادم مباشرة */
+  ttDelta(log) {
+    const T = this.tt, w = this.w; if (!T || !log || !log.deltaMs || w.stNote === false) return;
+    const a = Math.abs(log.deltaMs), s = Math.round(a / 1000), txt = `${log.deltaMs < 0 ? "−" : "+"} ${ttP2(Math.floor(s / 3600))}:${ttP2(Math.floor(s / 60) % 60)}:${ttP2(s % 60)}`;
+    T.box.querySelectorAll(".tt-delta").forEach((x) => x.remove());
+    const el = document.createElement("b"); el.className = "tt-delta" + (log.deltaMs < 0 ? " neg" : ""); el.textContent = ttDig(txt, !!w.ttArabic); T.box.appendChild(el);
+    setTimeout(() => el.remove(), (+w.ttDeltaS || 2.6) * 1000 + 100);
+    if (T.sT) { T.sT.style.transitionDuration = "1.6s"; }
+  },
+});
+/** أجزاء مدة البث → مجموعات أرقام للطباعة الفاخرة */
+function ttGroupsFromParts(parts, lang) {
+  const out = []; let pre = ""; let first = true;
+  for (const p of parts) {
+    if (p.k === "n") { out.push({ k: p.c || "s", v: p.t, pre: first ? null : pre || null }); pre = ""; first = false; }
+    else if (p.k === "u") { if (out.length && out[out.length - 1].unit == null && !pre) out[out.length - 1].unit = p.t.trim(); else pre += p.t; }
+    else if (p.k === ":") { /* الفاصل الافتراضي */ }
+    else pre += p.t;
+  }
+  if (!out.length) out.push({ k: "d", v: "", unit: (pre || "").trim() });
+  // النقطتان بين أرقام الساعة تُرسم كفاصل التصميم
+  return out.map((g) => (g.pre && /^\s*$/.test(g.pre) ? { ...g, pre: null } : g));
+}
+
 /* ---- engine/subtimer.js ---- */
 // ====== مؤقت السابثون — B6O6 Fantastic Timer Collection V3 ======
 // 50 تصميماً مستقلاً تعتمد كلها على مصدر وقت مركزي واحد (حالة السابثون في الخادم: remaining(C.subathon)).
@@ -10801,8 +11093,9 @@ const ROT_CSS=`
 
 
 
+
 const SEC=1000, DAY=24*HOUR;
-const ST_GROUPS={g1:"الشفافة والبسيطة",g2:"الملكية والفاخرة",g3:"القيمنق والتقنية",g4:"التفاعلية",g5:"السينمائية والحصرية"};
+const ST_GROUPS={g0:"✨ V13 الأرقام الفاخرة (نماذج)",g1:"الشفافة والبسيطة",g2:"الملكية والفاخرة",g3:"القيمنق والتقنية",g4:"التفاعلية",g5:"السينمائية والحصرية"};
 const ST_FORMATS=[["hms","05:30:25 (ساعات بلا حد)"],["dhms","5 أيام | 12:30:25"],["units","05D : 12H : 30M : 25S"],["words","يومان و5 ساعات"]];
 const ST_PRESETS={full:"Full Design",basic:"Basic",alpha:"Transparent",numbers:"Numbers Only",text:"Text Only",underline:"Underline",custom:"Custom"};
 const ST_STAGES_DEF=[[0,"Basic"],[1,"Bronze"],[3,"Silver"],[6,"Gold"],[12,"Diamond"],[24,"Legendary"],[48,"Fantastic"],[72,"Ultimate"],[100,"Infinite"]];
@@ -10980,7 +11273,7 @@ const ST_D=[
  ["fantasticEvolution",49,"Fantastic Evolution","g5","ring","serif","evolveBloom","dim","warmGlow","يتطور بصرياً حسب المراحل"],
  ["b6o6Signature",50,"B6O6 Signature","g5","signature","serif","signature","dropRed","ringClose","الهوية الرسمية للمنصة"],
 ];
-const ST_DESIGNS=ST_D.map(([id,n,name,grp,lay,dig,add,sub,near,desc])=>({id:"st_"+id,key:id,n,name,grp,lay,dig,add,sub,near,desc}));
+const ST_DESIGNS=[...ST_D.map(([id,n,name,grp,lay,dig,add,sub,near,desc])=>({id:"st_"+id,key:id,n,name,grp,lay,dig,add,sub,near,desc})),...TT_DESIGNS.map(d=>({...d,key:d.id,grp:"g0",lay:"tt",dig:"tt",add:"",sub:"",near:"",tt:true}))];
 const ST_BY_ID=Object.fromEntries(ST_DESIGNS.map(d=>[d.id,d]));
 View.ST_BY_ID=ST_BY_ID; // يقرأه view.js بدون استيراد دائري
 function stPreset(k){ return ({full:{stNoBg:false,stNoFrame:false,stNoDeco:false,stNoTitle:false,stTextOnly:false,stNoLine:false},basic:{stNoBg:false,stNoFrame:true,stNoDeco:true,stNoTitle:false,stTextOnly:false},alpha:{stNoBg:true,stNoFrame:true,stNoDeco:false,stTextOnly:false},numbers:{stNoBg:true,stNoFrame:true,stNoDeco:true,stNoTitle:true,stTextOnly:false,stNoLine:true},text:{stNoBg:true,stNoFrame:true,stNoDeco:true,stNoTitle:true,stTextOnly:true},underline:{stNoBg:true,stNoFrame:true,stNoDeco:true,stNoTitle:true,stTextOnly:false,stNoLine:false,stForceLine:true}}[k]||{}) }
@@ -10993,7 +11286,7 @@ function ensureStCSS(){ if(stCss||typeof document==="undefined") return; stCss=t
 let ST_UID=0;
 
 Object.assign(View.prototype,{
- applySt(w,W,H){ ensureStCSS(); const d=ST_BY_ID[w.design], e=this.el, ed=this.opts.editor, u=++ST_UID;
+ applySt(w,W,H){ if(ST_BY_ID[w.design]&&ST_BY_ID[w.design].tt) return this.applyTT(w,W,H); this.tt=null; ensureStCSS(); const d=ST_BY_ID[w.design], e=this.el, ed=this.opts.editor, u=++ST_UID;
   e.className=`wd stw ${d.id} stl-${d.lay} std-${d.dig} stn-${d.near}${w.stNoBg?" st-nobg":""}${w.stNoFrame?" st-noframe":""}${w.stNoDeco?" st-nodeco":""}${w.stNoTitle?" st-notitle":""}${w.stTextOnly?" st-textonly":""}${w.stNoLine?" st-noline":""}${w.stForceLine?" st-forceline":""}${w.stLite||this.opts.lowPerf?" st-lite":""}${w.animOn===false?" st-still":""}${ed?(" "+(w.locked?"locked":"")+(w.visible?"":" hid")+(this.opts.sel===w.id?" sel":"")):""}`;
   if(!ed) e.style.display=w.visible===false?"none":"";
   const S=e.style, set=(k,v)=>v!=null&&v!==""?S.setProperty(k,v):S.removeProperty(k), col=c=>/^#[0-9a-f]{3,8}$/i.test(c||"")?c:"";
@@ -11007,7 +11300,7 @@ Object.assign(View.prototype,{
   this.st={d,root:Q(".st-in"),num:Q(".st-num"),t:Q(".st-t"),days:Q(".st-days"),fx:Q(".st-fx"),notes:Q(".st-notes"),goal:Q(".st-goal"),stage:Q(".st-stage"),ln:Q(".st-ln,.st-bar b"),deco:Q(".st-deco,.st-crownsvg,.st-sigsvg"),hand:Q(".st-hand"),prg:Q(".prg"),wave:Q(".st-wave"),fill:Q(".st-fill"),cells:[...e.querySelectorAll(".st-cells i")],gems:[...e.querySelectorAll(".st-gems i")],rings:[...e.querySelectorAll(".st-rx,.st-pr")],orbits:[...e.querySelectorAll(".st-orb")],gears:[...e.querySelectorAll(".st-gear")],lights:[...e.querySelectorAll(".st-lights i")],sandT:Q(".st-sandT"),sandB:Q(".st-sandB"),ecg:Q(".st-ecg"),flame:Q(".st-flame"),moon:Q(".st-moon"),sun:Q(".st-sun"),dot:Q(".st-dot"),units:[],last:"",best:null,grp:null};
   this.stLast=null; this.stFc="" },
  /** التحديث كل ربع ثانية من مصدر الوقت المركزي */
- refreshSt(src){ const q=this.st, w=this.w; if(!q||!src||!src.C) return; const s=(this.opts.stPreview&&this.opts.stPreview.s)||src.C.subathon; if(!s) return;
+ refreshSt(src){ if(this.tt) return this.refreshTT(src); const q=this.st, w=this.w; if(!q||!src||!src.C) return; const s=(this.opts.stPreview&&this.opts.stPreview.s)||src.C.subathon; if(!s) return;
   const now=Date.now()+(src.skew||0), ms=remaining(s,now)+(this.opts.stPreview?this.opts.stPreview.off||0:0), o={fmt:w.stFmt||"hms",showD:w.stShowD,showH:w.stShowH,showM:w.stShowM,showS:w.stShowS};
   const U=stUnits(ms,o), key=U.words||U.u.map(x=>x.v).join(":");
   if(key!==q.last){ const prev=q.last; q.last=key;
@@ -11043,10 +11336,10 @@ Object.assign(View.prototype,{
   else if(d.dig==="float"&&u.dataset.k==="s") v.animate([{transform:"translateY(-30%)",opacity:0},{transform:"none",opacity:1}],{duration:380,easing:"ease-out"});
   else if(u.dataset.k!=="s"||this.el.classList.contains("st-fc-last")) v.animate([{transform:"translateY(-25%)",opacity:0},{transform:"none",opacity:1}],{duration:320,easing:"ease-out"}) },
  /** تغيّر الوقت (زيادة/نقصان) — يُجمّع المتتالي في إشعار واحد (لا تراكم)، والوقت نفسه من الخادم */
- stDeltaFx(log){ const q=this.st, w=this.w; if(!q||!log||!log.deltaMs||this.opts.stPreview) return; if(w.stFxOn===false||w.effects===false&&w.stFxOn==null) return; const G=q.grp||(q.grp={ms:0,n:0,user:"",t:0});
+ stDeltaFx(log){ if(this.tt) return this.ttDelta(log); const q=this.st, w=this.w; if(!q||!log||!log.deltaMs||this.opts.stPreview) return; if(w.stFxOn===false||w.effects===false&&w.stFxOn==null) return; const G=q.grp||(q.grp={ms:0,n:0,user:"",t:0});
   G.ms+=+log.deltaMs; G.n++; if(log.user) G.user=log.user; if(G.t) return;
   G.t=setTimeout(()=>{ const ms=G.ms, n=G.n, user=G.user; q.grp=null; this.stPlayDelta(ms,user,n) },Math.max(150,+w.stGroupMs||300)) },
- stPlayDelta(ms,user,n){ const q=this.st, w=this.w, d=q.d; if(!q) return; const tier=stTier(w,ms), c={d:Math.round(900/(+w.animSpeed||1)),p:Math.max(.3,Math.min(1.8,(+w.stFxPower||1)*(1+(tier-1)*.2))),lite:this.el.classList.contains("st-lite")||(typeof window!=="undefined"&&!!window.__arshExplore)};
+ stPlayDelta(ms,user,n){ if(this.tt) return this.ttDelta({deltaMs:ms}); const q=this.st, w=this.w, d=q.d; if(!q) return; const tier=stTier(w,ms), c={d:Math.round(900/(+w.animSpeed||1)),p:Math.max(.3,Math.min(1.8,(+w.stFxPower||1)*(1+(tier-1)*.2))),lite:this.el.classList.contains("st-lite")||(typeof window!=="undefined"&&!!window.__arshExplore)};
   const still=this.el.classList.contains("st-still");
   if(!still){ try{ (ms>0?ST_ADD[d.add]:ST_SUB[d.sub]||ST_SUB.dim)(q,c) }catch(e){} if(ms>0&&tier>=3) try{ (tier===4?ST_ADD.rippleRings:ST_ADD.haloPulse)(q,c) }catch(e){} }
   if(w.stNote!==false){ const b=document.createElement("div"); b.className=`st-note ${ms<0?"neg":"pos"} tier${tier}`; b.innerHTML=`<b>${esc(stDelta(ms))}${n>1?` <small>×${n}</small>`:""}</b>${w.stDonor!==false&&user?`<span>${esc(user)}</span>`:""}`; q.notes.appendChild(b); while(q.notes.children.length>3) q.notes.firstChild.remove(); setTimeout(()=>b.remove(),Math.max(1200,(+w.stNoteSec||3)*1000)) }
@@ -11190,6 +11483,97 @@ const ST_CSS=`
 .stx-stage{left:50%;top:-10%;font:800 calc(var(--st-fs)*.32)/1 "Alexandria",sans-serif;letter-spacing:.2em;color:#f6c94a;text-shadow:0 0 12px rgba(246,201,74,.8)}
 .st-textonly .st-num{font-size:.55em}
 `;
+
+/* ---- engine/timerlib.js ---- */
+// ====== Fantastic Unified Timer System: مكتبة تصاميم مركزية مشتركة بين كل المؤقتات ======
+// تصاميم مؤقت السابثون (50) تعمل الآن لمدة البث (تصاعدي) ولعداد الأيام/الساعات وللمؤقت التنازلي ومؤقت الاستراحة.
+// الرسم واحد (applySt) والوقت يأتي من مصدر كل مؤقت: مدة البث ← durOf (الخادم)، المؤقتات ← timerValue، السابثون ← remaining.
+// أي تصميم جديد يضاف إلى ST_DESIGNS يصبح متاحاً تلقائياً لكل أنواع المؤقتات. إعدادات وبيانات كل مؤقت مستقلة.
+
+
+
+
+
+/** التصاميم المتاحة لكل نوع مؤقت (كلها حالياً متوافقة) */
+function timerDesignsFor(type) { return ST_DESIGNS.filter((d) => !d.only || d.only.includes(type)); }
+const TIMER_LIB = { designs: ST_DESIGNS, groups: ST_GROUPS, byId: ST_BY_ID };
+const isLibTimer = (w) => !!(w && ST_BY_ID[w.design] && (w.type === "duration" || w.type === "timer" || w.type === "subathon"));
+
+/** إعدادات مدة البث/المؤقت → مفاتيح تصميم السابثون (حتى يعمل نفس نظام التخصيص) */
+function stMap(w) {
+  if (w.type === "subathon") return w;
+  const du = w.type === "duration", textOnly = !!w.duTextOnly;
+  return {
+    ...w,
+    stNoBg: textOnly || (du ? !!w.duBgOff : !!w.stNoBg), stNoFrame: textOnly || (du ? !!w.duFrameOff : !!w.stNoFrame), stNoDeco: textOnly || (du ? !!w.duDecOff : !!w.stNoDeco),
+    stNoTitle: du ? w.duShowTitle === false : !!w.stNoTitle, stTextOnly: textOnly || !!w.stTextOnly,
+    stNum: du ? w.duNumC || w.stNum : w.stNum, stFr: du ? w.duFrameC || w.stFr : w.stFr, stBg: du ? w.duBg || w.stBg : w.stBg,
+    stForceLine: du ? !!(w.duUl && w.duUl !== "none") : w.stForceLine, stNoLine: du ? w.duUl === "none" && !!w.duNoLine : w.stNoLine,
+    animOn: w.effects === false ? false : w.animOn, animSpeed: +w.duSpd || +w.animSpeed || 1, fontScale: (+w.fontScale || 1) * (+w.duNumS || 1),
+  };
+}
+/** يحوّل أجزاء مدة البث (duParts) إلى خانات تصميم السابثون */
+function unitsFromParts(parts, lang) {
+  const L = lang === "en" ? { d: "D", h: "H", m: "M", s: "S" } : { d: "يوم", h: "ساعة", m: "دقيقة", s: "ثانية" };
+  const out = []; let pend = null, txt = "";
+  for (const p of parts) {
+    if (p.k === "n") { if (pend) out.push(pend); pend = { k: p.c || "s", v: p.t, l: L[p.c] || "", pre: txt }; txt = ""; }
+    else if (p.k === "u") { if (pend) { pend.l = p.t.trim(); out.push(pend); pend = null; } else txt += p.t; }
+    else if (p.k === "x" || p.k === "|") { if (pend) { out.push(pend); pend = null; } txt += p.t; }
+  }
+  if (pend) out.push(pend);
+  if (!out.length && txt) out.push({ k: "s", v: "", l: txt.trim(), pre: "" });
+  return out;
+}
+const UNITS_HTML = (u) => u.map((x, i) => `${x.pre && i ? `<i class="st-sep st-sep-t">${esc(x.pre.trim() || "·")}</i>` : i ? '<i class="st-sep">:</i>' : ""}<span class="st-u st-u-${x.k}" data-k="${x.k}"><b class="st-v">${esc(x.v)}</b><em class="st-l">${esc(x.l)}</em></span>`).join("");
+
+Object.assign(View.prototype, {
+  /** رسم أي مؤقت بتصميم من المكتبة المركزية */
+  applyLibTimer(w, W, H) {
+    this.du = null; this.q = null; this.libT = w.type;
+    this.applySt(stMap(w), W, H); this.w = w;
+    this.el.classList.add("lt-" + w.type);
+    if (w.type === "duration" && +w.duStk > 0) this.el.style.setProperty("--lt-stk", (+w.duStk) * 0.02 + "em");
+    if (this.opts.data) this.refreshLibTimer(this.opts.data());
+  },
+  refreshLibTimer(src) {
+    if (this.tt) return this.refreshTT(src);
+    const q = this.st, w = this.w; if (!q || !src) return;
+    const now = Date.now() + (+src.skew || 0);
+    let ms = 0, title = "", running = true, R = null, parts = null;
+    if (w.type === "duration") {
+      const demo = w.duDemoMs != null && (this.opts.editor || String(w.id).startsWith("pv_"));
+      R = demo ? { ms: +w.duDemoMs, running: true, ended: false, idle: false } : durOf(src.C, now); ms = R.ms; running = R.running;
+      this.dvMilestone(R, demo);
+      const X = this.dvParts(ms, w); parts = X.parts; q.days.textContent = X.days || "";
+      title = w.duShowTitle === false ? "" : w.duTitle || (w.duLang === "en" ? "LIVE TIME" : "مدة البث");
+    } else {
+      const C = src.C; if (!C) return; const tm = (C.timers || []).find((x) => x.id === w.timerId) || (C.timers || [])[0]; if (!tm) return;
+      ms = timerValue(tm, now); running = tm.status === "running"; title = w.title || tm.prefix || tm.name || "";
+      parts = null;
+    }
+    let U;
+    if (parts) U = unitsFromParts(parts, w.duLang);
+    else { const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60, p = (n) => String(n).padStart(2, "0"); U = [...(h || w.stShowH ? [{ k: "h", v: p(h), l: "ساعة" }] : []), { k: "m", v: p(m), l: "دقيقة" }, { k: "s", v: p(x), l: "ثانية" }]; }
+    const key = U.map((x) => x.k + x.v + x.l + (x.pre || "")).join("|");
+    if (key !== q.last) {
+      const prev = q.last; q.last = key;
+      const same = q.units && q.units.length === U.length && q.units.every((n, i) => n.dataset.k === U[i].k && (n.querySelector(".st-l") || {}).textContent === U[i].l);
+      if (!same) { q.num.innerHTML = UNITS_HTML(U); q.units = [...q.num.querySelectorAll(".st-u")]; }
+      U.forEach((x, i) => { const b = q.units[i] && q.units[i].querySelector(".st-v"); if (b && b.textContent !== x.v) { const old = b.textContent; b.textContent = x.v; if (prev && !this.el.classList.contains("st-still")) this.stDigitFx(q.units[i], old); } });
+    }
+    if (q.t.textContent !== title) q.t.textContent = title;
+    this.el.classList.toggle("st-notitle", !title || this.el.classList.contains("st-notitle"));
+    // التقدم في التصاميم ذات الحلقات/الأشرطة: تصاعدي = تقدم اليوم الحالي، تنازلي = المتبقي من المدة
+    const pr = w.type === "duration" ? (ms % (24 * HOUR)) / (24 * HOUR) : ms % HOUR / HOUR;
+    if (q.prg) q.prg.style.strokeDasharray = `${pr * 100} 100`;
+    if (q.d.lay === "bar" || q.d.lay === "line") { const b = this.el.querySelector(".st-bar b"); if (b) b.style.transform = `scaleX(${pr})`; }
+    if (q.fill) q.fill.style.height = 8 + pr * 84 + "%";
+    q.cells.forEach((c, i) => c.classList.toggle("on", i < Math.ceil(pr * q.cells.length)));
+    if (q.hand) q.hand.style.transform = `rotate(${((ms / 1000) % 60) * 6}deg)`;
+    this.el.classList.toggle("st-paused", !running);
+  },
+});
 
 /* ---- engine/wow.js ---- */
 // ====== V8 — WOW Effects: مؤثر سينمائي قصير وفخم عند الأحداث المميزة ثم يعود البث لوضعه ======
@@ -12734,6 +13118,243 @@ L7_ORN.quill = (u) => `<g class="l7-orn"><defs>${l7Stops(u + "ql", [[0, "#ffffff
     <g class="l7-gem"><path d="M116 38C126 26 142 22 154 24c-6 4-10 9-16 12-7 3-14 3-22 2z" fill="url(#${u}ql)" stroke="#fff" stroke-width=".6"/><path d="M116 38c12-6 24-10 38-14" stroke="#fff" stroke-width=".7" fill="none"/>${[0, 1, 2, 3].map((k) => `<path d="M${126 + k * 6} ${34 - k * 1.8}l3 ${3 - k * 0.3}" stroke="#fff" stroke-opacity=".7" stroke-width=".5"/>`).join("")}</g></g>`;
 
 // =====================================================================
+// V12 — Fantastic Natural Motion: مؤثرات طبيعية متعددة الطبقات (ماء/هواء/حرير/معدن سائل/انكسار ألماسي)
+// + 8 تيجان مرسومة يدوياً بالمتجهات. كل مؤثر مقسوم: نصف خلف الصورة ونصف أمامها لإحساس بالعمق،
+// ويبقى على محيط الإطار فلا يغطي الوجه. الحلقات تتحرك بإزاحة مسار مغلقة أو تحوّل ذهاب/إياب — بلا قفزة عند الإعادة.
+// =====================================================================
+const L12C = [55, 66]; // مركز المؤثرات داخل صندوق الصورة 110×110
+/** مسار إهليلج متموّج مغلق (نقاط كثيرة) — amp سعة الموجة، k عدد الموجات */
+function l12Wavy(rx, ry, amp, k, ph, n) {
+  n = n || 96; let d = "";
+  for (let i = 0; i <= n; i++) { const t = (i / n) * Math.PI * 2, w = amp * Math.sin(k * t + ph); const x = L12C[0] + (rx + w) * Math.cos(t), y = L12C[1] + (ry + w * 0.45) * Math.sin(t); d += (i ? "L" : "M") + x.toFixed(2) + " " + y.toFixed(2); }
+  return d + "Z";
+}
+/** طول تقريبي لمحيط الإهليلج (رامانوجان) — لإزاحة dash مغلقة بلا قفزة */
+const l12Per = (rx, ry) => Math.PI * (3 * (rx + ry) - Math.sqrt((3 * rx + ry) * (rx + 3 * ry)));
+/** طبقة مؤثر بنصفين: half="b" الجزء العلوي (خلف الصورة) أو "f" السفلي (أمامها) */
+function l12Half(u, half, inner, tilt) {
+  const id = u + "h" + half;
+  return `<svg class="l12-fx" viewBox="0 0 110 110" width="110" height="110"><defs><clipPath id="${id}"><rect x="-20" y="${half === "b" ? -20 : L12C[1]}" width="150" height="${half === "b" ? L12C[1] + 20 : 80}"/></clipPath></defs><g clip-path="url(#${id})"><g transform="rotate(${tilt || -10} ${L12C[0]} ${L12C[1]})">${inner(u)}</g></g></svg>`;
+}
+// ---------- ماء: حلقة موجية شفافة تمر خلف الصورة ثم أمامها ----------
+const L12_WATER = (u, front) => {
+  const P = l12Per(40, 13), A = l12Wavy(40, 13, 1.6, 6, 0), B = l12Wavy(40, 13, 1.6, 6, Math.PI);
+  return `<defs><linearGradient id="${u}wt" x1="0" x2="1"><stop offset="0" stop-color="#7fe3ff" stop-opacity=".15"/><stop offset=".5" stop-color="#bff3ff" stop-opacity="${front ? 0.95 : 0.6}"/><stop offset="1" stop-color="#4fb8ff" stop-opacity=".2"/></linearGradient></defs>
+   <path class="l12-wv l12-wvA" d="${A}" fill="none" stroke="#5fd0ff" stroke-opacity="${front ? 0.22 : 0.14}" stroke-width="7"/>
+   <path class="l12-wv l12-wvB" d="${B}" fill="none" stroke="url(#${u}wt)" stroke-width="2.4"/>
+   <path class="l12-wv l12-wvA l12-foam" d="${A}" fill="none" stroke="#ffffff" stroke-opacity="${front ? 0.9 : 0.55}" stroke-width="1.1" stroke-linecap="round" stroke-dasharray="${(P / 9).toFixed(2)} ${(P / 9).toFixed(2)}" style="--per:${P.toFixed(2)}"/>
+   ${front ? [0, 1, 2].map((k) => `<circle class="l12-drop" style="animation-delay:${-k * 0.9}s" cx="${32 + k * 22}" cy="${L12C[1] + 11 - (k % 2) * 2}" r="${1.1 - k * 0.15}" fill="#e6fbff"/>`).join("") : ""}`;
+};
+// ---------- هواء: خطوط تيار رفيعة تلتف حول الصورة بسرعات مختلفة ----------
+const L12_WIND = (u, front) => [[42, 12, 0, 4.6], [36, 15, 1, 3.4], [46, 9, 2, 5.8]].map(([rx, ry, k, sp]) => {
+  const P = l12Per(rx, ry);
+  return `<ellipse class="l12-str" style="--per:${P.toFixed(2)};animation-duration:calc(${sp}s/var(--l7sp));animation-delay:${-k * 1.3}s" cx="${L12C[0]}" cy="${L12C[1]}" rx="${rx}" ry="${ry}" fill="none" stroke="#ffffff" stroke-opacity="${front ? 0.85 : 0.45}" stroke-width="${k === 1 ? 1.4 : 0.9}" stroke-linecap="round" stroke-dasharray="${(P * 0.22).toFixed(2)} ${(P * 0.78).toFixed(2)}" transform="rotate(${[-14, 8, -4][k]} ${L12C[0]} ${L12C[1]})"/>`;
+}).join("") + (front ? `<path class="l12-gust" d="M18 70c10 6 26 8 40 4" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width=".8" stroke-linecap="round" pathLength="100"/>` : "");
+// ---------- حرير ذهبي: شريط عريض بظلال يتموّج حول الصورة ----------
+const L12_SILK = (u, front) => {
+  const A = l12Wavy(39, 14, 2.4, 3, 0), B = l12Wavy(39, 14, 2.4, 3, Math.PI * 0.9), C = l12Wavy(41, 15.5, 2, 3, 0.6), D = l12Wavy(41, 15.5, 2, 3, Math.PI * 1.4);
+  return `<defs><linearGradient id="${u}sk" x1="0" x2="1" y1="0" y2=".3"><stop offset="0" stop-color="#8a5a06"/><stop offset=".3" stop-color="#f7d77a"/><stop offset=".5" stop-color="#fff5d6"/><stop offset=".7" stop-color="#d9a93a"/><stop offset="1" stop-color="#6b4708"/></linearGradient></defs>
+   <path class="l12-wv l12-skA" d="${A}" fill="none" stroke="url(#${u}sk)" stroke-opacity="${front ? 0.95 : 0.75}" stroke-width="4.2" stroke-linejoin="round"/>
+   <path class="l12-wv l12-skB" d="${C}" fill="none" stroke="#fff3c4" stroke-opacity="${front ? 0.7 : 0.35}" stroke-width="0.9"/>`;
+};
+const L12_SILK_KF = () => `@keyframes l12skA{from{d:path("${l12Wavy(39, 14, 2.4, 3, 0)}")}to{d:path("${l12Wavy(39, 14, 2.4, 3, Math.PI * 0.9)}")}}@keyframes l12skB{from{d:path("${l12Wavy(41, 15.5, 2, 3, 0.6)}")}to{d:path("${l12Wavy(41, 15.5, 2, 3, Math.PI * 1.4)}")}}@keyframes l12wvA{from{d:path("${l12Wavy(40, 13, 1.6, 6, 0)}")}to{d:path("${l12Wavy(40, 13, 1.6, 6, Math.PI)}")}}@keyframes l12wvB{from{d:path("${l12Wavy(40, 13, 1.6, 6, Math.PI)}")}to{d:path("${l12Wavy(40, 13, 1.6, 6, 0)}")}}`;
+Object.assign(L7_FX, {
+  water: { name: "موجة ماء تمر خلف الصورة وأمامها", mid: (u) => l12Half(u, "b", (x) => L12_WATER(x, false), -10), back: () => "", front: (u) => l12Half(u + "f", "f", (x) => L12_WATER(x, true), -10) },
+  wind: { name: "تيارات هواء تلتف حول الصورة", mid: (u) => l12Half(u, "b", (x) => L12_WIND(x, false), 0), back: () => "", front: (u) => l12Half(u + "f", "f", (x) => L12_WIND(x, true), 0) },
+  silk: { name: "شرائط حرير ذهبية تتحرك مع الهواء", mid: (u) => l12Half(u, "b", (x) => L12_SILK(x, false), -14), back: () => "", front: (u) => l12Half(u + "f", "f", (x) => L12_SILK(x, true), -14) },
+  refract: { name: "انكسارات ضوئية ألماسية", back: () => "", front: () => [[-24, -18, 0], [26, -12, 0.8], [22, 20, 1.6], [-20, 22, 2.4]].map(([x, y, d]) => `<i class="l12-prism" style="--x:${x}px;--y:${y}px;animation-delay:${d}s"></i>`).join("") },
+  liquid: { name: "معدن فضي سائل ينساب حول الحافة", back: () => "", front: () => `<svg class="l12-fx" viewBox="0 0 110 110" width="110" height="110"><defs><linearGradient id="l12lq" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><circle class="l12-liq" cx="55" cy="55" r="29.6" fill="none" stroke="#f4f7fc" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="22 164" opacity=".9"/><circle class="l12-liq l12-liq2" cx="55" cy="55" r="29.6" fill="none" stroke="#c9d0de" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="10 176" opacity=".8"/></svg>` },
+});
+
+// ---------- خامات V12 ----------
+Object.assign(L7_BODY, {
+  /** فضي ملكي: غرافيت ← فضة مصقولة + انعكاس معدني سائل عريض + خط لمعان رفيع */
+  royalSilver: (u) => `<defs>${l7Stops(u + "b", [[0, "#0d0f14"], [0.4, "#171a22"], [0.62, "#4a5060"], [0.8, "#b9c0cf"], [0.93, "#eef1f7"], [1, "#ffffff"]])}
+     ${l7Stops(u + "r", [[0, "#ffffff"], [0.45, "#9aa3b8"], [0.55, "#6b7387"], [1, "#f4f7fc"]], 'x1="0" x2="0" y1="0" y2="1"')}
+     <pattern id="${u}bs" width="60" height="2" patternUnits="userSpaceOnUse"><rect width="60" height=".5" fill="#fff" opacity=".045"/></pattern>
+     <radialGradient id="${u}lq" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset=".6" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>${l7Clip(u)}</defs>
+   ${l7Rib(u, `url(#${u}b)`, `url(#${u}r)`, 1.7)}
+   <rect x="${RX0 + 2.8}" y="${RY0 + 2.8}" width="${RX1 - RX0 - 5.6}" height="${RY1 - RY0 - 5.6}" rx="${RR - 2.8}" fill="none" stroke="#e9edf6" stroke-opacity=".22" stroke-width=".5"/>
+   <g clip-path="url(#${u}c)"><rect x="${RX0}" y="${RY0}" width="${RX1 - RX0}" height="40" fill="url(#${u}bs)"/>
+    <g class="l12-liqband"><ellipse cx="0" cy="33" rx="58" ry="26" fill="url(#${u}lq)"/><path d="M-30 ${RY0 + 4}C-10 ${RY0 + 9} 10 ${RY0 + 9} 30 ${RY0 + 4}" stroke="#fff" stroke-opacity=".55" stroke-width=".8" fill="none"/></g>
+    <rect x="${RX0}" y="${RY0}" width="${RX1 - RX0}" height="9" fill="#fff" opacity=".07"/></g>`,
+  /** ماس منعكس: زجاج كحلي شفاف بحافة بيضاء حادة وخطوط أوجه ثابتة + ومضات طيفية */
+  diamondGlass: (u) => { const L = []; for (let x = 120; x < 372; x += 26) L.push(`<path d="M${x} ${RY0}L${x + 13} ${RY1}M${x + 13} ${RY0}L${x} ${RY1}" stroke="#fff" stroke-opacity=".06" stroke-width=".6"/>`);
+    return `<defs>${l7Stops(u + "b", [[0, "#050a18", 0.9], [0.5, "#0a1430", 0.9], [0.8, "#2a4c7e", 0.92], [0.95, "#cfe6ff", 0.95], [1, "#ffffff"]])}
+     ${l7Stops(u + "pr", [[0, "#ff9ad5", 0], [0.3, "#ffe39a", 0.5], [0.5, "#9affe0", 0.6], [0.7, "#9ac8ff", 0.5], [1, "#d59aff", 0]])}${l7Clip(u)}</defs>
+   ${l7Rib(u, `url(#${u}b)`, "#f4f9ff", 1.3)}<g clip-path="url(#${u}c)">${L.join("")}<g class="l12-prismband"><rect x="0" y="${RY0}" width="16" height="40" fill="url(#${u}pr)" transform="skewX(-20)"/></g><rect x="${RX0}" y="${RY0}" width="${RX1 - RX0}" height="9" fill="#fff" opacity=".09"/></g>`; },
+  /** حرير ذهبي: شوكولا داكن ← ذهب، وطيّتا حرير تنسابان داخل الشريط */
+  goldSilk: (u) => `<defs>${l7Stops(u + "b", [[0, "#140b04"], [0.45, "#2a1708"], [0.7, "#7a4f12"], [0.86, "#e0b04a"], [0.95, "#fbe7b0"], [1, "#fff7e0"]])}
+     ${l7Stops(u + "r", [[0, "#fff1c4"], [0.5, "#a8740f"], [1, "#ffe29a"]], 'x1="0" x2="0" y1="0" y2="1"')}
+     ${l7Stops(u + "fd", [[0, "#fff3c4", 0], [0.5, "#fff3c4", 0.32], [1, "#fff3c4", 0]], 'x1="0" x2="0" y1="0" y2="1"')}${l7Clip(u)}</defs>
+   ${l7Rib(u, `url(#${u}b)`, `url(#${u}r)`, 1.4)}
+   <g clip-path="url(#${u}c)"><g class="l12-fold"><path d="M-420 44C-370 26-320 26-270 40S-170 56-120 40-20 24 30 40 130 56 180 40 280 24 330 40 430 56 480 40v6C430 62 380 62 330 46S230 30 180 46 80 62 30 46-70 30-120 46-220 62-270 46-370 30-420 50z" fill="url(#${u}fd)"/></g>
+    <g class="l12-fold l12-fold2"><path d="M-420 24C-370 18-320 30-270 26S-170 14-120 24-20 34 30 24 130 14 180 24 280 34 330 24 430 14 480 24v4C430 18 380 38 330 28S230 18 180 28 80 38 30 28-70 18-120 28-220 38-270 30-370 22-420 28z" fill="url(#${u}fd)" opacity=".7"/></g>
+    <rect x="${RX0}" y="${RY0}" width="${RX1 - RX0}" height="9" fill="#fff" opacity=".07"/></g>`,
+});
+// ---------- زخارف V12 ----------
+Object.assign(L7_ORN, {
+  /** غصن فضي بأوراق دقيقة */
+  silverSprig: (u) => { const leaf = (x, y, a, sc) => `<path d="M0 0c3-3.2 7.5-3.6 10-2.4-2.2 2.6-6.6 4-10 2.4z" fill="url(#${u}ss)" stroke="#fff" stroke-opacity=".35" stroke-width=".3" transform="translate(${x} ${y}) rotate(${a}) scale(${sc})"/>`;
+    const br = (dir) => { const out = []; for (let k = 0; k < 4; k++) { const t = k / 4, x = 134 - dir * (5 + t * 26), y = 33 - Math.sin(t * Math.PI) * 4; out.push(leaf(x, y, dir > 0 ? 200 - k * 8 : -20 + k * 8, 1 - k * 0.12), leaf(x, y + 0.6, dir > 0 ? 150 + k * 6 : 30 - k * 6, 0.85 - k * 0.1)); } return out.join(""); };
+    return `<g class="l7-orn"><defs>${l7Stops(u + "ss", [[0, "#ffffff"], [0.5, "#d6dce8"], [1, "#8e97ab"]], 'x1="0" x2="1" y1="0" y2="1"')}</defs>
+    <path d="M104 34C114 30 124 29 134 33C144 29 154 30 164 34" stroke="url(#${u}ss)" stroke-width=".9" fill="none" stroke-linecap="round"/>${br(1)}${br(-1)}
+    <path class="l7-gem" d="M134 29.5l3 3.5-3 3.5-3-3.5z" fill="#fff" stroke="#8e97ab" stroke-width=".5"/><path d="M134 29.5l1.1 3.5-1.1 3.5z" fill="#c9d0de"/></g>`; },
+  /** موجتان مائيتان صغيرتان */
+  waveCurl: (u) => `<g class="l7-orn"><path class="l12-curl" d="M106 37c6 0 7-8 13-8 5 0 5 6 1 6-3 0-2-3 0-3M126 37c6 0 7-8 13-8 5 0 5 6 1 6-3 0-2-3 0-3" fill="none" stroke="#9fe8ff" stroke-width="1.5" stroke-linecap="round"/><path d="M104 40h40" stroke="#9fe8ff" stroke-opacity=".45" stroke-width=".8"/></g>`,
+  /** ثلاث نسمات هواء */
+  windSwoosh: (u) => `<g class="l7-orn"><defs>${l7Stops(u + "wd", [[0, "#ffffff", 0], [0.35, "#ffffff", 0.9], [1, "#ffffff", 0.95]], 'gradientUnits="userSpaceOnUse" x1="102" x2="168" y1="0" y2="0"')}</defs>
+    <g fill="none" stroke="url(#${u}wd)" stroke-linecap="round">
+     <path class="l12-breeze" d="M102 29c18-3 34-3 46 0 8 2 12-4 8-7-3-2-6 1-4 3" stroke-width="1.5"/>
+     <path class="l12-breeze" style="animation-delay:.4s" d="M108 35c16-2 30-1 42 1 6 1 9-3 6-5" stroke-width="1.1"/>
+     <path class="l12-breeze" style="animation-delay:.8s" d="M114 40c14-1 26 0 36 1" stroke-width=".8"/></g></g>`,
+  /** ألماسة بريليانت كبيرة بوهج طيفي */
+  brilliant: (u) => `<g class="l7-orn"><defs>${l7Stops(u + "bl", [[0, "#ffffff"], [0.45, "#dff1ff"], [1, "#7fb3e0"]], 'x1="0" x2="1" y1="0" y2="1"')}</defs>
+    <path d="M104 33h18M146 33h20" stroke="#dff1ff" stroke-opacity=".55" stroke-width=".8"/>
+    <g class="l7-gem"><path d="M124 27h20l5 5-15 13-15-13z" fill="url(#${u}bl)" stroke="#fff" stroke-width=".7"/><path d="M124 27l4 5h12l4-5M119 32h30M128 32l6 13 6-13M128 32l6-5 6 5" fill="none" stroke="#7fb3e0" stroke-opacity=".9" stroke-width=".55"/><path d="M125 28l3 3.6h5z" fill="#fff"/></g>
+    <path class="l7-flare" d="M146 25l1 3 3 1-3 1-1 3-1-3-3-1 3-1z" fill="#fff"/></g>`,
+  /** عقدة حرير ذهبية */
+  silkKnot: (u) => `<g class="l7-orn"><defs>${l7Stops(u + "kn", [[0, "#8a5a06"], [0.5, "#fff3c4"], [1, "#d9a93a"]], 'x1="0" x2="1" y1="0" y2="1"')}</defs>
+    <path d="M104 36c8-6 16-6 22-2M146 34c6-4 12-4 20 0" stroke="url(#${u}kn)" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+    <g class="l7-gem"><path d="M134 33c-6-7-14-7-12-1 1 4 8 3 12 1z M134 33c6-7 14-7 12-1-1 4-8 3-12 1z" fill="url(#${u}kn)" stroke="#6b4708" stroke-width=".4"/><path d="M134 33l-4 9M134 33l4 9" stroke="url(#${u}kn)" stroke-width="2.2" stroke-linecap="round"/><ellipse cx="134" cy="33" rx="2.4" ry="2.8" fill="url(#${u}kn)" stroke="#6b4708" stroke-width=".4"/></g></g>`,
+});
+// ---------- إطارات V12 ----------
+Object.assign(L7_FRAMES, {
+  /** فضة مصقولة: حلقة بتدرج معدني + حافة داخلية مضيئة */
+  silverRing: (u) => l7FrameWrap(`<defs>${l7Stops(u + "sr", [[0, "#ffffff"], [0.3, "#aab2c2"], [0.55, "#f4f7fc"], [0.8, "#7d879e"], [1, "#e9edf6"]], 'x1="0" x2="1" y1="0" y2="1"')}</defs>
+    <circle cx="40" cy="40" r="28.2" fill="none" stroke="url(#${u}sr)" stroke-width="4"/><circle cx="40" cy="40" r="25.6" fill="none" stroke="#fff" stroke-width=".9"/><circle cx="40" cy="40" r="30.6" fill="none" stroke="var(--tb)" stroke-width=".9"/>`),
+  /** إطار ماسي: أوجه مثلثية بيضاء/زرقاء متبادلة على حلقة */
+  diamondRing: (u) => { const f = []; for (let k = 0; k < 24; k++) { const a0 = (k / 24) * Math.PI * 2, a1 = ((k + 1) / 24) * Math.PI * 2, am = (a0 + a1) / 2; const p = (r, a) => `${(40 + r * Math.cos(a)).toFixed(2)},${(40 + r * Math.sin(a)).toFixed(2)}`; f.push(`<polygon points="${p(25.6, a0)} ${p(31, am)} ${p(25.6, a1)}" fill="${k % 2 ? "#ffffff" : "#bfdcf7"}" opacity="${k % 3 ? 0.95 : 0.75}"/><polygon points="${p(31, am)} ${p(25.6, a1)} ${p(31, a1 + (a1 - a0) / 2)}" fill="${k % 2 ? "#8fb8e0" : "#e8f4ff"}" opacity=".7"/>`); }
+    return l7FrameWrap(`<circle cx="40" cy="40" r="31.4" fill="none" stroke="var(--tb)" stroke-width=".8"/>${f.join("")}<circle cx="40" cy="40" r="25.5" fill="none" stroke="#fff" stroke-width="1"/>`); },
+  /** حلقة مائية شفافة رفيعة */
+  aquaRing: (u) => l7FrameWrap(`<circle cx="40" cy="40" r="26.4" fill="none" stroke="#bff3ff" stroke-width="1.3" opacity=".95"/><circle cx="40" cy="40" r="29" fill="none" stroke="var(--tb)" stroke-width=".8" opacity=".85"/>`),
+  /** حلقة هواء بيضاء رفيعة */
+  airRing: (u) => l7FrameWrap(`<circle cx="40" cy="40" r="26.4" fill="none" stroke="#fff" stroke-width="1.4"/><circle cx="40" cy="40" r="29.2" fill="none" stroke="var(--tb)" stroke-width=".8" stroke-dasharray="1 3"/>`),
+  /** ذهب حريري */
+  goldRing: (u) => l7FrameWrap(`<defs>${l7Stops(u + "gr", [[0, "#fff3c4"], [0.4, "var(--tb)"], [0.7, "#8a5a06"], [1, "#fff3c4"]], 'x1="0" x2="1" y1="0" y2="1"')}</defs><circle cx="40" cy="40" r="28" fill="none" stroke="url(#${u}gr)" stroke-width="3.6"/><circle cx="40" cy="40" r="25.6" fill="none" stroke="#fff8dc" stroke-width=".9"/>`),
+});
+
+// =====================================================================
+// التيجان — 8 تيجان مرسومة يدوياً (الدفعة الأولى من 20)
+// كل تاج: معدن بتدرّج متعدد الطبقات، أحجار بتدرّج شعاعي ولمعة، وطبقة لمعان متحرّكة مقصوصة على شكل التاج.
+// =====================================================================
+const CR_GOLD = [[0, "#fff6d0"], [0.25, "#f7d77a"], [0.5, "#d39a24"], [0.75, "#f2c443"], [1, "#7a4e06"]];
+const CR_SILV = [[0, "#ffffff"], [0.3, "#dfe4ee"], [0.55, "#8e97ab"], [0.75, "#e9edf6"], [1, "#5d667c"]];
+const CR_PLAT = [[0, "#ffffff"], [0.35, "#e7ecf4"], [0.6, "#a7b1c4"], [1, "#e1e7f1"]];
+function crGem(u, id, x, y, r, c1, c2) { return `<radialGradient id="${u}${id}" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff"/><stop offset=".25" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></radialGradient>`; }
+function crG(u, id, st, dir) { return l7Stops(u + id, st, dir || 'x1="0" x2="0" y1="0" y2="1"'); }
+function crWrap(u, body, shape, defs, extra) {
+  return `<svg class="l7-crown l12-crown" viewBox="0 0 64 48" width="44" height="33"><defs>${defs}<clipPath id="${u}cc">${shape}</clipPath>${l7Stops(u + "sh", [[0, "#fff", 0], [0.5, "#fff", 0.85], [1, "#fff", 0]])}</defs>
+   ${body}<g clip-path="url(#${u}cc)"><rect class="l12-crsh" x="-30" y="0" width="16" height="48" fill="url(#${u}sh)" transform="skewX(-18)"/></g>${extra || ""}</svg>`;
+}
+const L12_CROWNS = {
+  royal: { name: "تاج ملكي ذهبي", svg: (u) => { const sh = `<path d="M8 38L5 15l11 10 6-17 10 14 10-14 6 17 11-10-3 23z"/><rect x="7" y="36" width="50" height="8" rx="2"/>`;
+    return crWrap(u, `<path d="M11 36C12 24 20 19 32 19s20 5 21 17z" fill="url(#${u}vl)"/><path d="M32 6v6M29.5 8.5h5" stroke="url(#${u}g)" stroke-width="1.6" stroke-linecap="round"/><circle cx="32" cy="14" r="2.6" fill="url(#${u}g)" stroke="#5a3b05" stroke-width=".5"/>
+     <path d="M8 38L5 15l11 10 6-17 10 14 10-14 6 17 11-10-3 23z" fill="url(#${u}g)" stroke="#5a3b05" stroke-width=".8" stroke-linejoin="round"/>
+     <path d="M16 25l6-17 3 9zM42 8l6 17-9-8z" fill="#7a4e06" opacity=".28"/>
+     <path d="M10 35L8 19l8 7M54 35l2-16-8 7M22 10l-4 14M42 10l4 14" fill="none" stroke="#fff6d0" stroke-opacity=".7" stroke-width=".7"/>
+     <rect x="7" y="36" width="50" height="8" rx="2" fill="url(#${u}g)" stroke="#5a3b05" stroke-width=".8"/><path d="M9 38.5h46" stroke="#fff6d0" stroke-opacity=".7" stroke-width=".6"/><path d="M9 42.6h46" stroke="#7a4e06" stroke-opacity=".6" stroke-width=".5"/>${[12, 25, 39, 52].map((x) => `<path d="M${x} 38.8l1.4 1.4-1.4 1.4-1.4-1.4z" fill="#fff6d0" opacity=".75"/>`).join("")}
+     ${[5, 22, 32, 42, 59].map((x, k) => `<circle cx="${x}" cy="${[15, 8, 22, 8, 15][k]}" r="${k === 2 ? 0 : 2.1}" fill="url(#${u}pl)" stroke="#8a5a06" stroke-width=".4"/>`).join("")}
+     <path d="M32 22l2.4 1.6v3.4L32 28.6l-2.4-1.6v-3.4z" fill="none"/>
+     <circle cx="32" cy="40" r="3" fill="url(#${u}rb)" stroke="#5a3b05" stroke-width=".5"/><circle cx="19" cy="40" r="2" fill="url(#${u}sp)" stroke="#5a3b05" stroke-width=".4"/><circle cx="45" cy="40" r="2" fill="url(#${u}em)" stroke="#5a3b05" stroke-width=".4"/>
+     <path d="M32 18l3 4-3 5-3-5z" fill="url(#${u}rb)" stroke="#5a3b05" stroke-width=".5"/><circle class="l12-gemsp" cx="31" cy="20" r=".8" fill="#fff"/>`, sh,
+     crG(u, "g", CR_GOLD) + crG(u, "vl", [[0, "#9e1b32"], [1, "#3d0611"]]) + crGem(u, "rb", 0, 0, 0, "#ff4d6d", "#7a0019") + crGem(u, "sp", 0, 0, 0, "#5aa0ff", "#0b2a7a") + crGem(u, "em", 0, 0, 0, "#3be08f", "#05532c") + crGem(u, "pl", 0, 0, 0, "#fffaf0", "#cbbf9e")); } },
+  silver: { name: "تاج فضي مصقول (تيارا)", svg: (u) => {
+    const sh = `<path d="M4 44C12 38 22 36 32 36s20 2 28 8l-2 2C50 41 41 39 32 39S14 41 6 46z"/><path d="M8 42Q14 24 20 40Q26 14 32 38Q38 14 44 40Q50 24 56 42z"/>`;
+    const arch = (x0, x1, h, w) => `<path d="M${x0} ${40 - (x0 - 32) * (x0 - 32) / 260}Q${(x0 + x1) / 2} ${h} ${x1} ${40 - (x1 - 32) * (x1 - 32) / 260}" fill="none" stroke="url(#${u}g)" stroke-width="${w}" stroke-linecap="round"/>`;
+    const tips = [[14, 27], [20, 20], [26, 13], [38, 13], [44, 20], [50, 27]];
+    return crWrap(u, `${arch(8, 20, 24, 1.6)}${arch(14, 26, 16, 1.6)}${arch(20, 32, 6, 1.8)}${arch(32, 44, 6, 1.8)}${arch(38, 50, 16, 1.6)}${arch(44, 56, 24, 1.6)}
+     ${[[17, 33], [23, 28], [41, 28], [47, 33]].map(([x, y]) => `<path d="M${x} ${y}c-3-2-3-5 0-6 2 0 2 3 0 3" fill="none" stroke="#e9edf6" stroke-width=".7"/>`).join("")}
+     <path d="M4 44C12 38 22 36 32 36s20 2 28 8l-2 2C50 41 41 39 32 39S14 41 6 46z" fill="url(#${u}g)" stroke="#4a5266" stroke-width=".6"/>
+     ${[10, 16, 22, 28, 36, 42, 48, 54].map((x) => `<circle cx="${x}" cy="${(41.2 - (32 - x) * (32 - x) / 220).toFixed(1)}" r=".9" fill="#fff"/>`).join("")}
+     ${tips.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.4" fill="url(#${u}dm)" stroke="#fff" stroke-width=".3"/>`).join("")}
+     ${Array.from({ length: 10 }, (_, k) => { const a = (k / 10) * Math.PI * 2; return `<circle cx="${(32 + 5.2 * Math.cos(a)).toFixed(2)}" cy="${(23 + 6.2 * Math.sin(a)).toFixed(2)}" r=".75" fill="#fff"/>`; }).join("")}
+     <path d="M32 16c3 4 4.2 7 4.2 9.4a4.2 4.2 0 01-8.4 0c0-2.4 1.2-5.4 4.2-9.4z" fill="url(#${u}sp)" stroke="#1d2a4a" stroke-width=".5"/><path d="M30.6 22c0-1.6.6-3 1.4-4.2" stroke="#fff" stroke-opacity=".8" stroke-width=".6" fill="none"/><circle class="l12-gemsp" cx="30.8" cy="24" r=".9" fill="#fff"/>`, sh,
+     crG(u, "g", CR_SILV, 'x1="0" x2="1" y1="0" y2="1"') + crGem(u, "sp", 0, 0, 0, "#7fb6ff", "#0b2a7a") + crGem(u, "dm", 0, 0, 0, "#ffffff", "#9fb6d6")); } },
+  diamond: { name: "تاج ألماسي", svg: (u) => { const sh = `<path d="M6 40l3-22 6 9 5-17 6 13 6-18 6 18 6-13 5 17 6-9 3 22z"/><rect x="6" y="38" width="52" height="7" rx="2"/>`;
+    const spikes = [[9, 18], [20, 10], [32, 5], [44, 10], [55, 18]].map(([x, y], k) => `<path d="M${x} ${y}l${k === 2 ? 4 : 3} ${k === 2 ? 9 : 7}-${k === 2 ? 4 : 3} ${k === 2 ? 7 : 5}-${k === 2 ? 4 : 3}-${k === 2 ? 7 : 5}z" fill="url(#${u}dm)" stroke="#fff" stroke-width=".5"/><path d="M${x} ${y}v${k === 2 ? 16 : 12}" stroke="#7fb3e0" stroke-width=".4"/>`).join("");
+    return crWrap(u, `<path d="M6 40l3-22 6 9 5-17 6 13 6-18 6 18 6-13 5 17 6-9 3 22z" fill="url(#${u}g)" stroke="#5d667c" stroke-width=".6" stroke-linejoin="round" opacity=".9"/>${spikes}
+     <rect x="6" y="38" width="52" height="7" rx="2" fill="url(#${u}g)" stroke="#5d667c" stroke-width=".6"/>${[11, 18, 25, 32, 39, 46, 53].map((x) => `<path d="M${x} 39.2l2 2.3-2 2.3-2-2.3z" fill="url(#${u}dm)" stroke="#fff" stroke-width=".3"/>`).join("")}
+     <circle class="l12-gemsp" cx="32" cy="9" r="1" fill="#fff"/><circle class="l12-gemsp" style="animation-delay:.8s" cx="20" cy="13" r=".8" fill="#fff"/><circle class="l12-gemsp" style="animation-delay:1.6s" cx="44" cy="13" r=".8" fill="#fff"/>`, sh,
+     crG(u, "g", CR_PLAT) + crG(u, "dm", [[0, "#ffffff"], [0.5, "#e3f2ff"], [1, "#8fc2f0"]], 'x1="0" x2="1" y1="0" y2="1"')); } },
+  platinum: { name: "تاج بلاتيني بسيط", svg: (u) => { const sh = `<path d="M8 40l4-20 6 12 7-20 7 16 7-16 7 20 6-12 4 20z"/><rect x="8" y="38" width="48" height="5" rx="1.6"/>`;
+    return crWrap(u, `<path d="M8 40l4-20 6 12 7-20 7 16 7-16 7 20 6-12 4 20z" fill="url(#${u}g)" stroke="#6b7387" stroke-width=".6" stroke-linejoin="round"/><path d="M12 20l3 18M25 12l1 24M39 12l-1 24M52 20l-3 18" stroke="#fff" stroke-opacity=".6" stroke-width=".5"/>
+     <rect x="8" y="38" width="48" height="5" rx="1.6" fill="url(#${u}g)" stroke="#6b7387" stroke-width=".6"/>${[[12, 20], [25, 12], [39, 12], [52, 20]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.6" fill="url(#${u}dm)" stroke="#fff" stroke-width=".3"/>`).join("")}<circle cx="32" cy="40.5" r="1.6" fill="url(#${u}dm)"/>`, sh,
+     crG(u, "g", CR_PLAT, 'x1="0" x2="1" y1="0" y2="1"') + crGem(u, "dm", 0, 0, 0, "#f0f8ff", "#9fb6d6")); } },
+  black: { name: "تاج أسود فاخر", svg: (u) => { const sh = `<path d="M7 40L5 16l10 9 7-15 10 12 10-12 7 15 10-9-2 24z"/><rect x="6" y="37" width="52" height="7" rx="2"/>`;
+    return crWrap(u, `<path d="M7 40L5 16l10 9 7-15 10 12 10-12 7 15 10-9-2 24z" fill="url(#${u}g)" stroke="url(#${u}gd)" stroke-width="1.2" stroke-linejoin="round"/>
+     <path d="M7 40L5 16l10 9 7-15 10 12 10-12 7 15 10-9-2 24" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width=".5" transform="translate(0 2)"/>
+     <rect x="6" y="37" width="52" height="7" rx="2" fill="url(#${u}g)" stroke="url(#${u}gd)" stroke-width="1"/>
+     ${[[5, 16], [22, 10], [42, 10], [59, 16]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.8" fill="url(#${u}gd)"/>`).join("")}<path d="M32 20l3.4 4-3.4 6-3.4-6z" fill="url(#${u}em)" stroke="url(#${u}gd)" stroke-width=".6"/><circle class="l12-gemsp" cx="31" cy="22.5" r=".8" fill="#fff"/>
+     <circle cx="32" cy="40.5" r="2" fill="url(#${u}em)" stroke="url(#${u}gd)" stroke-width=".5"/>`, sh,
+     crG(u, "g", [[0, "#3a3a40"], [0.4, "#121216"], [1, "#000"]]) + crG(u, "gd", CR_GOLD, 'x1="0" x2="1" y1="0" y2="1"') + crGem(u, "em", 0, 0, 0, "#4cf0a0", "#04502a")); } },
+  crystal: { name: "تاج كريستالي", svg: (u) => {
+    const sh = `<path d="M8 44l1-12 4-14 3 12 4-20 4 18 8-26 8 26 4-18 4 20 3-12 4 14 1 12z"/>`;
+    const shard = (x, w, h, back) => { const top = 40 - h; return `<g opacity="${back ? 0.55 : 1}"><path d="M${x - w} 40L${x} ${top}L${x} 40z" fill="url(#${u}iL)" stroke="#fff" stroke-width=".45"/><path d="M${x} ${top}L${x + w} 40L${x} 40z" fill="url(#${u}iR)" stroke="#fff" stroke-width=".45"/><path d="M${x} ${top}L${x - w * 0.3} ${40 - h * 0.35}M${x} ${top + h * 0.4}L${x + w * 0.4} 40" stroke="#fff" stroke-opacity=".55" stroke-width=".35"/></g>`; };
+    return crWrap(u, `${shard(13, 4, 18, 1)}${shard(51, 4, 18, 1)}${shard(24, 3.6, 24, 1)}${shard(40, 3.6, 24, 1)}
+     ${shard(18, 4.4, 22)}${shard(46, 4.4, 22)}${shard(32, 6, 34)}${shard(10, 3.6, 12)}${shard(54, 3.6, 12)}
+     <path d="M7 40h50l-2 5H9z" fill="url(#${u}iL)" stroke="#fff" stroke-width=".55"/><path d="M14 40l-1 5M22 40v5M32 40v5M42 40v5M50 40l1 5" stroke="#fff" stroke-opacity=".5" stroke-width=".35"/>
+     <circle class="l12-gemsp" cx="32" cy="9" r="1.2" fill="#fff"/><circle class="l12-gemsp" style="animation-delay:1.1s" cx="18" cy="22" r=".8" fill="#fff"/><circle class="l12-gemsp" style="animation-delay:1.9s" cx="46" cy="22" r=".8" fill="#fff"/>`, sh,
+     crG(u, "iL", [[0, "#ffffff", 0.95], [1, "#bfe8ff", 0.55]], 'x1="0" x2="1" y1="0" y2="1"') + crG(u, "iR", [[0, "#9fdcff", 0.75], [1, "#4aa8e8", 0.35]], 'x1="0" x2="1" y1="0" y2="1"'),
+     ""); } },
+  pearl: { name: "تاج لؤلؤي", svg: (u) => { const sh = `<path d="M8 40C10 24 20 16 32 10c12 6 22 14 24 30z"/>`;
+    const arcs = []; for (const [r, n, y0] of [[22, 11, 40], [14, 7, 40]]) for (let k = 0; k <= n; k++) { const a = Math.PI - (k / n) * Math.PI, x = 32 + r * Math.cos(a), y = y0 - r * 0.95 * Math.sin(a); arcs.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r === 22 ? 1.9 : 1.5}" fill="url(#${u}pl)"/>`); }
+    return crWrap(u, `<rect x="8" y="38" width="48" height="5" rx="2" fill="url(#${u}g)" stroke="#7d879e" stroke-width=".5"/>${arcs.join("")}<circle cx="32" cy="12.5" r="3.2" fill="url(#${u}pk)"/><circle class="l12-gemsp" cx="31" cy="11.5" r=".8" fill="#fff"/>`, sh,
+     crG(u, "g", CR_SILV) + crGem(u, "pl", 0, 0, 0, "#fff9f2", "#c9bba8") + crGem(u, "pk", 0, 0, 0, "#ffe0ea", "#c98aa3")); } },
+  wings: { name: "تاج بأجنحة صغيرة", svg: (u) => { const sh = `<path d="M18 38l-1-16 7 6 8-12 8 12 7-6-1 16z"/><path d="M18 30C10 30 3 24 1 16c5 4 10 5 17 6zM46 30c8 0 15-6 17-14-5 4-10 5-17 6z"/><rect x="17" y="36" width="30" height="6" rx="2"/>`;
+    const wing = (s) => `<g transform="${s ? "translate(64 0) scale(-1 1)" : ""}">${[0, 1, 2, 3].map((k) => `<path d="M18 ${32 - k * 2}C${12 - k * 3} ${31 - k * 3} ${6 - k * 2} ${26 - k * 3} ${2 + k} ${18 - k}c${4 + k} ${4} ${9 + k} ${6 - k} 16 ${7 - k}z" fill="url(#${u}g)" stroke="#6b4708" stroke-width=".35" opacity="${1 - k * 0.12}"/>`).join("")}</g>`;
+    return crWrap(u, `<g class="l12-wingL">${wing(false)}</g><g class="l12-wingR">${wing(true)}</g><path d="M18 38l-1-16 7 6 8-12 8 12 7-6-1 16z" fill="url(#${u}g)" stroke="#5a3b05" stroke-width=".7" stroke-linejoin="round"/>
+     <rect x="17" y="36" width="30" height="6" rx="2" fill="url(#${u}g)" stroke="#5a3b05" stroke-width=".7"/><circle cx="32" cy="16" r="1.8" fill="url(#${u}pl)"/><circle cx="32" cy="39" r="2" fill="url(#${u}rb)"/><circle class="l12-gemsp" cx="31.3" cy="38.4" r=".6" fill="#fff"/>`, sh,
+     crG(u, "g", CR_GOLD) + crGem(u, "rb", 0, 0, 0, "#ff4d6d", "#7a0019") + crGem(u, "pl", 0, 0, 0, "#fffaf0", "#cbbf9e")); } },
+};
+const L12_CSS = `
+.l7-fxm>.l12-fx,.l7-fxf>.l12-fx{position:absolute;left:50%;top:50%;margin:-55px;overflow:visible}
+.l7-fxm{position:absolute;inset:0;z-index:2;opacity:var(--l7fxop,1)}.l7-fxm>*{position:absolute;left:50%;top:50%}
+.l7 .l12-wv{animation-timing-function:ease-in-out;animation-iteration-count:infinite;animation-direction:alternate;animation-duration:calc(2.6s/var(--l7sp))}
+.l7 .l12-wvA{animation-name:l12wvA}.l7 .l12-wvB{animation-name:l12wvB}.l7 .l12-skA{animation-name:l12skA;animation-duration:calc(3.4s/var(--l7sp))}.l7 .l12-skB{animation-name:l12skB;animation-duration:calc(3s/var(--l7sp))}
+.l7 .l12-foam{animation:l12wvA calc(2.6s/var(--l7sp)) ease-in-out infinite alternate,l12flow calc(4s/var(--l7sp)) linear infinite}
+@keyframes l12flow{to{stroke-dashoffset:calc(var(--per) * -1px)}}
+.l12-drop{animation:l12drop calc(2.7s/var(--l7sp)) ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes l12drop{0%,100%{transform:translateY(0);opacity:0}30%{opacity:.9}55%{transform:translateY(-5px);opacity:.9}80%{transform:translateY(0);opacity:0}}
+.l12-str{animation:l12str linear infinite}
+@keyframes l12str{from{stroke-dashoffset:0}to{stroke-dashoffset:calc(var(--per) * -1px)}}
+.l12-gust{stroke-dasharray:30 100;animation:l12gust calc(3.6s/var(--l7sp)) ease-in-out infinite}
+@keyframes l12gust{0%{stroke-dashoffset:30;opacity:0}30%{opacity:.6}70%{opacity:.6}100%{stroke-dashoffset:-100;opacity:0}}
+.l12-prism{width:10px;height:10px;margin:-5px;transform:translate(var(--x),var(--y)) scale(0);background:conic-gradient(#ff9ad5,#ffe39a,#9affe0,#9ac8ff,#d59aff,#ff9ad5);clip-path:polygon(50% 0,58% 42%,100% 50%,58% 58%,50% 100%,42% 58%,0 50%,42% 42%);animation:l12prism calc(3.2s/var(--l7sp)) ease-in-out infinite;filter:drop-shadow(0 0 2px #fff)}
+@keyframes l12prism{0%,100%{transform:translate(var(--x),var(--y)) scale(0) rotate(0);opacity:0}40%{transform:translate(var(--x),var(--y)) scale(1) rotate(30deg);opacity:1}70%{transform:translate(var(--x),var(--y)) scale(.2) rotate(60deg);opacity:0}}
+.l12-liq{transform-box:view-box;transform-origin:55px 55px;animation:l7spin calc(6s/var(--l7sp)) cubic-bezier(.45,.05,.55,.95) infinite}
+.l12-liq2{animation-duration:calc(9s/var(--l7sp));animation-direction:reverse}
+.l7 .l12-liqband,.l7 .l12-prismband,.l7 .l12-fold{transform-box:view-box}
+.l12-liqband{animation:l12band calc(7.5s/var(--l7sp)) cubic-bezier(.45,.05,.55,.95) infinite}
+@keyframes l12band{0%{transform:translateX(-70px)}100%{transform:translateX(470px)}}
+.l12-prismband{animation:l12band calc(5.5s/var(--l7sp)) cubic-bezier(.45,.05,.55,.95) infinite}
+.l12-fold{animation:l12fold calc(9s/var(--l7sp)) linear infinite}.l12-fold2{animation-duration:calc(13s/var(--l7sp));animation-direction:reverse}
+@keyframes l12fold{to{transform:translateX(300px)}}
+.l12-curl{stroke-dasharray:60;animation:l12curl calc(3s/var(--l7sp)) ease-in-out infinite alternate}
+@keyframes l12curl{from{stroke-dashoffset:0}to{stroke-dashoffset:12}}
+.l12-breeze{animation:l12breeze calc(3.6s/var(--l7sp)) ease-in-out infinite;transform-box:fill-box}
+@keyframes l12breeze{0%,100%{transform:translateX(0);opacity:.75}50%{transform:translateX(-3px);opacity:1}}
+.l12-swoosh{stroke-dasharray:40 100;animation:l12sw calc(2.8s/var(--l7sp)) ease-in-out infinite}
+@keyframes l12sw{0%{stroke-dashoffset:40;opacity:0}25%{opacity:1}75%{opacity:1}100%{stroke-dashoffset:-100;opacity:0}}
+/* التيجان */
+.l7-crw{position:absolute;left:${L7AX - 22}px;top:calc(-19px + var(--l7cy,0px));z-index:8;width:44px;height:33px;transform:scale(var(--l7cs,1));transform-origin:50% 100%;pointer-events:none}
+.l7-m .l7-crw{left:${L7W - L7AX - 22}px}
+.l7-crw{display:flex;justify-content:center;align-items:flex-end}.l7-crw .l7-crown{position:static;opacity:1;filter:drop-shadow(0 2px 2px rgba(0,0,0,.45))}
+.l7-crw .l12-crown{animation:l12float calc(3.4s/var(--l7sp)) ease-in-out infinite}
+@keyframes l12float{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+.l7-row.crowned .l7-crw .l7-crown{animation:l7crownDrop .9s cubic-bezier(.2,1.4,.4,1) 1,l12float calc(3.4s/var(--l7sp)) ease-in-out .9s infinite}
+.l12-crsh{animation:l12crsh calc(4.5s/var(--l7sp)) ease-in-out infinite}
+@keyframes l12crsh{0%{transform:skewX(-18deg) translateX(0)}45%,100%{transform:skewX(-18deg) translateX(110px)}}
+.l12-gemsp{transform-box:fill-box;transform-origin:center;animation:l7tw calc(2.6s/var(--l7sp)) ease-in-out infinite}
+.l12-wingL,.l12-wingR{transform-box:view-box}
+.l12-wingL{transform-origin:20px 32px;animation:l12wing calc(3s/var(--l7sp)) ease-in-out infinite}
+.l12-wingR{transform-origin:44px 32px;animation:l12wingR calc(3s/var(--l7sp)) ease-in-out infinite}
+@keyframes l12wing{50%{transform:rotate(8deg)}}@keyframes l12wingR{50%{transform:rotate(-8deg)}}
+.l7.no-crown .l7-crw{display:none}
+.l7.l7-lite .l12-foam,.l7.l7-lite .l12-drop,.l7.l7-lite .l12-gust{display:none}
+` + L12_SILK_KF();
+
+// =====================================================================
 // النماذج الستة
 // =====================================================================
 const L7_DESIGNS = [
@@ -12754,6 +13375,12 @@ const L7_DESIGNS = [
   { id: "l8_icePlatinum", v: 8, col: "ice", name: "Ice Platinum — البلاتين الجليدي", note: "صقيع يتشكل على الحواف وندفة تدور وشظايا", body: "frostPlatinum", orn: "flake", frame: "frost", fx: "shards", ul: "spark", cap: [[[0, "#ffffff"], [1, "#e3ecf6"]], "#ffffff"], cnt: "#1b2a44", nm: "#ffffff", motion: "flip", sup: "shards", ic: "#6fb6e0" },
   { id: "l8_gaming", v: 8, col: "gaming", name: "Gaming Elite — نخبة القيمنق", note: "كربون بطرف مائل ونيون ومسح ضوئي وحلقة HUD", body: "gamingCarbon", orn: "chevrons", frame: "hud", fx: "energy", ul: "pulse", cap: [[[0, "#121821"], [1, "#07090c"]], "#00e5ff"], cnt: "#ffffff", nm: "#ffffff", motion: "snap", sup: "ring", ic: "#ff2e63" },
   { id: "l8_b6o6", v: 8, col: "b6o6", name: "B6O6 Cinematic — توقيع المنصة", note: "أزرق الهوية ووهج عدسة سينمائي وحلقتان متعاكستان", body: "cinemaBrand", orn: "b6mark", frame: "dualRing", fx: "halo", ul: "flow", cap: [[[0, "#0a1636"], [1, "#030712"]], "#9fd0ff"], cnt: "#ffffff", nm: "#ffffff", motion: "cine", sup: "flare", ic: "#9fd0ff" },
+  // ---------- V12 — Natural Motion: النماذج الخمسة للمراجعة ----------
+  { id: "l12_royalSilver", v: 12, col: "royal", name: "Royal Silver — الفضي الملكي", note: "فضة مصقولة وانعكاس معدني سائل ينساب على الشريط والإطار", body: "royalSilver", orn: "silverSprig", frame: "silverRing", fx: "liquid", ul: "flow", cap: [[[0, "#2a2e38"], [1, "#0d0f14"]], "#dfe4ee"], cnt: "#ffffff", nm: "#ffffff", motion: "sweep", sup: "ring", crownId: "silver", ic: "#e9edf6" },
+  { id: "l12_ocean", v: 12, col: "ghost", name: "Ocean Flow — الموجة", note: "شفاف: موجة ماء تمر خلف الصورة ثم أمامها", body: "none", orn: "waveCurl", frame: "aquaRing", fx: "water", ul: "flow", cap: null, cnt: "#ffffff", nm: "#ffffff", motion: "float", sup: "ring", transparent: true, crownId: "crystal", ic: "#7fe3ff" },
+  { id: "l12_wind", v: 12, col: "white", name: "Wind Signature — نسمة الهواء", note: "شفاف: تيارات هواء رفيعة تلتف حول الصورة بسرعات مختلفة", body: "none", orn: "windSwoosh", frame: "airRing", fx: "wind", ul: "flow", cap: null, cnt: "#ffffff", nm: "#ffffff", motion: "swing", sup: "ring", transparent: true, crownId: "platinum" },
+  { id: "l12_diamond", v: 12, col: "diamond", name: "Diamond Reflection — الانعكاس الألماسي", note: "زجاج كحلي وإطار أوجه ألماسية وانكسارات طيفية وتاج ألماسي", body: "diamondGlass", orn: "brilliant", frame: "diamondRing", fx: "refract", ul: "spark", cap: [[[0, "#ffffff"], [1, "#e3f1ff"]], "#ffffff"], cnt: "#0b2a52", nm: "#ffffff", motion: "flip", sup: "shards", crownId: "diamond", ic: "#4f9fe8" },
+  { id: "l12_goldSilk", v: 12, col: "royal", name: "Golden Silk — الحرير الذهبي", note: "شرائط حرير ذهبية تلتف حول الصورة وطيّات حرير تنساب داخل الشريط", body: "goldSilk", orn: "silkKnot", frame: "goldRing", fx: "silk", ul: "draw", cap: [[[0, "#2a1708"], [1, "#0d0703"]], "#f2c443"], cnt: "#ffe7a6", nm: "#fff8e1", motion: "lift", sup: "gold", crownId: "royal", ic: "#ffcf6a" },
 ];
 /** المجموعات (Stream Collections) */
 const L7_COLLECTIONS = { diamond: "Diamond Elite", royal: "Royal Gold", ghost: "Ghost Collection", butterfly: "Butterfly Luxury", midnight: "Midnight", ice: "Ice Platinum", black: "Black Edition", rose: "Rose Luxury", gaming: "Gaming Elite", white: "White Signature", cinema: "Cinematic", b6o6: "B6O6 Exclusive" };
@@ -12958,7 +13585,7 @@ const L7_CSS2 = `
 function ensureL7CSS(doc) {
   doc = doc || document;
   if (doc.getElementById("l7css")) return;
-  const s = doc.createElement("style"); s.id = "l7css"; s.textContent = L7_CSS + L7_CSS2; doc.head.appendChild(s);
+  const s = doc.createElement("style"); s.id = "l7css"; s.textContent = L7_CSS + L7_CSS2 + L12_CSS; doc.head.appendChild(s);
 }
 
 // =====================================================================
@@ -12972,8 +13599,8 @@ function l7RowHTML(d, o) {
   return `${art}
    <div class="l7-cnt"><span class="l7-ici">${L7_ICONS[o.icon || "heart"]}</span><b class="l7-v">0</b></div>
    <div class="l7-name"></div>
-   <div class="l7-av"><div class="l7-fxb">${fx.back(u)}</div><img class="l7-img" alt="">${(L7_FRAMES[o.frame || d.frame] || L7_FRAMES.crystal)(u)}<div class="l7-fxf">${fx.front(u)}</div></div>
-   ${l7Crown(u)}<div class="l7-rk">1</div>`;
+   <div class="l7-av"><div class="l7-fxb">${fx.back(u)}</div><div class="l7-fxm">${fx.mid ? fx.mid(u) : ""}</div><img class="l7-img" alt="">${(L7_FRAMES[o.frame || d.frame] || L7_FRAMES.crystal)(u)}<div class="l7-fxf">${fx.front(u)}</div></div>
+   <div class="l7-crw"></div><div class="l7-rk">1</div>`;
 }
 
 // =====================================================================
@@ -12995,7 +13622,7 @@ function l7Mount(host, opts) {
     if (o.font) s.setProperty("--l7font", o.font); else s.removeProperty("--l7font");
     s.setProperty("--l7stk", (o.stroke != null ? o.stroke : d.transparent ? 2.6 : 0) + "px");
     s.setProperty("--l7fxop", o.fxOpacity != null ? o.fxOpacity : 1); s.setProperty("--l7ribop", o.ribOpacity != null ? o.ribOpacity : 1);
-    s.setProperty("--l7nz", o.nameSize || 1); s.setProperty("--l7rz", o.rankSize || 1);
+    s.setProperty("--l7nz", o.nameSize || 1); s.setProperty("--l7rz", o.rankSize || 1); s.setProperty("--l7cs", o.crownScale || 1); s.setProperty("--l7cy", (o.crownY || 0) + "px");
     if (d.ic) s.setProperty("--l7ic", d.ic); else s.removeProperty("--l7ic");
     root.classList.toggle("l7-m", !!o.mirror); root.classList.toggle("l7-tr", !!d.transparent); root.classList.toggle("l7-lite", !!o.lite);
     for (const k of ["rib", "orn", "crown", "ul", "fx", "rk", "cnt"]) root.classList.toggle("no-" + k, !!(o.hide && o.hide[k]) || (k === "crown" && d.crown === false));
@@ -13014,6 +13641,13 @@ function l7Mount(host, opts) {
     st.el.querySelector(".l7-name").textContent = r.name || "";
     const img = st.el.querySelector(".l7-img");
     if (r.avatar && img.getAttribute("src") !== r.avatar) { img.referrerPolicy = "no-referrer"; img.onerror = () => { img.onerror = null; if (o.fallback) img.src = o.fallback(r.name); }; img.setAttribute("src", r.avatar); }
+  }
+  /** تاج لكل مركز: الأول افتراضياً، ويمكن تخصيص الثاني والثالث أو الإخفاء */
+  function l7CrownSet(st, rank) {
+    const C = o.crowns || {}; let id = C[rank] != null ? C[rank] : rank === 1 ? (o.crown || d.crownId || "legacy") : "";
+    if (id === "none") id = ""; if (st.crownId === id && st.crownRank === rank) return; st.crownId = id; st.crownRank = rank;
+    const box = st.el.querySelector(".l7-crw"); if (!box) return; const u = "l7c" + ++l7Seq + "_";
+    box.innerHTML = !id ? "" : id === "legacy" ? l7Crown(u) : L12_CROWNS[id] ? L12_CROWNS[id].svg(u) : "";
   }
   function tween(st, to) {
     st.from = st.shown; st.to = to; st.t0 = o.clock(); st.tw = true;
@@ -13058,6 +13692,7 @@ function l7Mount(host, opts) {
       const el = st.el;
       el.classList.remove("t1", "t2", "t3", "t4", "r1"); el.classList.add(l7Tier(rank)); if (rank === 1) el.classList.add("r1");
       el.querySelector(".l7-rk").textContent = rank;
+      l7CrownSet(st, rank);
       el.style.top = top + "px"; el.style.zIndex = String(100 - rank);
       const was = prevTop.get(id);
       if (isNew) el.animate([{ opacity: 0, transform: "translateX(24px)" }, { opacity: 1, transform: "none" }], { duration: 500, easing: "cubic-bezier(.2,.8,.2,1)" });
@@ -13111,8 +13746,9 @@ function l7Mount(host, opts) {
     if (redo) for (const st of rows.values()) { // تغيير التصميم لا يصفّر العدادات
       const cls = st.el.className, v = st.el.querySelector(".l7-v").textContent, nm = st.el.querySelector(".l7-name").textContent, src = st.el.querySelector(".l7-img").getAttribute("src");
       st.el.innerHTML = l7RowHTML(d, o); st.el.className = cls; st.el.querySelector(".l7-v").textContent = v; st.el.querySelector(".l7-name").textContent = nm; if (src) st.el.querySelector(".l7-img").setAttribute("src", src);
-      st.el.querySelector(".l7-rk").textContent = st.rank;
+      st.el.querySelector(".l7-rk").textContent = st.rank; st.crownId = undefined; l7CrownSet(st, st.rank);
     }
+    if (!redo && (no.crown !== undefined || no.crowns !== undefined)) for (const st of rows.values()) { st.crownId = undefined; l7CrownSet(st, st.rank); }
     applyVars();
   }
   // إيقاف الحركات غير الظاهرة
@@ -13153,6 +13789,7 @@ function l7OptsOf(w) {
     gap: w.l7Gap != null && w.l7Gap !== "" ? Math.max(0, Math.min(40, +w.l7Gap)) : 6,
     nameSize: +w.rkNameS || 1, rankSize: +w.l7RkS || 1,
     lite: w.rkQ === "lite" || !!w.l7Lite, still: !!w.l7Still, speed: +w.l7Spd || 1,
+    crown: w.l7Crown || undefined, crowns: Object.fromEntries([[1, w.l7Crown], [2, w.l7Crown2], [3, w.l7Crown3]].filter(([, v]) => v)),
     showPlus: w.l7Plus !== false, bigAt: +w.l7BigAt || (src === "don" ? 50 : 5000),
   };
 }
@@ -13517,7 +14154,7 @@ const isSoc=w=>!!TYPES[w.type].soc;
 const isChip=w=>["donTicker","donLatest","donAlert"].includes(w.type);
 const dKind=w=>w.type==="battle"?"bt":w.type==="donText"?"dt":w.type==="levent"?"le":w.type==="fcount"?"fc":w.type==="srules"?"rb":w.type==="lb"?"lb":w.type==="sgoal"?"sg":isClock(w)||w.type==="donGoal"?"clock":isSoc(w)||isChip(w)?"soc":"board";
 const libPool=(w,tab)=>tab==="nowplay"?w.type==="nowplay":tab==="uchat"?w.type==="uchat":tab==="levent"?w.type==="levent":tab==="fcount"?w.type==="fcount":tab==="rules"?w.type==="srules":tab==="pro"?w.type==="lb":tab==="goals"?w.type==="sgoal":tab==="clocks"?dKind(w)==="clock":tab==="socials"?dKind(w)==="soc":dKind(w)==="board"&&TYPES[w.type].board;
-const designsOf=w=>({bt:BT_DESIGNS.map(d=>({...d,name:d.name+" (PRO)"})),clock:w.type==="subathon"?[...ST_DESIGNS.map(d=>({id:d.id,name:d.n+". "+d.name+" ★"})),...CLOCK_DESIGNS]:CLOCK_DESIGNS,soc:SOCIAL_DESIGNS,board:DESIGNS,lb:LB_DESIGNS,sg:SG_DESIGNS,rb:RB_DESIGNS,fc:FC_DESIGNS,le:LE_DESIGNS,dt:[{id:w.design,name:"Minimal Last Donation — نص فقط"}]})[dKind(w)];
+const designsOf=w=>({bt:BT_DESIGNS.map(d=>({...d,name:d.name+" (PRO)"})),clock:(w.type==="subathon"||w.type==="timer")?[...ST_DESIGNS.map(d=>({id:d.id,name:d.n+". "+d.name+" ★"})),...CLOCK_DESIGNS]:CLOCK_DESIGNS,soc:SOCIAL_DESIGNS,board:DESIGNS,lb:LB_DESIGNS,sg:SG_DESIGNS,rb:RB_DESIGNS,fc:FC_DESIGNS,le:LE_DESIGNS,dt:[{id:w.design,name:"Minimal Last Donation — نص فقط"}]})[dKind(w)];
 const LB_N=[[1,"الأول فقط (بطل)"],[3,"أفضل 3 (منصة تتويج)"],[5,"أفضل 5 (منصة + صفوف)"],[10,"أفضل 10 (مضغوط)"],[20,"أفضل 20 (عمودين)"]];
 const LB_SIZE={1:[.4,.22],3:[.5,.28],5:[.46,.38],10:[.46,.5],20:[.7,.55]};
 const giftOpts=()=>(S.catalog&&S.catalog.length?S.catalog.map(g=>[g.id,`${g.name} (${g.diamonds}💎)`]):GIFTS.map(g=>[g[2],`${g[0]} (${g[1]}💎)`]));
@@ -13978,6 +14615,7 @@ function duHTML(){ const l=L(), ws_=l.widgets.filter(w=>w.type==="duration"), w=
    <div class="du-kv"><span>الاتصال بالبث</span><div data-tkbox>${tkBox()}</div></div>
    <div class="row" style="margin-top:10px">${Ls.durMan?`<button class="btn sm" data-duop="durAuto">↺ العودة للتلقائي (من البث)</button>`:""}<button class="btn sm" data-duop="durStart">▶ بدء العداد يدوياً الآن</button>${D.running?`<button class="btn sm" data-duop="durStop">⏹ إيقاف العداد</button>`:""}</div>
    <div class="row" style="margin-top:8px;gap:6px;align-items:center;flex-wrap:wrap"><span class="small">بدء من وقت مخصص:</span><input class="inp" type="datetime-local" data-dustartat style="width:auto"><button class="btn sm" data-dustartgo>▶ ابدأ من هذا الوقت</button></div>
+   <div class="row" style="margin-top:6px;gap:6px;align-items:center;flex-wrap:wrap"><span class="small">إضافة مدة سابقة:</span><input class="inp" type="number" min="0" placeholder="ساعات" data-duprevh style="width:90px"><input class="inp" type="number" min="0" max="59" placeholder="دقائق" data-duprevm style="width:90px"><button class="btn sm" data-duprevgo>＋ أضف للعداد</button>${Ls.durPrev?`<span class="mut small">مضاف: <b>${esc(fmtD(Ls.durPrev))}</b></span>`:""}<button class="btn sm dng" data-duresetgo>↺ تصفير المؤقت</button></div>
    <details class="du-how" style="margin-top:8px"><summary class="small">🧮 طرق الاحتساب الثلاث</summary><div class="mut small" style="line-height:1.9">
     <b>1. مدة البث الحالي الفعلية</b> (الافتراضي): من بداية البث الحقيقية في TikTok حتى الآن، وتتجمّد عند انتهاء البث.<br>
     <b>2. مدة تراكمية عبر عدة بثوث</b>: فعّل «استمرار احتساب المدة بين البثوث» — تُجمع مدد البثوث نفسها فقط، والفترات اللي بين بث وبث ما تنحسب.<br>
@@ -13995,12 +14633,14 @@ function duHTML(){ const l=L(), ws_=l.widgets.filter(w=>w.type==="duration"), w=
    <div class="row" style="margin-top:10px"><button class="btn pri" data-copylink="${w.id}">🔗 نسخ رابط Browser Source</button><button class="btn" data-edit="${w.id}">📐 الحجم والموقع في الاستوديو</button><button class="btn sm" data-add="duration">＋ عداد آخر</button></div>
    <p class="mut small" style="margin:8px 0 0">الرابط شفاف ويعمل في OBS وTikTok LIVE Studio — للبث العمودي والأفقي (الحجم والموقع من الاستوديو).</p></div>
   <div class="card">${duPropsHTML(w)}</div></div>
-  <div class="ttl">✨ مكتبة التصاميم (${DU_DESIGNS.length}) <span class="mut small">مرّر الماوس على التصميم لتشغيل حركته — المثال الأعلى بالساعات والأسفل بالأيام</span></div>
-  ${Object.entries(DU_CATS).map(([cat,lbl])=>{ const ds=DU_DESIGNS.filter(d=>d.cat===cat); if(!ds.length) return ""; const fav=S.settings.duFav||[];
-   return `<h4 class="du-gh">${esc(lbl)} <span class="tag">${ds.length}</span></h4><div class="du-gal du-gal2">${ds.map(d=>`<div class="du-gc2 ${w.design===d.id?"on":""}"><div class="du-gpv2 dpv" data-dupv="${d.id}" data-ms="h"></div><div class="du-gpv2 dpv" data-dupv="${d.id}" data-ms="d"></div>
+  ${duGalHTML(w)}`
+ :`<div class="card" style="margin-top:14px;text-align:center"><p>لا توجد طبقة «مدة البث» في «${esc(l.name)}». اختر تصميماً من المكتبة وتنضاف مباشرة.</p><button class="btn pri" data-add="duration">＋ إضافة للمشهد</button></div>${duGalHTML(null)}`}`+testBar() }
+function duGalHTML(w){ const cur=w?w.design:"", wid=w?w.id:"";
+ return `<div class="ttl">✨ مكتبة التصاميم (${DU_DESIGNS.length}) <span class="mut small">مرّر الماوس على التصميم لتشغيل حركته — المثال الأعلى بالساعات والأسفل بالأيام</span></div>
+  ${[...Object.entries(DU_CATS).map(([c,l])=>[c,l,DU_DESIGNS.filter(d=>d.cat===c)]),...Object.entries(ST_GROUPS).map(([g,l])=>["st-"+g,"⏳ من مكتبة المؤقتات: "+l,ST_DESIGNS.filter(d=>d.grp===g).map(d=>({...d,desc:d.desc+" — نفس تصميم السابثون بالخامات والحركات"}))])].map(([cat,lbl,ds])=>{ if(!ds.length) return ""; const fav=S.settings.duFav||[];
+   return `<h4 class="du-gh">${esc(lbl)} <span class="tag">${ds.length}</span></h4><div class="du-gal du-gal2">${ds.map(d=>`<div class="du-gc2 ${cur===d.id?"on":""}"><div class="du-gpv2 dpv" data-dupv="${d.id}" data-ms="h"></div><div class="du-gpv2 dpv" data-dupv="${d.id}" data-ms="d"></div>
     <div class="du-gm"><b>${d.n}. ${esc(d.name)}</b><span class="mut small">${esc(d.desc)}</span></div>
-    <div class="row du-ga"><button class="btn xs pri" data-dupick="${d.id}">${w.design===d.id?"✓ مستخدم":"استخدام"}</button><button class="btn xs" data-dupick="${d.id}" data-dufocus>🎛️ تخصيص</button><button class="btn xs" data-dufav="${d.id}">${fav.includes(d.id)?"★":"☆"}</button><button class="btn xs" data-copylink="${w.id}">🔗 نسخ رابط التراكب</button></div></div>`).join("")}</div>` }).join("")}`
- :`<div class="card" style="margin-top:14px;text-align:center"><p>لا توجد طبقة «مدة البث» في «${esc(l.name)}».</p><button class="btn pri" data-add="duration">＋ إضافة للمشهد</button></div>`}`+testBar() }
+    <div class="row du-ga"><button class="btn xs pri" data-dupick="${d.id}">${cur===d.id?"✓ مستخدم":"استخدام"}</button><button class="btn xs" data-dupick="${d.id}" data-dufocus>🎛️ تخصيص</button><button class="btn xs" data-dufav="${d.id}">${fav.includes(d.id)?"★":"☆"}</button>${wid?`<button class="btn xs" data-copylink="${wid}">🔗 نسخ رابط التراكب</button>`:""}</div></div>`).join("")}</div>` }).join("")}` }
 function duPropsHTML(w){ const id=w.id;
  const sel=(f,l,opts,val)=>`<div class="fld"><label>${l}</label><select class="inp" data-wf="${f}" data-wid="${id}">${opts.map(o=>`<option value="${o[0]}" ${String(val)===String(o[0])?"selected":""}>${o[1]}</option>`).join("")}</select></div>`;
  const tg=(f,l,def=true)=>sel(f,l,[["1","ظاهر"],["0","مخفي"]],(w[f]??def)!==false?"1":"0");
@@ -14013,7 +14653,8 @@ function duPropsHTML(w){ const id=w.id;
  const preset=`<div class="row" style="gap:4px;flex-wrap:wrap;margin-bottom:8px">${Object.entries(DV_PRESETS).map(([k,[n,t]])=>`<button class="btn xs ${w.duPreset===k?"pri":""}" data-dupreset="${k}" data-wid="${id}" title="${t}">${n}</button>`).join("")}</div>`;
  const extra=`<h4>📅 عرض الأيام</h4><div class="grid g2" style="gap:8px">${sel("duDayPos","موضع الأيام",DV_DAYPOS,w.duDayPos||"inline")}${txt("duDayTpl","عنوان مخصص للأيام",w.duLang==="en"?"Day {cur}":"مستمرين لليوم {ord}")}${sel("duDayFont","خط الأيام",[["","نفس خط الوقت"],["Readex Pro","Readex Pro"],["Changa","Changa"],["Amiri","Amiri"],["Alexandria","Alexandria"],["Orbitron","Orbitron"]],w.duDayFont||"")}${w.duMode==="decimal"?sel("duDec","الخانات العشرية",[["0","0"],["1","1"],["2","2"],["3","3"]],w.duDec??2):""}</div>
   <p class="mut small" style="margin:4px 0 8px">في العنوان: <code>{n}</code> عدد الأيام المكتملة · <code>{ord}</code> ترتيبها (السابع) · <code>{cur}</code> اليوم الجاري (الثامن) · <code>{unit}</code> العدد مع الكلمة.</p>
-  <h4>🎨 الإطار والخامات</h4><div class="grid g3" style="gap:8px">${sel("duFrameOff","الإطار",[["0","ظاهر"],["1","مخفي"]],w.duFrameOff?"1":"0")}${sel("duBgOff","الخلفية",[["0","ظاهرة"],["1","مخفية"]],w.duBgOff?"1":"0")}${sel("duDecOff","الزخارف",[["0","ظاهرة"],["1","مخفية"]],w.duDecOff?"1":"0")}${sel("duUl","خط أسفل الوقت",[["none","بدون"],["one","خط واحد متحرك"],["two","خطان"],["dots","نقاط"]],w.duUl||"none")}${col("duUlC","لون الخط السفلي","#f2c443")}</div>
+  <p class="mut small" style="margin:0 0 6px">💡 الفرق: «الأيام فقط» تعرض الأيام <b>المكتملة</b> (بعد 7 أيام و13 ساعة = 7 أيام)، و«اليوم الحالي من البث» تعرض اليوم <b>الجاري</b> (= اليوم الثامن).</p>
+  <h4>🎨 الإطار والخامات</h4><div class="grid g3" style="gap:8px">${sel("duTextOnly","تحويل لشفاف بالكامل",[["0","لا"],["1","نعم — أرقام وكتابة فقط"]],w.duTextOnly?"1":"0")}${sel("duFrameOff","الإطار",[["0","ظاهر"],["1","مخفي"]],w.duFrameOff?"1":"0")}${sel("duBgOff","الخلفية",[["0","ظاهرة"],["1","مخفية"]],w.duBgOff?"1":"0")}${sel("duDecOff","الزخارف",[["0","ظاهرة"],["1","مخفية"]],w.duDecOff?"1":"0")}${sel("duUl","خط أسفل الوقت",[["none","بدون"],["one","خط واحد متحرك"],["two","خطان"],["dots","نقاط"]],w.duUl||"none")}${col("duUlC","لون الخط السفلي","#f2c443")}</div>
   <div class="grid g3" style="gap:8px">${rng("duStk","سماكة حدود الكتابة",0,6,.5,+w.duStk||0,v=>v)}${rng("duShadow","الظل والعمق",0,2,.1,w.duShadow==null||w.duShadow===""?0:+w.duShadow,v=>(+v).toFixed(1))}${rng("duSpd","سرعة الحركة",.3,2.5,.05,+w.duSpd||1,v=>"×"+(+v).toFixed(2))}</div>
   <h4>🏆 مراحل مدة البث (Milestones)</h4><div class="grid g3" style="gap:8px">${on("duMsOn","الاحتفال بالمراحل",false)}${on("duDayFx","مؤثر عند بداية كل يوم جديد",false)}${col("duMsC","لون الاحتفال","#f2c443")}${rng("duMsVol","مستوى الصوت",0,1,.05,w.duMsVol==null?.8:+w.duMsVol,pct)}${sel("duDaySnd","صوت اليوم الجديد",DV_SOUNDS,w.duDaySnd||"chime")}</div>
   <div class="du-msl">${ms.map((m,i)=>`<div class="du-msr ${m.on?"":"off"}"><button class="btn xs ${m.on?"pri":""}" data-dums="${i}:on" data-wid="${id}">${m.on?"✓":"○"}</button><b>${esc(durText(m.h*3600e3,{mode:"days_hours"})||m.h+" ساعة")}</b>
@@ -14042,7 +14683,7 @@ function duMount(){ const box=document.getElementById("du-pv"); const l=L();
  dpvObserve("dulib","[data-dupv]",b=>{ const cv={w:600,h:220}; const stg=document.createElement("div"); stg.className="stage"; stg.style.cssText=`background:none;width:${cv.w}px;height:${cv.h}px;position:absolute;left:0;top:0;transform-origin:0 0`; b.innerHTML=""; b.appendChild(stg); dpvFit(b,stg,cv.w,cv.h);
   const days=b.dataset.ms==="d", keep=tgt?{duLang:tgt.duLang,duDayPos:tgt.duDayPos,duDayTpl:tgt.duDayTpl,duUl:tgt.duUl}:{};
   const pw=newWidget("duration",{...keep,duMode:days?(tgt&&tgt.duMode&&tgt.duMode!=="hours"?tgt.duMode:"days_dash"):"hours",id:"pv_du_"+b.dataset.dupv+"_"+b.dataset.ms,design:b.dataset.dupv,x:.04,y:.06,w:.92,h:.88,duDemoMs:days?(181*3600+20*60+38)*1000:(19*3600+22*60+18)*1000,locked:true,visible:true,duMsOn:false});
-  const v=new View(pw,cv,{data:SRC,globalFx:S.settings.fx,mute:true}); stg.appendChild(v.el); b.__v=v; if(!v.du) throw new Error("design "+b.dataset.dupv) },b=>{ const v=b.__v; if(v) v.el.remove(); b.__v=null; b.innerHTML="" },{hover:true}) }
+  const v=new View(pw,cv,{data:SRC,globalFx:S.settings.fx,mute:true}); stg.appendChild(v.el); b.__v=v; if(!v.du&&!v.st&&!v.tt) throw new Error("design "+b.dataset.dupv) },b=>{ const v=b.__v; if(v) v.el.remove(); b.__v=null; b.innerHTML="" },{hover:true}) }
 /* ---- «💬 إعدادات الشات»: عرض الرسائل + إحصائيات البث (Live Statistics) + الروابط ---- */
 /* ================= مراقبة أداء البث (Live Performance Monitor) — أرقام حقيقية من الخادم ================= */
 const PM_TYPES={like:"تكبيس",gift:"هدايا",comment:"تعليقات",follow:"متابعات",share:"مشاركات",join:"دخول",subscribe:"اشتراكات",donation:"دونيشن",superchat:"Super Chat",cheer:"Bits",member:"عضويات"};
@@ -14867,7 +15508,9 @@ function onClick(e){
  if(d.ccsplit){ const l=L(), w=l.widgets.find(x=>x.id===d.ccsplit); if(!w) return; const sb=Object.fromEntries(Object.entries(w).filter(([k])=>/^sb/.test(k)));
   const nw=newWidget("chatstats",{...sb,sbOn:true,sbPos:"top",x:w.x,y:Math.max(0,(+w.y||0)-.07),w:w.w,h:.06}); l.widgets.push(nw); w.sbPos="none"; save(); pushLayout(); refreshView(w); renderPage(true); toast("🧩 صارت الإحصائيات طبقة مستقلة — انقلها لأي مكان من الاستوديو، وانسخ رابطها لـ OBS"); return }
  if(d.duop) return d.duop==="durAccReset"?ask("تصفير المدة المتراكمة من البثوث السابقة؟").then(ok=>{ if(ok) send({t:"session-op",op:"durAccReset"}) }):send({t:"session-op",op:d.duop});
- if(d.dupick){ const w=L().widgets.find(x=>x.type==="duration"&&x.id===S.duW)||L().widgets.find(x=>x.type==="duration"); if(w){ w.design=d.dupick; save(); pushLayout(); renderPage(true); toast("✨ "+duDesignOf(d.dupick).name+" — الوقت ما تغيّر"); if(d.dufocus!==undefined) setTimeout(()=>{ const c=document.querySelector("[data-duprops]"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}) },80) } return }
+ if(d.dupick){ let w=L().widgets.find(x=>x.type==="duration"&&x.id===S.duW)||L().widgets.find(x=>x.type==="duration"); if(!w){ addWidget("duration",{design:d.dupick}); w=L().widgets.find(x=>x.type==="duration") } if(w){ w.design=d.dupick; save(); pushLayout(); renderPage(true); toast("✨ "+((ST_BY_ID[d.dupick]||duDesignOf(d.dupick)).name)+" — الوقت ما تغيّر"); if(d.dufocus!==undefined) setTimeout(()=>{ const c=document.querySelector("[data-duprops]"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}) },80) } return }
+ if(t.closest&&t.closest("[data-duprevgo]")){ const h=+(document.querySelector("[data-duprevh]")||{}).value||0, m=+(document.querySelector("[data-duprevm]")||{}).value||0, ms=(h*3600+m*60)*1000; if(!(ms>0)) return toast("اكتب الساعات أو الدقائق"); return ask(`إضافة ${h} ساعة و${m} دقيقة لمدة البث؟`).then(ok=>{ if(ok){ send({t:"session-op",op:"durAddPrev",ms}); toast("✓ أُضيفت المدة السابقة") } }) }
+ if(t.closest&&t.closest("[data-duresetgo]")){ return ask("تصفير مؤقت مدة البث؟ يبدأ العداد من الصفر الآن، ويُحذف المتراكم والمدة المضافة. (السابثون ما يتأثر)").then(ok=>{ if(ok){ send({t:"session-op",op:"durReset"}); toast("↺ صُفّر مؤقت مدة البث") } }) }
  if(d.dufav){ const f=S.settings.duFav=S.settings.duFav||[]; const i=f.indexOf(d.dufav); if(i>=0) f.splice(i,1); else f.push(d.dufav); save(); return renderPage(true) }
  if(t.closest&&t.closest("[data-dustartgo]")){ const i=document.querySelector("[data-dustartat]"); const at=i&&i.value?new Date(i.value).getTime():NaN; if(!(at>0)||at>Date.now()+60e3) return toast("اختر وقتاً في الماضي"); return ask("يبدأ عداد مدة البث من "+new Date(at).toLocaleString("ar-SA")+"؟ (تقدر ترجع للتلقائي بأي وقت)").then(ok=>{ if(ok){ send({t:"session-op",op:"durStartAt",at}); toast("✓ يبدأ العداد من الوقت المخصص") } }) }
  if(d.dupreset){ const w=findW(d.wid); if(!w) return; Object.assign(w,DV_PRESETS[d.dupreset][2],{duPreset:d.dupreset}); save(); pushLayout(); refreshView(w); return renderPage(true) }
@@ -15039,6 +15682,7 @@ function onInput(e){
   if(/^(sb|uc)[A-Z]/.test(f)){ if(t.type==="range"||t.type==="number") v=+v; else if(t.tagName==="SELECT"&&(v==="1"||v==="0")&&!["sbPos","sbDesign","sbUnavail","sbSupport","sbFont","ucExit"].includes(f)) v=v==="1" }
   if(/^du[A-Z]/.test(f)){ if(t.type==="range"||t.type==="number") v=+v; else if(t.tagName==="SELECT"&&(v==="1"||v==="0")&&!["duMode","duLang","duAlign","duIn","duOut","duSep","duTitle","duDayPos","duUl","duDayFont","duDec","duDaySnd"].includes(f)) v=v==="1" }
   if(w.type==="duration"&&f==="effects"&&t.tagName==="SELECT") v=v==="1";
+  if(/^tt[A-Z]/.test(f)){ if(t.type==="range"||t.type==="number") v=+v; else if(t.tagName==="SELECT"&&(v==="1"||v==="0")&&!["ttW","ttSep"].includes(f)) v=v==="1" }
   if(/^st[A-Z]/.test(f)&&f!=="stStages"&&f!=="stTiers"){ if(t.type==="range"||t.type==="number") v=+v; else if(t.tagName==="SELECT"&&(v==="1"||v==="0")) v=v==="1" }
   if(f==="idle"){ v=[v,...((findW(d.wid)||{}).idle||[]).slice(1)].filter(Boolean) }
   if(t.type==="range"&&e.type==="change") return;
@@ -18001,7 +18645,8 @@ document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closes
 function stPropsHTML(w,sel,rng){ const d=ST_BY_ID[w.design], id=w.id, yn=(f,l,def=true)=>sel(f,l,[["1","مفعّل"],["0","متوقف"]],(w[f]??def)?"1":"0"), sh=(f,l,def=false)=>sel(f,l,[["0","ظاهر"],["1","مخفي"]],(w[f]??def)?"1":"0");
  const col=(f,l,def)=>`<div class="fld"><label>${l}</label><input type="color" data-wf="${f}" data-wid="${id}" value="${esc(w[f]||def)}"></div>`;
  const T=Array.isArray(w.stTiers)&&w.stTiers.length===3?w.stTiers:ST_TIERS_DEF, ST=(Array.isArray(w.stStages)&&w.stStages.length?w.stStages:ST_STAGES_DEF).map(([h,n])=>h+":"+n).join(", ");
- return `<div class="card st-props" style="margin:8px 0;padding:10px">
+ const ttSec=d.tt?ttPropsHTML(w,sel,rng,col):"";
+ return `<div class="card st-props" style="margin:8px 0;padding:10px">${ttSec}
  <div class="row" style="justify-content:space-between;align-items:center"><b>⏱️ ${d.n}. ${esc(d.name)}</b><button class="btn xs" data-go="stlib">🎨 المكتبة (${ST_DESIGNS.length})</button></div>
  <p class="mut small" style="margin:4px 0 8px">${esc(d.desc)} · زيادة: <b>${d.add}</b> · نقصان: <b>${d.sub}</b></p>
  <label class="mut small">قالب سريع</label><div class="row" style="gap:4px;flex-wrap:wrap;margin:4px 0 8px">${Object.entries(ST_PRESETS).filter(([k])=>k!=="custom").map(([k,v])=>`<button class="btn xs ${w.stPresetK===k?"on":""}" data-stx="preset" data-p="${k}" data-wid="${id}">${v}</button>`).join("")}</div>
@@ -18018,6 +18663,26 @@ function stPropsHTML(w,sel,rng){ const d=ST_BY_ID[w.design], id=w.id, yn=(f,l,de
  <details><summary>🎯 هدف الوقت</summary><div class="grid g2" style="gap:6px">${rng("stGoalH","الهدف",0,200,1,w.stGoalH||0,v=>v?v+" ساعة":"بدون هدف")}${sel("stGoalMode","يُقاس بـ",[["remaining","الوقت المتبقي"],["added","مجموع الوقت المضاف"]],w.stGoalMode||"remaining")}${yn("stGoalShow","إظهار شريط الهدف")}</div></details>
  <div class="row" style="gap:6px;margin-top:8px"><button class="btn xs" data-go="subathon">🔊 أصوات السابثون</button><button class="btn xs" data-lecopy="${id}">🔗 نسخ رابط OBS</button></div>
  </div>` }
+
+/* ====== V13 — استوديو تخصيص الأرقام الفاخرة ====== */
+const TT_NEAR=[["60","عند بقاء ساعة — انعكاس هادئ"],["30","عند بقاء 30 دقيقة — تغيّر تدريجي في اللون"],["10","عند بقاء 10 دقائق — تنبيه أنيق"],["1","عند بقاء دقيقة — نبض ضوئي خفيف"],["end","عند الانتهاء — حركة ختامية"]];
+const TT_PRESET_VALS={numbers:{stNoBg:true,stNoDeco:true,stNoTitle:true,ttNoHg:true,stTextOnly:false},pure:{stTextOnly:true,stNoTitle:false,ttNoHg:false},luxury:{stNoBg:false,stNoDeco:false,stNoTitle:false,stTextOnly:false,ttNoHg:false},metallic:{design:"tt_silver",stTextOnly:false},crystal:{design:"tt_crystal",stTextOnly:false},cinematic:{design:"tt_cinema",animSpeed:1.2,ttAnim:"flip"},interactive:{design:"tt_hgGold",ttNoHg:false},custom:{}};
+function ttPropsHTML(w,sel,rng,col){ const id=w.id, NO=w.ttNearOff||{}, NS=w.ttNearSnd||{}, snd=(typeof DV_SOUNDS!=="undefined"?DV_SOUNDS:[["none","بدون"]]).filter(([k])=>k==="none"||k.startsWith("lib:"));
+ const yn=(f,l,def)=>sel(f,l,[["1","نعم"],["0","لا"]],(w[f]??def)?"1":"0"), d=ST_BY_ID[w.design];
+ return `<details open class="tt-studio"><summary>✨ استوديو الأرقام الفاخرة (V13)</summary>
+  <div class="row" style="gap:4px;flex-wrap:wrap;margin:6px 0">${Object.entries(TT_PRESETS).map(([k,v])=>`<button class="btn xs ${w.ttPreset===k?"pri":""}" data-ttpreset="${k}" data-wid="${id}">${v}</button>`).join("")}</div>
+  <div class="grid g2" style="gap:6px">${sel("ttFont","خط الأرقام",[["","خط التصميم"],["Orbitron","Orbitron — رقمي"],["Cinzel","Cinzel — ملكي"],["Jost","Jost — سويسري"],["Oswald","Oswald — سينمائي/رياضي"],["Readex Pro","Readex Pro"],["Changa","Changa"],["Amiri","Amiri — عربي فاخر"]],w.ttFont||"")}${sel("ttW","سماكة الأرقام",[["","افتراضي"],["200","رفيع جداً"],["300","رفيع"],["500","متوسط"],["700","عريض"],["900","عريض جداً"]],w.ttW||"")}
+  ${sel("ttAnim","حركة الأرقام (مستقلة عن الإطار)",TT_ANIMS,w.ttAnim||"roll")}${sel("ttSep","شكل الفاصل",TT_SEPS,w.ttSep||":")}${yn("ttArabic","أرقام عربية ١٢٣",false)}${sel("ttSide","مكان الساعة الرملية",[["right","يمين"],["left","يسار"]],w.ttSide||"right")}</div>
+  <div class="grid g3" style="gap:6px">${col("stNum","لون الأرقام","#ffffff")}${col("ttHC","لون الساعات","#ffffff")}${col("ttMC","لون الدقائق","#ffffff")}${col("ttSC","لون الثواني","#ffffff")}${col("ttTC","لون العنوان","#ffffff")}${col("ttStkC","لون الحدود","#000000")}</div>
+  <div class="grid g3" style="gap:6px">${rng("ttGap","المسافة حول الفاصل",-.1,.4,.02,+w.ttGap||0,v=>(+v).toFixed(2))}${rng("ttSepS","حجم الفاصل",.4,1.4,.05,+w.ttSepS||.8,v=>Math.round(v*100)+"%")}${rng("ttSecS","حجم الثواني",.5,1.2,.05,+w.ttSecS||1,v=>Math.round(v*100)+"%")}${rng("ttStk","سماكة الحدود",0,10,.5,+w.ttStk||0,v=>v)}${rng("ttSh","الظل والعمق",0,2,.1,w.ttSh==null||w.ttSh===""?1:+w.ttSh,v=>(+v).toFixed(1))}${rng("ttCw","عرض خانة الرقم",.5,.9,.01,+w.ttCw||.66,v=>(+v).toFixed(2))}</div>
+  ${d&&d.kind==="hourglass"?`<h4>⏳ الساعة الرملية</h4><div class="grid g3" style="gap:6px">${col("ttSand","لون الرمل","#d9a441")}${col("ttSand2","لون الرمل الفاتح","#ffe3a1")}${col("ttGlassC","لون الزجاج","#dfe9ff")}${sel("ttRange","نطاق التعبئة",TT_RANGES,w.ttRange||"full")}${yn("ttNoHg","إخفاء الساعة (أرقام فقط)",false)}</div>`:""}
+  <h4>➕ زيادة ونقصان الوقت</h4><div class="grid g3" style="gap:6px">${col("ttAddC","لون الزيادة","#7dffb0")}${col("ttSubC","لون النقصان","#ff8a8a")}${rng("ttDeltaS","مدة الظهور",1,6,.2,+w.ttDeltaS||2.6,v=>v+" ث")}</div>
+  <h4>⏰ مراحل اقتراب النهاية</h4>${yn("ttNear","تفعيل المراحل",true)}<div class="tt-near">${TT_NEAR.map(([k,l])=>`<div class="du-msr ${NO[k]?"off":""}"><select class="inp" data-ttnear="${k}" data-wid="${id}" style="width:auto"><option value="1" ${NO[k]?"":"selected"}>مفعّل</option><option value="0" ${NO[k]?"selected":""}>معطّل</option></select><b style="min-width:0">${l}</b><select class="inp" data-ttnsnd="${k}" data-wid="${id}" style="width:auto;max-width:220px">${snd.map(([v,n])=>`<option value="${v}" ${(NS[k]||"none")===v?"selected":""}>${esc(n)}</option>`).join("")}</select></div>`).join("")}</div>
+ </details>` }
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-ttpreset]"); if(!b) return; const w=findW(b.dataset.wid); if(!w) return; Object.assign(w,TT_PRESET_VALS[b.dataset.ttpreset]||{},{ttPreset:b.dataset.ttpreset}); save(); pushLayout(); refreshView(w); renderPage(true) });
+document.addEventListener("change",e=>{ const t=e.target; if(!t.dataset) return; const k=t.dataset.ttnear||t.dataset.ttnsnd; if(!k) return; const w=findW(t.dataset.wid); if(!w) return;
+ if(t.dataset.ttnear){ const o={...(w.ttNearOff||{})}; if(t.value==="0") o[k]=1; else delete o[k]; w.ttNearOff=o } else { const o={...(w.ttNearSnd||{})}; if(t.value==="none") delete o[k]; else o[k]=t.value; w.ttNearSnd=o }
+ save(); pushLayout(); refreshView(w) });
 
 /* ====== تطوير الاستوديو: شريط اتصال TikTok العلوي + صفحة «التراكبات» ====== */
 /* كل تراكب = عنصر kit في مشهد مستقل «التراكبات» برابط OBS خاص به. التجربة (12 ثانية) بيانات وهمية للعرض فقط — لا تُحفظ في القوائم */
@@ -18360,11 +19025,11 @@ function l7ModeVals(m){ if(m==="pure") return {l7Hide:{rib:1,orn:1,fx:1,crown:1,
 function l7Cards(G,w,fav){ const q=(G.q||"").trim();
  const list=L7_DESIGNS.filter(d=>(G.tag!=="ghost"||d.transparent)&&(G.tag!=="fav"||fav.includes(d.id))&&(!q||(d.name+" "+d.note+" "+(L7_COLLECTIONS[d.col]||"")).includes(q)));
  return list.map(d=>`<div class="r6g-c l7g-c ${w.rkD===d.id?"on":""}" data-r6card="${d.id}"><div class="r6g-pv r6-paused" data-r6pv="${d.id}"></div>
-  <div class="r6g-meta"><b>${esc(d.name)}</b><span class="tag">${d.v===8?"V8 حصري":"V7 معتمد"}</span>${d.col?`<span class="tag">${esc(L7_COLLECTIONS[d.col]||"")}</span>`:""}${d.transparent?'<span class="tag">شفاف</span>':""}<span class="mut small">${esc(d.note)}</span></div>
+  <div class="r6g-meta"><b>${esc(d.name)}</b><span class="tag">${d.v===8?"V8 حصري":d.v===12?"V12 نموذج للمراجعة":"V7 معتمد"}</span>${d.col?`<span class="tag">${esc(L7_COLLECTIONS[d.col]||"")}</span>`:""}${d.transparent?'<span class="tag">شفاف</span>':""}<span class="mut small">${esc(d.note)}</span></div>
   <div class="r6g-acts"><button class="btn xs" data-r6x="shuffle" data-id="${d.id}">🔀 تغيّر الترتيب</button><button class="btn xs" data-r6x="support" data-id="${d.id}">🎁 وصول دعم</button><button class="btn xs" data-r6x="zoom" data-id="${d.id}" title="تكبير المعاينة">🔍</button><button class="btn xs" data-r6x="fav" data-id="${d.id}">${fav.includes(d.id)?"★":"☆"}</button><button class="btn xs pri" data-r6x="use" data-id="${d.id}">استخدام</button><button class="btn xs" data-r6x="custom" data-id="${d.id}">🎛️ تخصيص</button><button class="btn xs" data-r6x="link" data-id="${d.id}">🔗 نسخ الرابط</button></div></div>`).join("") }
 
 /* ---------- إعدادات تصاميم V7/V8 ---------- */
-const L7_KEYS=["rkN","l7Mir","l7Fx","l7Frame","l7Hide","rkNameC","rkValC","l7Font","l7Stk","l7FxOp","l7RibOp","l7Gap","rkNameS","l7RkS","l7Spd","l7Lite","l7Still","rkScale","l7Plus","l7Mode"];
+const L7_KEYS=["l7Crown","l7Crown2","l7Crown3","rkN","l7Mir","l7Fx","l7Frame","l7Hide","rkNameC","rkValC","l7Font","l7Stk","l7FxOp","l7RibOp","l7Gap","rkNameS","l7RkS","l7Spd","l7Lite","l7Still","rkScale","l7Plus","l7Mode"];
 function l7SettingsOpen(src){ const w=rkW(src), o={}; for(const k of L7_KEYS) if(w[k]!==undefined) o[k]=JSON.parse(JSON.stringify(w[k]));
  o.rkN=[3,5,10].includes(+w.rkN)?+w.rkN:5; o.l7Hide=o.l7Hide||{}; S.l7D={src,o,d:w.rkD};
  const m=modal(`<div class="afs l7s" data-l7s><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">🎛️ تخصيص «${esc((L7_BY_ID[w.rkD]||{}).name||"")}» · ${esc(RK_SOURCES[src].label)}</h3><button class="btn sm" data-close>✕</button></div>
@@ -18377,6 +19042,7 @@ function l7SettingsDraw(){ const D=S.l7D, p=document.querySelector("[data-l7sp]"
  const fxCur=o.l7Fx||d.fx, frCur=o.l7Frame||d.frame;
  p.innerHTML=`<h4>الوضع الجاهز</h4><div class="row" style="gap:4px;flex-wrap:wrap">${Object.entries(L7_MODES).map(([k,[n,t]])=>`<button class="btn xs ${o.l7Mode===k?"pri":""}" data-l7mode="${k}" title="${t}">${n}</button>`).join("")}</div>
   <h4>مؤثر الصورة (اضغط للمعاينة)</h4><div class="l7s-grid" data-l7fxg>${Object.entries(L7_FX).map(([k,f])=>`<button class="l7s-opt ${fxCur===k?"on":""}" data-l7fx="${k}"><span class="l7s-mini" data-l7mini="fx:${k}"></span><span>${esc(f.name)}</span></button>`).join("")}</div>
+  <h4>👑 التيجان (لكل مركز)</h4>${[1,2,3].map(r=>{ const k=r===1?"l7Crown":"l7Crown"+r, cur=o[k]||(r===1?"":"none"); return `<div class="small" style="margin:4px 0">المركز ${r}</div><div class="l7s-grid l7s-crowns">${[["",r===1?"تاج التصميم":"بدون"],["none","بدون تاج"],...Object.entries(L12_CROWNS).map(([id,c])=>[id,c.name])].filter((x,i,a)=>r===1||x[0]!=="").map(([id,n])=>`<button class="l7s-opt ${String(cur)===id||(!o[k]&&id==="")?"on":""}" data-l7crown="${k}" data-v="${id}"><span class="l7s-cr">${id&&id!=="none"?L12_CROWNS[id].svg("cr"+r+id+"_"):"—"}</span><span>${esc(n)}</span></button>`).join("")}</div>` }).join("")}
   <h4>إطار الصورة</h4><div class="l7s-grid">${Object.keys(L7_FRAMES).map(k=>`<button class="l7s-opt ${frCur===k?"on":""}" data-l7fr="${k}"><span class="l7s-mini" data-l7mini="fr:${k}"></span><span>${esc(L7_FRAME_NAMES[k]||k)}</span></button>`).join("")}</div>
   <h4>إظهار وإخفاء</h4><div class="row" style="gap:4px;flex-wrap:wrap">${tg("rib","الشريط والخلفية")}${tg("orn","الزخرفة")}${tg("crown","التاج")}${tg("ul","الخط السفلي")}${tg("fx","المؤثر")}${tg("rk","رقم المركز")}${tg("cnt","العداد")}</div>
   <h4>القائمة</h4><div class="kit-cfg2"><div class="kit-f"><label>عدد المراكز</label>${seg("rkN",[[3,"3"],[5,"5"],[10,"10"]])}</div><div class="kit-f"><label>مكان الصورة</label>${seg("l7Mir",[["","يمين"],["1","يسار"]])}</div>
@@ -18391,6 +19057,7 @@ function l7Norm(o){ const x={...o}; x.l7Mir=!!o.l7Mir&&o.l7Mir!=="false"; x.l7St
 function l7SettingsPv(){ const D=S.l7D, h=document.querySelector("[data-l7spv]"); if(!D||!h) return; if(h.__v) kitUnmountPv(h); D.v=rkStage(h,{type:"rank",id:"l7s_pv",rkSrc:D.src,rkD:D.d,...l7Norm(D.o)},960,620,{rkDemo:true}) }
 function l7MiniMount(){ const D=S.l7D; document.querySelectorAll("[data-l7mini]").forEach(h=>{ const [t,k]=h.dataset.l7mini.split(":"); const c=document.createElement("div"); h.innerHTML=""; h.appendChild(c);
  const m=l7Mount(c,{design:D.d,n:1,scale:.42,fx:t==="fx"?k:(D.o.l7Fx||undefined),frame:t==="fr"?k:(D.o.l7Frame||undefined),hide:{cnt:1,orn:1}}); m.update([{id:"m",name:"",avatar:avatar("ب"),value:1}]) }) }
+document.addEventListener("click",e=>{ const c=e.target.closest&&e.target.closest("[data-l7crown]"); if(c&&S.l7D){ const k=c.dataset.l7crown, v=c.dataset.v; if(v) S.l7D.o[k]=v; else delete S.l7D.o[k]; S.l7D.o.l7Mode="custom"; return l7SettingsDraw() } });
 document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-l7set],[data-l7hide],[data-l7fx],[data-l7fr],[data-l7mode],[data-l7x]"); if(!b||!S.l7D) return; const D=S.l7D, o=D.o, d=b.dataset;
  if(d.l7set){ o[d.l7set]=d.v; o.l7Mode="custom"; return l7SettingsDraw() }
  if(d.l7hide){ o.l7Hide={...(o.l7Hide||{})}; if(o.l7Hide[d.l7hide]) delete o.l7Hide[d.l7hide]; else o.l7Hide[d.l7hide]=1; o.l7Mode="custom"; return l7SettingsDraw() }

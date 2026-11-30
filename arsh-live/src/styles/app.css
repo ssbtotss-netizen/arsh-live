@@ -755,3 +755,4 @@ body.flc-pip{margin:0}body.flc-pip .flc-root{height:100vh;border-radius:0}
 .du-msl{display:flex;flex-direction:column;gap:6px;margin-top:6px}
 .du-msr{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:10px}.du-msr.off{opacity:.6}.du-msr b{min-width:120px}.du-msr select{width:auto;max-width:200px}
 .du-st .du-big{white-space:nowrap;font-size:clamp(22px,3.2vw,46px);overflow:hidden;text-overflow:ellipsis}
+.l7s-cr{display:flex;align-items:center;justify-content:center;width:64px;height:46px}.l7s-cr svg{width:56px;height:auto;max-height:44px}

@@ -465,6 +465,243 @@ L7_ORN.quill = (u) => `<g class="l7-orn"><defs>${l7Stops(u + "ql", [[0, "#ffffff
     <g class="l7-gem"><path d="M116 38C126 26 142 22 154 24c-6 4-10 9-16 12-7 3-14 3-22 2z" fill="url(#${u}ql)" stroke="#fff" stroke-width=".6"/><path d="M116 38c12-6 24-10 38-14" stroke="#fff" stroke-width=".7" fill="none"/>${[0, 1, 2, 3].map((k) => `<path d="M${126 + k * 6} ${34 - k * 1.8}l3 ${3 - k * 0.3}" stroke="#fff" stroke-opacity=".7" stroke-width=".5"/>`).join("")}</g></g>`;
 
 // =====================================================================
+// V12 — Fantastic Natural Motion: مؤثرات طبيعية متعددة الطبقات (ماء/هواء/حرير/معدن سائل/انكسار ألماسي)
+// + 8 تيجان مرسومة يدوياً بالمتجهات. كل مؤثر مقسوم: نصف خلف الصورة ونصف أمامها لإحساس بالعمق،
+// ويبقى على محيط الإطار فلا يغطي الوجه. الحلقات تتحرك بإزاحة مسار مغلقة أو تحوّل ذهاب/إياب — بلا قفزة عند الإعادة.
+// =====================================================================
+const L12C = [55, 66]; // مركز المؤثرات داخل صندوق الصورة 110×110
+/** مسار إهليلج متموّج مغلق (نقاط كثيرة) — amp سعة الموجة، k عدد الموجات */
+function l12Wavy(rx, ry, amp, k, ph, n) {
+  n = n || 96; let d = "";
+  for (let i = 0; i <= n; i++) { const t = (i / n) * Math.PI * 2, w = amp * Math.sin(k * t + ph); const x = L12C[0] + (rx + w) * Math.cos(t), y = L12C[1] + (ry + w * 0.45) * Math.sin(t); d += (i ? "L" : "M") + x.toFixed(2) + " " + y.toFixed(2); }
+  return d + "Z";
+}
+/** طول تقريبي لمحيط الإهليلج (رامانوجان) — لإزاحة dash مغلقة بلا قفزة */
+const l12Per = (rx, ry) => Math.PI * (3 * (rx + ry) - Math.sqrt((3 * rx + ry) * (rx + 3 * ry)));
+/** طبقة مؤثر بنصفين: half="b" الجزء العلوي (خلف الصورة) أو "f" السفلي (أمامها) */
+function l12Half(u, half, inner, tilt) {
+  const id = u + "h" + half;
+  return `<svg class="l12-fx" viewBox="0 0 110 110" width="110" height="110"><defs><clipPath id="${id}"><rect x="-20" y="${half === "b" ? -20 : L12C[1]}" width="150" height="${half === "b" ? L12C[1] + 20 : 80}"/></clipPath></defs><g clip-path="url(#${id})"><g transform="rotate(${tilt || -10} ${L12C[0]} ${L12C[1]})">${inner(u)}</g></g></svg>`;
+}
+// ---------- ماء: حلقة موجية شفافة تمر خلف الصورة ثم أمامها ----------
+const L12_WATER = (u, front) => {
+  const P = l12Per(40, 13), A = l12Wavy(40, 13, 1.6, 6, 0), B = l12Wavy(40, 13, 1.6, 6, Math.PI);
+  return `<defs><linearGradient id="${u}wt" x1="0" x2="1"><stop offset="0" stop-color="#7fe3ff" stop-opacity=".15"/><stop offset=".5" stop-color="#bff3ff" stop-opacity="${front ? 0.95 : 0.6}"/><stop offset="1" stop-color="#4fb8ff" stop-opacity=".2"/></linearGradient></defs>
+   <path class="l12-wv l12-wvA" d="${A}" fill="none" stroke="#5fd0ff" stroke-opacity="${front ? 0.22 : 0.14}" stroke-width="7"/>
+   <path class="l12-wv l12-wvB" d="${B}" fill="none" stroke="url(#${u}wt)" stroke-width="2.4"/>
+   <path class="l12-wv l12-wvA l12-foam" d="${A}" fill="none" stroke="#ffffff" stroke-opacity="${front ? 0.9 : 0.55}" stroke-width="1.1" stroke-linecap="round" stroke-dasharray="${(P / 9).toFixed(2)} ${(P / 9).toFixed(2)}" style="--per:${P.toFixed(2)}"/>
+   ${front ? [0, 1, 2].map((k) => `<circle class="l12-drop" style="animation-delay:${-k * 0.9}s" cx="${32 + k * 22}" cy="${L12C[1] + 11 - (k % 2) * 2}" r="${1.1 - k * 0.15}" fill="#e6fbff"/>`).join("") : ""}`;
+};
+// ---------- هواء: خطوط تيار رفيعة تلتف حول الصورة بسرعات مختلفة ----------
+const L12_WIND = (u, front) => [[42, 12, 0, 4.6], [36, 15, 1, 3.4], [46, 9, 2, 5.8]].map(([rx, ry, k, sp]) => {
+  const P = l12Per(rx, ry);
+  return `<ellipse class="l12-str" style="--per:${P.toFixed(2)};animation-duration:calc(${sp}s/var(--l7sp));animation-delay:${-k * 1.3}s" cx="${L12C[0]}" cy="${L12C[1]}" rx="${rx}" ry="${ry}" fill="none" stroke="#ffffff" stroke-opacity="${front ? 0.85 : 0.45}" stroke-width="${k === 1 ? 1.4 : 0.9}" stroke-linecap="round" stroke-dasharray="${(P * 0.22).toFixed(2)} ${(P * 0.78).toFixed(2)}" transform="rotate(${[-14, 8, -4][k]} ${L12C[0]} ${L12C[1]})"/>`;
+}).join("") + (front ? `<path class="l12-gust" d="M18 70c10 6 26 8 40 4" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width=".8" stroke-linecap="round" pathLength="100"/>` : "");
+// ---------- حرير ذهبي: شريط عريض بظلال يتموّج حول الصورة ----------
+const L12_SILK = (u, front) => {
+  const A = l12Wavy(39, 14, 2.4, 3, 0), B = l12Wavy(39, 14, 2.4, 3, Math.PI * 0.9), C = l12Wavy(41, 15.5, 2, 3, 0.6), D = l12Wavy(41, 15.5, 2, 3, Math.PI * 1.4);
+  return `<defs><linearGradient id="${u}sk" x1="0" x2="1" y1="0" y2=".3"><stop offset="0" stop-color="#8a5a06"/><stop offset=".3" stop-color="#f7d77a"/><stop offset=".5" stop-color="#fff5d6"/><stop offset=".7" stop-color="#d9a93a"/><stop offset="1" stop-color="#6b4708"/></linearGradient></defs>
+   <path class="l12-wv l12-skA" d="${A}" fill="none" stroke="url(#${u}sk)" stroke-opacity="${front ? 0.95 : 0.75}" stroke-width="4.2" stroke-linejoin="round"/>
+   <path class="l12-wv l12-skB" d="${C}" fill="none" stroke="#fff3c4" stroke-opacity="${front ? 0.7 : 0.35}" stroke-width="0.9"/>`;
+};
+const L12_SILK_KF = () => `@keyframes l12skA{from{d:path("${l12Wavy(39, 14, 2.4, 3, 0)}")}to{d:path("${l12Wavy(39, 14, 2.4, 3, Math.PI * 0.9)}")}}@keyframes l12skB{from{d:path("${l12Wavy(41, 15.5, 2, 3, 0.6)}")}to{d:path("${l12Wavy(41, 15.5, 2, 3, Math.PI * 1.4)}")}}@keyframes l12wvA{from{d:path("${l12Wavy(40, 13, 1.6, 6, 0)}")}to{d:path("${l12Wavy(40, 13, 1.6, 6, Math.PI)}")}}@keyframes l12wvB{from{d:path("${l12Wavy(40, 13, 1.6, 6, Math.PI)}")}to{d:path("${l12Wavy(40, 13, 1.6, 6, 0)}")}}`;
+Object.assign(L7_FX, {
+  water: { name: "موجة ماء تمر خلف الصورة وأمامها", mid: (u) => l12Half(u, "b", (x) => L12_WATER(x, false), -10), back: () => "", front: (u) => l12Half(u + "f", "f", (x) => L12_WATER(x, true), -10) },
+  wind: { name: "تيارات هواء تلتف حول الصورة", mid: (u) => l12Half(u, "b", (x) => L12_WIND(x, false), 0), back: () => "", front: (u) => l12Half(u + "f", "f", (x) => L12_WIND(x, true), 0) },
+  silk: { name: "شرائط حرير ذهبية تتحرك مع الهواء", mid: (u) => l12Half(u, "b", (x) => L12_SILK(x, false), -14), back: () => "", front: (u) => l12Half(u + "f", "f", (x) => L12_SILK(x, true), -14) },
+  refract: { name: "انكسارات ضوئية ألماسية", back: () => "", front: () => [[-24, -18, 0], [26, -12, 0.8], [22, 20, 1.6], [-20, 22, 2.4]].map(([x, y, d]) => `<i class="l12-prism" style="--x:${x}px;--y:${y}px;animation-delay:${d}s"></i>`).join("") },
+  liquid: { name: "معدن فضي سائل ينساب حول الحافة", back: () => "", front: () => `<svg class="l12-fx" viewBox="0 0 110 110" width="110" height="110"><defs><linearGradient id="l12lq" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><circle class="l12-liq" cx="55" cy="55" r="29.6" fill="none" stroke="#f4f7fc" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="22 164" opacity=".9"/><circle class="l12-liq l12-liq2" cx="55" cy="55" r="29.6" fill="none" stroke="#c9d0de" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="10 176" opacity=".8"/></svg>` },
+});
+
+// ---------- خامات V12 ----------
+Object.assign(L7_BODY, {
+  /** فضي ملكي: غرافيت ← فضة مصقولة + انعكاس معدني سائل عريض + خط لمعان رفيع */
+  royalSilver: (u) => `<defs>${l7Stops(u + "b", [[0, "#0d0f14"], [0.4, "#171a22"], [0.62, "#4a5060"], [0.8, "#b9c0cf"], [0.93, "#eef1f7"], [1, "#ffffff"]])}
+     ${l7Stops(u + "r", [[0, "#ffffff"], [0.45, "#9aa3b8"], [0.55, "#6b7387"], [1, "#f4f7fc"]], 'x1="0" x2="0" y1="0" y2="1"')}
+     <pattern id="${u}bs" width="60" height="2" patternUnits="userSpaceOnUse"><rect width="60" height=".5" fill="#fff" opacity=".045"/></pattern>
+     <radialGradient id="${u}lq" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset=".6" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>${l7Clip(u)}</defs>
+   ${l7Rib(u, `url(#${u}b)`, `url(#${u}r)`, 1.7)}
+   <rect x="${RX0 + 2.8}" y="${RY0 + 2.8}" width="${RX1 - RX0 - 5.6}" height="${RY1 - RY0 - 5.6}" rx="${RR - 2.8}" fill="none" stroke="#e9edf6" stroke-opacity=".22" stroke-width=".5"/>
+   <g clip-path="url(#${u}c)"><rect x="${RX0}" y="${RY0}" width="${RX1 - RX0}" height="40" fill="url(#${u}bs)"/>
+    <g class="l12-liqband"><ellipse cx="0" cy="33" rx="58" ry="26" fill="url(#${u}lq)"/><path d="M-30 ${RY0 + 4}C-10 ${RY0 + 9} 10 ${RY0 + 9} 30 ${RY0 + 4}" stroke="#fff" stroke-opacity=".55" stroke-width=".8" fill="none"/></g>
+    <rect x="${RX0}" y="${RY0}" width="${RX1 - RX0}" height="9" fill="#fff" opacity=".07"/></g>`,
+  /** ماس منعكس: زجاج كحلي شفاف بحافة بيضاء حادة وخطوط أوجه ثابتة + ومضات طيفية */
+  diamondGlass: (u) => { const L = []; for (let x = 120; x < 372; x += 26) L.push(`<path d="M${x} ${RY0}L${x + 13} ${RY1}M${x + 13} ${RY0}L${x} ${RY1}" stroke="#fff" stroke-opacity=".06" stroke-width=".6"/>`);
+    return `<defs>${l7Stops(u + "b", [[0, "#050a18", 0.9], [0.5, "#0a1430", 0.9], [0.8, "#2a4c7e", 0.92], [0.95, "#cfe6ff", 0.95], [1, "#ffffff"]])}
+     ${l7Stops(u + "pr", [[0, "#ff9ad5", 0], [0.3, "#ffe39a", 0.5], [0.5, "#9affe0", 0.6], [0.7, "#9ac8ff", 0.5], [1, "#d59aff", 0]])}${l7Clip(u)}</defs>
+   ${l7Rib(u, `url(#${u}b)`, "#f4f9ff", 1.3)}<g clip-path="url(#${u}c)">${L.join("")}<g class="l12-prismband"><rect x="0" y="${RY0}" width="16" height="40" fill="url(#${u}pr)" transform="skewX(-20)"/></g><rect x="${RX0}" y="${RY0}" width="${RX1 - RX0}" height="9" fill="#fff" opacity=".09"/></g>`; },
+  /** حرير ذهبي: شوكولا داكن ← ذهب، وطيّتا حرير تنسابان داخل الشريط */
+  goldSilk: (u) => `<defs>${l7Stops(u + "b", [[0, "#140b04"], [0.45, "#2a1708"], [0.7, "#7a4f12"], [0.86, "#e0b04a"], [0.95, "#fbe7b0"], [1, "#fff7e0"]])}
+     ${l7Stops(u + "r", [[0, "#fff1c4"], [0.5, "#a8740f"], [1, "#ffe29a"]], 'x1="0" x2="0" y1="0" y2="1"')}
+     ${l7Stops(u + "fd", [[0, "#fff3c4", 0], [0.5, "#fff3c4", 0.32], [1, "#fff3c4", 0]], 'x1="0" x2="0" y1="0" y2="1"')}${l7Clip(u)}</defs>
+   ${l7Rib(u, `url(#${u}b)`, `url(#${u}r)`, 1.4)}
+   <g clip-path="url(#${u}c)"><g class="l12-fold"><path d="M-420 44C-370 26-320 26-270 40S-170 56-120 40-20 24 30 40 130 56 180 40 280 24 330 40 430 56 480 40v6C430 62 380 62 330 46S230 30 180 46 80 62 30 46-70 30-120 46-220 62-270 46-370 30-420 50z" fill="url(#${u}fd)"/></g>
+    <g class="l12-fold l12-fold2"><path d="M-420 24C-370 18-320 30-270 26S-170 14-120 24-20 34 30 24 130 14 180 24 280 34 330 24 430 14 480 24v4C430 18 380 38 330 28S230 18 180 28 80 38 30 28-70 18-120 28-220 38-270 30-370 22-420 28z" fill="url(#${u}fd)" opacity=".7"/></g>
+    <rect x="${RX0}" y="${RY0}" width="${RX1 - RX0}" height="9" fill="#fff" opacity=".07"/></g>`,
+});
+// ---------- زخارف V12 ----------
+Object.assign(L7_ORN, {
+  /** غصن فضي بأوراق دقيقة */
+  silverSprig: (u) => { const leaf = (x, y, a, sc) => `<path d="M0 0c3-3.2 7.5-3.6 10-2.4-2.2 2.6-6.6 4-10 2.4z" fill="url(#${u}ss)" stroke="#fff" stroke-opacity=".35" stroke-width=".3" transform="translate(${x} ${y}) rotate(${a}) scale(${sc})"/>`;
+    const br = (dir) => { const out = []; for (let k = 0; k < 4; k++) { const t = k / 4, x = 134 - dir * (5 + t * 26), y = 33 - Math.sin(t * Math.PI) * 4; out.push(leaf(x, y, dir > 0 ? 200 - k * 8 : -20 + k * 8, 1 - k * 0.12), leaf(x, y + 0.6, dir > 0 ? 150 + k * 6 : 30 - k * 6, 0.85 - k * 0.1)); } return out.join(""); };
+    return `<g class="l7-orn"><defs>${l7Stops(u + "ss", [[0, "#ffffff"], [0.5, "#d6dce8"], [1, "#8e97ab"]], 'x1="0" x2="1" y1="0" y2="1"')}</defs>
+    <path d="M104 34C114 30 124 29 134 33C144 29 154 30 164 34" stroke="url(#${u}ss)" stroke-width=".9" fill="none" stroke-linecap="round"/>${br(1)}${br(-1)}
+    <path class="l7-gem" d="M134 29.5l3 3.5-3 3.5-3-3.5z" fill="#fff" stroke="#8e97ab" stroke-width=".5"/><path d="M134 29.5l1.1 3.5-1.1 3.5z" fill="#c9d0de"/></g>`; },
+  /** موجتان مائيتان صغيرتان */
+  waveCurl: (u) => `<g class="l7-orn"><path class="l12-curl" d="M106 37c6 0 7-8 13-8 5 0 5 6 1 6-3 0-2-3 0-3M126 37c6 0 7-8 13-8 5 0 5 6 1 6-3 0-2-3 0-3" fill="none" stroke="#9fe8ff" stroke-width="1.5" stroke-linecap="round"/><path d="M104 40h40" stroke="#9fe8ff" stroke-opacity=".45" stroke-width=".8"/></g>`,
+  /** ثلاث نسمات هواء */
+  windSwoosh: (u) => `<g class="l7-orn"><defs>${l7Stops(u + "wd", [[0, "#ffffff", 0], [0.35, "#ffffff", 0.9], [1, "#ffffff", 0.95]], 'gradientUnits="userSpaceOnUse" x1="102" x2="168" y1="0" y2="0"')}</defs>
+    <g fill="none" stroke="url(#${u}wd)" stroke-linecap="round">
+     <path class="l12-breeze" d="M102 29c18-3 34-3 46 0 8 2 12-4 8-7-3-2-6 1-4 3" stroke-width="1.5"/>
+     <path class="l12-breeze" style="animation-delay:.4s" d="M108 35c16-2 30-1 42 1 6 1 9-3 6-5" stroke-width="1.1"/>
+     <path class="l12-breeze" style="animation-delay:.8s" d="M114 40c14-1 26 0 36 1" stroke-width=".8"/></g></g>`,
+  /** ألماسة بريليانت كبيرة بوهج طيفي */
+  brilliant: (u) => `<g class="l7-orn"><defs>${l7Stops(u + "bl", [[0, "#ffffff"], [0.45, "#dff1ff"], [1, "#7fb3e0"]], 'x1="0" x2="1" y1="0" y2="1"')}</defs>
+    <path d="M104 33h18M146 33h20" stroke="#dff1ff" stroke-opacity=".55" stroke-width=".8"/>
+    <g class="l7-gem"><path d="M124 27h20l5 5-15 13-15-13z" fill="url(#${u}bl)" stroke="#fff" stroke-width=".7"/><path d="M124 27l4 5h12l4-5M119 32h30M128 32l6 13 6-13M128 32l6-5 6 5" fill="none" stroke="#7fb3e0" stroke-opacity=".9" stroke-width=".55"/><path d="M125 28l3 3.6h5z" fill="#fff"/></g>
+    <path class="l7-flare" d="M146 25l1 3 3 1-3 1-1 3-1-3-3-1 3-1z" fill="#fff"/></g>`,
+  /** عقدة حرير ذهبية */
+  silkKnot: (u) => `<g class="l7-orn"><defs>${l7Stops(u + "kn", [[0, "#8a5a06"], [0.5, "#fff3c4"], [1, "#d9a93a"]], 'x1="0" x2="1" y1="0" y2="1"')}</defs>
+    <path d="M104 36c8-6 16-6 22-2M146 34c6-4 12-4 20 0" stroke="url(#${u}kn)" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+    <g class="l7-gem"><path d="M134 33c-6-7-14-7-12-1 1 4 8 3 12 1z M134 33c6-7 14-7 12-1-1 4-8 3-12 1z" fill="url(#${u}kn)" stroke="#6b4708" stroke-width=".4"/><path d="M134 33l-4 9M134 33l4 9" stroke="url(#${u}kn)" stroke-width="2.2" stroke-linecap="round"/><ellipse cx="134" cy="33" rx="2.4" ry="2.8" fill="url(#${u}kn)" stroke="#6b4708" stroke-width=".4"/></g></g>`,
+});
+// ---------- إطارات V12 ----------
+Object.assign(L7_FRAMES, {
+  /** فضة مصقولة: حلقة بتدرج معدني + حافة داخلية مضيئة */
+  silverRing: (u) => l7FrameWrap(`<defs>${l7Stops(u + "sr", [[0, "#ffffff"], [0.3, "#aab2c2"], [0.55, "#f4f7fc"], [0.8, "#7d879e"], [1, "#e9edf6"]], 'x1="0" x2="1" y1="0" y2="1"')}</defs>
+    <circle cx="40" cy="40" r="28.2" fill="none" stroke="url(#${u}sr)" stroke-width="4"/><circle cx="40" cy="40" r="25.6" fill="none" stroke="#fff" stroke-width=".9"/><circle cx="40" cy="40" r="30.6" fill="none" stroke="var(--tb)" stroke-width=".9"/>`),
+  /** إطار ماسي: أوجه مثلثية بيضاء/زرقاء متبادلة على حلقة */
+  diamondRing: (u) => { const f = []; for (let k = 0; k < 24; k++) { const a0 = (k / 24) * Math.PI * 2, a1 = ((k + 1) / 24) * Math.PI * 2, am = (a0 + a1) / 2; const p = (r, a) => `${(40 + r * Math.cos(a)).toFixed(2)},${(40 + r * Math.sin(a)).toFixed(2)}`; f.push(`<polygon points="${p(25.6, a0)} ${p(31, am)} ${p(25.6, a1)}" fill="${k % 2 ? "#ffffff" : "#bfdcf7"}" opacity="${k % 3 ? 0.95 : 0.75}"/><polygon points="${p(31, am)} ${p(25.6, a1)} ${p(31, a1 + (a1 - a0) / 2)}" fill="${k % 2 ? "#8fb8e0" : "#e8f4ff"}" opacity=".7"/>`); }
+    return l7FrameWrap(`<circle cx="40" cy="40" r="31.4" fill="none" stroke="var(--tb)" stroke-width=".8"/>${f.join("")}<circle cx="40" cy="40" r="25.5" fill="none" stroke="#fff" stroke-width="1"/>`); },
+  /** حلقة مائية شفافة رفيعة */
+  aquaRing: (u) => l7FrameWrap(`<circle cx="40" cy="40" r="26.4" fill="none" stroke="#bff3ff" stroke-width="1.3" opacity=".95"/><circle cx="40" cy="40" r="29" fill="none" stroke="var(--tb)" stroke-width=".8" opacity=".85"/>`),
+  /** حلقة هواء بيضاء رفيعة */
+  airRing: (u) => l7FrameWrap(`<circle cx="40" cy="40" r="26.4" fill="none" stroke="#fff" stroke-width="1.4"/><circle cx="40" cy="40" r="29.2" fill="none" stroke="var(--tb)" stroke-width=".8" stroke-dasharray="1 3"/>`),
+  /** ذهب حريري */
+  goldRing: (u) => l7FrameWrap(`<defs>${l7Stops(u + "gr", [[0, "#fff3c4"], [0.4, "var(--tb)"], [0.7, "#8a5a06"], [1, "#fff3c4"]], 'x1="0" x2="1" y1="0" y2="1"')}</defs><circle cx="40" cy="40" r="28" fill="none" stroke="url(#${u}gr)" stroke-width="3.6"/><circle cx="40" cy="40" r="25.6" fill="none" stroke="#fff8dc" stroke-width=".9"/>`),
+});
+
+// =====================================================================
+// التيجان — 8 تيجان مرسومة يدوياً (الدفعة الأولى من 20)
+// كل تاج: معدن بتدرّج متعدد الطبقات، أحجار بتدرّج شعاعي ولمعة، وطبقة لمعان متحرّكة مقصوصة على شكل التاج.
+// =====================================================================
+const CR_GOLD = [[0, "#fff6d0"], [0.25, "#f7d77a"], [0.5, "#d39a24"], [0.75, "#f2c443"], [1, "#7a4e06"]];
+const CR_SILV = [[0, "#ffffff"], [0.3, "#dfe4ee"], [0.55, "#8e97ab"], [0.75, "#e9edf6"], [1, "#5d667c"]];
+const CR_PLAT = [[0, "#ffffff"], [0.35, "#e7ecf4"], [0.6, "#a7b1c4"], [1, "#e1e7f1"]];
+function crGem(u, id, x, y, r, c1, c2) { return `<radialGradient id="${u}${id}" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff"/><stop offset=".25" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></radialGradient>`; }
+function crG(u, id, st, dir) { return l7Stops(u + id, st, dir || 'x1="0" x2="0" y1="0" y2="1"'); }
+function crWrap(u, body, shape, defs, extra) {
+  return `<svg class="l7-crown l12-crown" viewBox="0 0 64 48" width="44" height="33"><defs>${defs}<clipPath id="${u}cc">${shape}</clipPath>${l7Stops(u + "sh", [[0, "#fff", 0], [0.5, "#fff", 0.85], [1, "#fff", 0]])}</defs>
+   ${body}<g clip-path="url(#${u}cc)"><rect class="l12-crsh" x="-30" y="0" width="16" height="48" fill="url(#${u}sh)" transform="skewX(-18)"/></g>${extra || ""}</svg>`;
+}
+export const L12_CROWNS = {
+  royal: { name: "تاج ملكي ذهبي", svg: (u) => { const sh = `<path d="M8 38L5 15l11 10 6-17 10 14 10-14 6 17 11-10-3 23z"/><rect x="7" y="36" width="50" height="8" rx="2"/>`;
+    return crWrap(u, `<path d="M11 36C12 24 20 19 32 19s20 5 21 17z" fill="url(#${u}vl)"/><path d="M32 6v6M29.5 8.5h5" stroke="url(#${u}g)" stroke-width="1.6" stroke-linecap="round"/><circle cx="32" cy="14" r="2.6" fill="url(#${u}g)" stroke="#5a3b05" stroke-width=".5"/>
+     <path d="M8 38L5 15l11 10 6-17 10 14 10-14 6 17 11-10-3 23z" fill="url(#${u}g)" stroke="#5a3b05" stroke-width=".8" stroke-linejoin="round"/>
+     <path d="M16 25l6-17 3 9zM42 8l6 17-9-8z" fill="#7a4e06" opacity=".28"/>
+     <path d="M10 35L8 19l8 7M54 35l2-16-8 7M22 10l-4 14M42 10l4 14" fill="none" stroke="#fff6d0" stroke-opacity=".7" stroke-width=".7"/>
+     <rect x="7" y="36" width="50" height="8" rx="2" fill="url(#${u}g)" stroke="#5a3b05" stroke-width=".8"/><path d="M9 38.5h46" stroke="#fff6d0" stroke-opacity=".7" stroke-width=".6"/><path d="M9 42.6h46" stroke="#7a4e06" stroke-opacity=".6" stroke-width=".5"/>${[12, 25, 39, 52].map((x) => `<path d="M${x} 38.8l1.4 1.4-1.4 1.4-1.4-1.4z" fill="#fff6d0" opacity=".75"/>`).join("")}
+     ${[5, 22, 32, 42, 59].map((x, k) => `<circle cx="${x}" cy="${[15, 8, 22, 8, 15][k]}" r="${k === 2 ? 0 : 2.1}" fill="url(#${u}pl)" stroke="#8a5a06" stroke-width=".4"/>`).join("")}
+     <path d="M32 22l2.4 1.6v3.4L32 28.6l-2.4-1.6v-3.4z" fill="none"/>
+     <circle cx="32" cy="40" r="3" fill="url(#${u}rb)" stroke="#5a3b05" stroke-width=".5"/><circle cx="19" cy="40" r="2" fill="url(#${u}sp)" stroke="#5a3b05" stroke-width=".4"/><circle cx="45" cy="40" r="2" fill="url(#${u}em)" stroke="#5a3b05" stroke-width=".4"/>
+     <path d="M32 18l3 4-3 5-3-5z" fill="url(#${u}rb)" stroke="#5a3b05" stroke-width=".5"/><circle class="l12-gemsp" cx="31" cy="20" r=".8" fill="#fff"/>`, sh,
+     crG(u, "g", CR_GOLD) + crG(u, "vl", [[0, "#9e1b32"], [1, "#3d0611"]]) + crGem(u, "rb", 0, 0, 0, "#ff4d6d", "#7a0019") + crGem(u, "sp", 0, 0, 0, "#5aa0ff", "#0b2a7a") + crGem(u, "em", 0, 0, 0, "#3be08f", "#05532c") + crGem(u, "pl", 0, 0, 0, "#fffaf0", "#cbbf9e")); } },
+  silver: { name: "تاج فضي مصقول (تيارا)", svg: (u) => {
+    const sh = `<path d="M4 44C12 38 22 36 32 36s20 2 28 8l-2 2C50 41 41 39 32 39S14 41 6 46z"/><path d="M8 42Q14 24 20 40Q26 14 32 38Q38 14 44 40Q50 24 56 42z"/>`;
+    const arch = (x0, x1, h, w) => `<path d="M${x0} ${40 - (x0 - 32) * (x0 - 32) / 260}Q${(x0 + x1) / 2} ${h} ${x1} ${40 - (x1 - 32) * (x1 - 32) / 260}" fill="none" stroke="url(#${u}g)" stroke-width="${w}" stroke-linecap="round"/>`;
+    const tips = [[14, 27], [20, 20], [26, 13], [38, 13], [44, 20], [50, 27]];
+    return crWrap(u, `${arch(8, 20, 24, 1.6)}${arch(14, 26, 16, 1.6)}${arch(20, 32, 6, 1.8)}${arch(32, 44, 6, 1.8)}${arch(38, 50, 16, 1.6)}${arch(44, 56, 24, 1.6)}
+     ${[[17, 33], [23, 28], [41, 28], [47, 33]].map(([x, y]) => `<path d="M${x} ${y}c-3-2-3-5 0-6 2 0 2 3 0 3" fill="none" stroke="#e9edf6" stroke-width=".7"/>`).join("")}
+     <path d="M4 44C12 38 22 36 32 36s20 2 28 8l-2 2C50 41 41 39 32 39S14 41 6 46z" fill="url(#${u}g)" stroke="#4a5266" stroke-width=".6"/>
+     ${[10, 16, 22, 28, 36, 42, 48, 54].map((x) => `<circle cx="${x}" cy="${(41.2 - (32 - x) * (32 - x) / 220).toFixed(1)}" r=".9" fill="#fff"/>`).join("")}
+     ${tips.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.4" fill="url(#${u}dm)" stroke="#fff" stroke-width=".3"/>`).join("")}
+     ${Array.from({ length: 10 }, (_, k) => { const a = (k / 10) * Math.PI * 2; return `<circle cx="${(32 + 5.2 * Math.cos(a)).toFixed(2)}" cy="${(23 + 6.2 * Math.sin(a)).toFixed(2)}" r=".75" fill="#fff"/>`; }).join("")}
+     <path d="M32 16c3 4 4.2 7 4.2 9.4a4.2 4.2 0 01-8.4 0c0-2.4 1.2-5.4 4.2-9.4z" fill="url(#${u}sp)" stroke="#1d2a4a" stroke-width=".5"/><path d="M30.6 22c0-1.6.6-3 1.4-4.2" stroke="#fff" stroke-opacity=".8" stroke-width=".6" fill="none"/><circle class="l12-gemsp" cx="30.8" cy="24" r=".9" fill="#fff"/>`, sh,
+     crG(u, "g", CR_SILV, 'x1="0" x2="1" y1="0" y2="1"') + crGem(u, "sp", 0, 0, 0, "#7fb6ff", "#0b2a7a") + crGem(u, "dm", 0, 0, 0, "#ffffff", "#9fb6d6")); } },
+  diamond: { name: "تاج ألماسي", svg: (u) => { const sh = `<path d="M6 40l3-22 6 9 5-17 6 13 6-18 6 18 6-13 5 17 6-9 3 22z"/><rect x="6" y="38" width="52" height="7" rx="2"/>`;
+    const spikes = [[9, 18], [20, 10], [32, 5], [44, 10], [55, 18]].map(([x, y], k) => `<path d="M${x} ${y}l${k === 2 ? 4 : 3} ${k === 2 ? 9 : 7}-${k === 2 ? 4 : 3} ${k === 2 ? 7 : 5}-${k === 2 ? 4 : 3}-${k === 2 ? 7 : 5}z" fill="url(#${u}dm)" stroke="#fff" stroke-width=".5"/><path d="M${x} ${y}v${k === 2 ? 16 : 12}" stroke="#7fb3e0" stroke-width=".4"/>`).join("");
+    return crWrap(u, `<path d="M6 40l3-22 6 9 5-17 6 13 6-18 6 18 6-13 5 17 6-9 3 22z" fill="url(#${u}g)" stroke="#5d667c" stroke-width=".6" stroke-linejoin="round" opacity=".9"/>${spikes}
+     <rect x="6" y="38" width="52" height="7" rx="2" fill="url(#${u}g)" stroke="#5d667c" stroke-width=".6"/>${[11, 18, 25, 32, 39, 46, 53].map((x) => `<path d="M${x} 39.2l2 2.3-2 2.3-2-2.3z" fill="url(#${u}dm)" stroke="#fff" stroke-width=".3"/>`).join("")}
+     <circle class="l12-gemsp" cx="32" cy="9" r="1" fill="#fff"/><circle class="l12-gemsp" style="animation-delay:.8s" cx="20" cy="13" r=".8" fill="#fff"/><circle class="l12-gemsp" style="animation-delay:1.6s" cx="44" cy="13" r=".8" fill="#fff"/>`, sh,
+     crG(u, "g", CR_PLAT) + crG(u, "dm", [[0, "#ffffff"], [0.5, "#e3f2ff"], [1, "#8fc2f0"]], 'x1="0" x2="1" y1="0" y2="1"')); } },
+  platinum: { name: "تاج بلاتيني بسيط", svg: (u) => { const sh = `<path d="M8 40l4-20 6 12 7-20 7 16 7-16 7 20 6-12 4 20z"/><rect x="8" y="38" width="48" height="5" rx="1.6"/>`;
+    return crWrap(u, `<path d="M8 40l4-20 6 12 7-20 7 16 7-16 7 20 6-12 4 20z" fill="url(#${u}g)" stroke="#6b7387" stroke-width=".6" stroke-linejoin="round"/><path d="M12 20l3 18M25 12l1 24M39 12l-1 24M52 20l-3 18" stroke="#fff" stroke-opacity=".6" stroke-width=".5"/>
+     <rect x="8" y="38" width="48" height="5" rx="1.6" fill="url(#${u}g)" stroke="#6b7387" stroke-width=".6"/>${[[12, 20], [25, 12], [39, 12], [52, 20]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.6" fill="url(#${u}dm)" stroke="#fff" stroke-width=".3"/>`).join("")}<circle cx="32" cy="40.5" r="1.6" fill="url(#${u}dm)"/>`, sh,
+     crG(u, "g", CR_PLAT, 'x1="0" x2="1" y1="0" y2="1"') + crGem(u, "dm", 0, 0, 0, "#f0f8ff", "#9fb6d6")); } },
+  black: { name: "تاج أسود فاخر", svg: (u) => { const sh = `<path d="M7 40L5 16l10 9 7-15 10 12 10-12 7 15 10-9-2 24z"/><rect x="6" y="37" width="52" height="7" rx="2"/>`;
+    return crWrap(u, `<path d="M7 40L5 16l10 9 7-15 10 12 10-12 7 15 10-9-2 24z" fill="url(#${u}g)" stroke="url(#${u}gd)" stroke-width="1.2" stroke-linejoin="round"/>
+     <path d="M7 40L5 16l10 9 7-15 10 12 10-12 7 15 10-9-2 24" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width=".5" transform="translate(0 2)"/>
+     <rect x="6" y="37" width="52" height="7" rx="2" fill="url(#${u}g)" stroke="url(#${u}gd)" stroke-width="1"/>
+     ${[[5, 16], [22, 10], [42, 10], [59, 16]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.8" fill="url(#${u}gd)"/>`).join("")}<path d="M32 20l3.4 4-3.4 6-3.4-6z" fill="url(#${u}em)" stroke="url(#${u}gd)" stroke-width=".6"/><circle class="l12-gemsp" cx="31" cy="22.5" r=".8" fill="#fff"/>
+     <circle cx="32" cy="40.5" r="2" fill="url(#${u}em)" stroke="url(#${u}gd)" stroke-width=".5"/>`, sh,
+     crG(u, "g", [[0, "#3a3a40"], [0.4, "#121216"], [1, "#000"]]) + crG(u, "gd", CR_GOLD, 'x1="0" x2="1" y1="0" y2="1"') + crGem(u, "em", 0, 0, 0, "#4cf0a0", "#04502a")); } },
+  crystal: { name: "تاج كريستالي", svg: (u) => {
+    const sh = `<path d="M8 44l1-12 4-14 3 12 4-20 4 18 8-26 8 26 4-18 4 20 3-12 4 14 1 12z"/>`;
+    const shard = (x, w, h, back) => { const top = 40 - h; return `<g opacity="${back ? 0.55 : 1}"><path d="M${x - w} 40L${x} ${top}L${x} 40z" fill="url(#${u}iL)" stroke="#fff" stroke-width=".45"/><path d="M${x} ${top}L${x + w} 40L${x} 40z" fill="url(#${u}iR)" stroke="#fff" stroke-width=".45"/><path d="M${x} ${top}L${x - w * 0.3} ${40 - h * 0.35}M${x} ${top + h * 0.4}L${x + w * 0.4} 40" stroke="#fff" stroke-opacity=".55" stroke-width=".35"/></g>`; };
+    return crWrap(u, `${shard(13, 4, 18, 1)}${shard(51, 4, 18, 1)}${shard(24, 3.6, 24, 1)}${shard(40, 3.6, 24, 1)}
+     ${shard(18, 4.4, 22)}${shard(46, 4.4, 22)}${shard(32, 6, 34)}${shard(10, 3.6, 12)}${shard(54, 3.6, 12)}
+     <path d="M7 40h50l-2 5H9z" fill="url(#${u}iL)" stroke="#fff" stroke-width=".55"/><path d="M14 40l-1 5M22 40v5M32 40v5M42 40v5M50 40l1 5" stroke="#fff" stroke-opacity=".5" stroke-width=".35"/>
+     <circle class="l12-gemsp" cx="32" cy="9" r="1.2" fill="#fff"/><circle class="l12-gemsp" style="animation-delay:1.1s" cx="18" cy="22" r=".8" fill="#fff"/><circle class="l12-gemsp" style="animation-delay:1.9s" cx="46" cy="22" r=".8" fill="#fff"/>`, sh,
+     crG(u, "iL", [[0, "#ffffff", 0.95], [1, "#bfe8ff", 0.55]], 'x1="0" x2="1" y1="0" y2="1"') + crG(u, "iR", [[0, "#9fdcff", 0.75], [1, "#4aa8e8", 0.35]], 'x1="0" x2="1" y1="0" y2="1"'),
+     ""); } },
+  pearl: { name: "تاج لؤلؤي", svg: (u) => { const sh = `<path d="M8 40C10 24 20 16 32 10c12 6 22 14 24 30z"/>`;
+    const arcs = []; for (const [r, n, y0] of [[22, 11, 40], [14, 7, 40]]) for (let k = 0; k <= n; k++) { const a = Math.PI - (k / n) * Math.PI, x = 32 + r * Math.cos(a), y = y0 - r * 0.95 * Math.sin(a); arcs.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r === 22 ? 1.9 : 1.5}" fill="url(#${u}pl)"/>`); }
+    return crWrap(u, `<rect x="8" y="38" width="48" height="5" rx="2" fill="url(#${u}g)" stroke="#7d879e" stroke-width=".5"/>${arcs.join("")}<circle cx="32" cy="12.5" r="3.2" fill="url(#${u}pk)"/><circle class="l12-gemsp" cx="31" cy="11.5" r=".8" fill="#fff"/>`, sh,
+     crG(u, "g", CR_SILV) + crGem(u, "pl", 0, 0, 0, "#fff9f2", "#c9bba8") + crGem(u, "pk", 0, 0, 0, "#ffe0ea", "#c98aa3")); } },
+  wings: { name: "تاج بأجنحة صغيرة", svg: (u) => { const sh = `<path d="M18 38l-1-16 7 6 8-12 8 12 7-6-1 16z"/><path d="M18 30C10 30 3 24 1 16c5 4 10 5 17 6zM46 30c8 0 15-6 17-14-5 4-10 5-17 6z"/><rect x="17" y="36" width="30" height="6" rx="2"/>`;
+    const wing = (s) => `<g transform="${s ? "translate(64 0) scale(-1 1)" : ""}">${[0, 1, 2, 3].map((k) => `<path d="M18 ${32 - k * 2}C${12 - k * 3} ${31 - k * 3} ${6 - k * 2} ${26 - k * 3} ${2 + k} ${18 - k}c${4 + k} ${4} ${9 + k} ${6 - k} 16 ${7 - k}z" fill="url(#${u}g)" stroke="#6b4708" stroke-width=".35" opacity="${1 - k * 0.12}"/>`).join("")}</g>`;
+    return crWrap(u, `<g class="l12-wingL">${wing(false)}</g><g class="l12-wingR">${wing(true)}</g><path d="M18 38l-1-16 7 6 8-12 8 12 7-6-1 16z" fill="url(#${u}g)" stroke="#5a3b05" stroke-width=".7" stroke-linejoin="round"/>
+     <rect x="17" y="36" width="30" height="6" rx="2" fill="url(#${u}g)" stroke="#5a3b05" stroke-width=".7"/><circle cx="32" cy="16" r="1.8" fill="url(#${u}pl)"/><circle cx="32" cy="39" r="2" fill="url(#${u}rb)"/><circle class="l12-gemsp" cx="31.3" cy="38.4" r=".6" fill="#fff"/>`, sh,
+     crG(u, "g", CR_GOLD) + crGem(u, "rb", 0, 0, 0, "#ff4d6d", "#7a0019") + crGem(u, "pl", 0, 0, 0, "#fffaf0", "#cbbf9e")); } },
+};
+const L12_CSS = `
+.l7-fxm>.l12-fx,.l7-fxf>.l12-fx{position:absolute;left:50%;top:50%;margin:-55px;overflow:visible}
+.l7-fxm{position:absolute;inset:0;z-index:2;opacity:var(--l7fxop,1)}.l7-fxm>*{position:absolute;left:50%;top:50%}
+.l7 .l12-wv{animation-timing-function:ease-in-out;animation-iteration-count:infinite;animation-direction:alternate;animation-duration:calc(2.6s/var(--l7sp))}
+.l7 .l12-wvA{animation-name:l12wvA}.l7 .l12-wvB{animation-name:l12wvB}.l7 .l12-skA{animation-name:l12skA;animation-duration:calc(3.4s/var(--l7sp))}.l7 .l12-skB{animation-name:l12skB;animation-duration:calc(3s/var(--l7sp))}
+.l7 .l12-foam{animation:l12wvA calc(2.6s/var(--l7sp)) ease-in-out infinite alternate,l12flow calc(4s/var(--l7sp)) linear infinite}
+@keyframes l12flow{to{stroke-dashoffset:calc(var(--per) * -1px)}}
+.l12-drop{animation:l12drop calc(2.7s/var(--l7sp)) ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes l12drop{0%,100%{transform:translateY(0);opacity:0}30%{opacity:.9}55%{transform:translateY(-5px);opacity:.9}80%{transform:translateY(0);opacity:0}}
+.l12-str{animation:l12str linear infinite}
+@keyframes l12str{from{stroke-dashoffset:0}to{stroke-dashoffset:calc(var(--per) * -1px)}}
+.l12-gust{stroke-dasharray:30 100;animation:l12gust calc(3.6s/var(--l7sp)) ease-in-out infinite}
+@keyframes l12gust{0%{stroke-dashoffset:30;opacity:0}30%{opacity:.6}70%{opacity:.6}100%{stroke-dashoffset:-100;opacity:0}}
+.l12-prism{width:10px;height:10px;margin:-5px;transform:translate(var(--x),var(--y)) scale(0);background:conic-gradient(#ff9ad5,#ffe39a,#9affe0,#9ac8ff,#d59aff,#ff9ad5);clip-path:polygon(50% 0,58% 42%,100% 50%,58% 58%,50% 100%,42% 58%,0 50%,42% 42%);animation:l12prism calc(3.2s/var(--l7sp)) ease-in-out infinite;filter:drop-shadow(0 0 2px #fff)}
+@keyframes l12prism{0%,100%{transform:translate(var(--x),var(--y)) scale(0) rotate(0);opacity:0}40%{transform:translate(var(--x),var(--y)) scale(1) rotate(30deg);opacity:1}70%{transform:translate(var(--x),var(--y)) scale(.2) rotate(60deg);opacity:0}}
+.l12-liq{transform-box:view-box;transform-origin:55px 55px;animation:l7spin calc(6s/var(--l7sp)) cubic-bezier(.45,.05,.55,.95) infinite}
+.l12-liq2{animation-duration:calc(9s/var(--l7sp));animation-direction:reverse}
+.l7 .l12-liqband,.l7 .l12-prismband,.l7 .l12-fold{transform-box:view-box}
+.l12-liqband{animation:l12band calc(7.5s/var(--l7sp)) cubic-bezier(.45,.05,.55,.95) infinite}
+@keyframes l12band{0%{transform:translateX(-70px)}100%{transform:translateX(470px)}}
+.l12-prismband{animation:l12band calc(5.5s/var(--l7sp)) cubic-bezier(.45,.05,.55,.95) infinite}
+.l12-fold{animation:l12fold calc(9s/var(--l7sp)) linear infinite}.l12-fold2{animation-duration:calc(13s/var(--l7sp));animation-direction:reverse}
+@keyframes l12fold{to{transform:translateX(300px)}}
+.l12-curl{stroke-dasharray:60;animation:l12curl calc(3s/var(--l7sp)) ease-in-out infinite alternate}
+@keyframes l12curl{from{stroke-dashoffset:0}to{stroke-dashoffset:12}}
+.l12-breeze{animation:l12breeze calc(3.6s/var(--l7sp)) ease-in-out infinite;transform-box:fill-box}
+@keyframes l12breeze{0%,100%{transform:translateX(0);opacity:.75}50%{transform:translateX(-3px);opacity:1}}
+.l12-swoosh{stroke-dasharray:40 100;animation:l12sw calc(2.8s/var(--l7sp)) ease-in-out infinite}
+@keyframes l12sw{0%{stroke-dashoffset:40;opacity:0}25%{opacity:1}75%{opacity:1}100%{stroke-dashoffset:-100;opacity:0}}
+/* التيجان */
+.l7-crw{position:absolute;left:${L7AX - 22}px;top:calc(-19px + var(--l7cy,0px));z-index:8;width:44px;height:33px;transform:scale(var(--l7cs,1));transform-origin:50% 100%;pointer-events:none}
+.l7-m .l7-crw{left:${L7W - L7AX - 22}px}
+.l7-crw{display:flex;justify-content:center;align-items:flex-end}.l7-crw .l7-crown{position:static;opacity:1;filter:drop-shadow(0 2px 2px rgba(0,0,0,.45))}
+.l7-crw .l12-crown{animation:l12float calc(3.4s/var(--l7sp)) ease-in-out infinite}
+@keyframes l12float{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+.l7-row.crowned .l7-crw .l7-crown{animation:l7crownDrop .9s cubic-bezier(.2,1.4,.4,1) 1,l12float calc(3.4s/var(--l7sp)) ease-in-out .9s infinite}
+.l12-crsh{animation:l12crsh calc(4.5s/var(--l7sp)) ease-in-out infinite}
+@keyframes l12crsh{0%{transform:skewX(-18deg) translateX(0)}45%,100%{transform:skewX(-18deg) translateX(110px)}}
+.l12-gemsp{transform-box:fill-box;transform-origin:center;animation:l7tw calc(2.6s/var(--l7sp)) ease-in-out infinite}
+.l12-wingL,.l12-wingR{transform-box:view-box}
+.l12-wingL{transform-origin:20px 32px;animation:l12wing calc(3s/var(--l7sp)) ease-in-out infinite}
+.l12-wingR{transform-origin:44px 32px;animation:l12wingR calc(3s/var(--l7sp)) ease-in-out infinite}
+@keyframes l12wing{50%{transform:rotate(8deg)}}@keyframes l12wingR{50%{transform:rotate(-8deg)}}
+.l7.no-crown .l7-crw{display:none}
+.l7.l7-lite .l12-foam,.l7.l7-lite .l12-drop,.l7.l7-lite .l12-gust{display:none}
+` + L12_SILK_KF();
+
+// =====================================================================
 // النماذج الستة
 // =====================================================================
 export const L7_DESIGNS = [
@@ -485,6 +722,12 @@ export const L7_DESIGNS = [
   { id: "l8_icePlatinum", v: 8, col: "ice", name: "Ice Platinum — البلاتين الجليدي", note: "صقيع يتشكل على الحواف وندفة تدور وشظايا", body: "frostPlatinum", orn: "flake", frame: "frost", fx: "shards", ul: "spark", cap: [[[0, "#ffffff"], [1, "#e3ecf6"]], "#ffffff"], cnt: "#1b2a44", nm: "#ffffff", motion: "flip", sup: "shards", ic: "#6fb6e0" },
   { id: "l8_gaming", v: 8, col: "gaming", name: "Gaming Elite — نخبة القيمنق", note: "كربون بطرف مائل ونيون ومسح ضوئي وحلقة HUD", body: "gamingCarbon", orn: "chevrons", frame: "hud", fx: "energy", ul: "pulse", cap: [[[0, "#121821"], [1, "#07090c"]], "#00e5ff"], cnt: "#ffffff", nm: "#ffffff", motion: "snap", sup: "ring", ic: "#ff2e63" },
   { id: "l8_b6o6", v: 8, col: "b6o6", name: "B6O6 Cinematic — توقيع المنصة", note: "أزرق الهوية ووهج عدسة سينمائي وحلقتان متعاكستان", body: "cinemaBrand", orn: "b6mark", frame: "dualRing", fx: "halo", ul: "flow", cap: [[[0, "#0a1636"], [1, "#030712"]], "#9fd0ff"], cnt: "#ffffff", nm: "#ffffff", motion: "cine", sup: "flare", ic: "#9fd0ff" },
+  // ---------- V12 — Natural Motion: النماذج الخمسة للمراجعة ----------
+  { id: "l12_royalSilver", v: 12, col: "royal", name: "Royal Silver — الفضي الملكي", note: "فضة مصقولة وانعكاس معدني سائل ينساب على الشريط والإطار", body: "royalSilver", orn: "silverSprig", frame: "silverRing", fx: "liquid", ul: "flow", cap: [[[0, "#2a2e38"], [1, "#0d0f14"]], "#dfe4ee"], cnt: "#ffffff", nm: "#ffffff", motion: "sweep", sup: "ring", crownId: "silver", ic: "#e9edf6" },
+  { id: "l12_ocean", v: 12, col: "ghost", name: "Ocean Flow — الموجة", note: "شفاف: موجة ماء تمر خلف الصورة ثم أمامها", body: "none", orn: "waveCurl", frame: "aquaRing", fx: "water", ul: "flow", cap: null, cnt: "#ffffff", nm: "#ffffff", motion: "float", sup: "ring", transparent: true, crownId: "crystal", ic: "#7fe3ff" },
+  { id: "l12_wind", v: 12, col: "white", name: "Wind Signature — نسمة الهواء", note: "شفاف: تيارات هواء رفيعة تلتف حول الصورة بسرعات مختلفة", body: "none", orn: "windSwoosh", frame: "airRing", fx: "wind", ul: "flow", cap: null, cnt: "#ffffff", nm: "#ffffff", motion: "swing", sup: "ring", transparent: true, crownId: "platinum" },
+  { id: "l12_diamond", v: 12, col: "diamond", name: "Diamond Reflection — الانعكاس الألماسي", note: "زجاج كحلي وإطار أوجه ألماسية وانكسارات طيفية وتاج ألماسي", body: "diamondGlass", orn: "brilliant", frame: "diamondRing", fx: "refract", ul: "spark", cap: [[[0, "#ffffff"], [1, "#e3f1ff"]], "#ffffff"], cnt: "#0b2a52", nm: "#ffffff", motion: "flip", sup: "shards", crownId: "diamond", ic: "#4f9fe8" },
+  { id: "l12_goldSilk", v: 12, col: "royal", name: "Golden Silk — الحرير الذهبي", note: "شرائط حرير ذهبية تلتف حول الصورة وطيّات حرير تنساب داخل الشريط", body: "goldSilk", orn: "silkKnot", frame: "goldRing", fx: "silk", ul: "draw", cap: [[[0, "#2a1708"], [1, "#0d0703"]], "#f2c443"], cnt: "#ffe7a6", nm: "#fff8e1", motion: "lift", sup: "gold", crownId: "royal", ic: "#ffcf6a" },
 ];
 /** المجموعات (Stream Collections) */
 export const L7_COLLECTIONS = { diamond: "Diamond Elite", royal: "Royal Gold", ghost: "Ghost Collection", butterfly: "Butterfly Luxury", midnight: "Midnight", ice: "Ice Platinum", black: "Black Edition", rose: "Rose Luxury", gaming: "Gaming Elite", white: "White Signature", cinema: "Cinematic", b6o6: "B6O6 Exclusive" };
@@ -689,7 +932,7 @@ const L7_CSS2 = `
 export function ensureL7CSS(doc) {
   doc = doc || document;
   if (doc.getElementById("l7css")) return;
-  const s = doc.createElement("style"); s.id = "l7css"; s.textContent = L7_CSS + L7_CSS2; doc.head.appendChild(s);
+  const s = doc.createElement("style"); s.id = "l7css"; s.textContent = L7_CSS + L7_CSS2 + L12_CSS; doc.head.appendChild(s);
 }
 
 // =====================================================================
@@ -703,8 +946,8 @@ function l7RowHTML(d, o) {
   return `${art}
    <div class="l7-cnt"><span class="l7-ici">${L7_ICONS[o.icon || "heart"]}</span><b class="l7-v">0</b></div>
    <div class="l7-name"></div>
-   <div class="l7-av"><div class="l7-fxb">${fx.back(u)}</div><img class="l7-img" alt="">${(L7_FRAMES[o.frame || d.frame] || L7_FRAMES.crystal)(u)}<div class="l7-fxf">${fx.front(u)}</div></div>
-   ${l7Crown(u)}<div class="l7-rk">1</div>`;
+   <div class="l7-av"><div class="l7-fxb">${fx.back(u)}</div><div class="l7-fxm">${fx.mid ? fx.mid(u) : ""}</div><img class="l7-img" alt="">${(L7_FRAMES[o.frame || d.frame] || L7_FRAMES.crystal)(u)}<div class="l7-fxf">${fx.front(u)}</div></div>
+   <div class="l7-crw"></div><div class="l7-rk">1</div>`;
 }
 
 // =====================================================================
@@ -726,7 +969,7 @@ export function l7Mount(host, opts) {
     if (o.font) s.setProperty("--l7font", o.font); else s.removeProperty("--l7font");
     s.setProperty("--l7stk", (o.stroke != null ? o.stroke : d.transparent ? 2.6 : 0) + "px");
     s.setProperty("--l7fxop", o.fxOpacity != null ? o.fxOpacity : 1); s.setProperty("--l7ribop", o.ribOpacity != null ? o.ribOpacity : 1);
-    s.setProperty("--l7nz", o.nameSize || 1); s.setProperty("--l7rz", o.rankSize || 1);
+    s.setProperty("--l7nz", o.nameSize || 1); s.setProperty("--l7rz", o.rankSize || 1); s.setProperty("--l7cs", o.crownScale || 1); s.setProperty("--l7cy", (o.crownY || 0) + "px");
     if (d.ic) s.setProperty("--l7ic", d.ic); else s.removeProperty("--l7ic");
     root.classList.toggle("l7-m", !!o.mirror); root.classList.toggle("l7-tr", !!d.transparent); root.classList.toggle("l7-lite", !!o.lite);
     for (const k of ["rib", "orn", "crown", "ul", "fx", "rk", "cnt"]) root.classList.toggle("no-" + k, !!(o.hide && o.hide[k]) || (k === "crown" && d.crown === false));
@@ -745,6 +988,13 @@ export function l7Mount(host, opts) {
     st.el.querySelector(".l7-name").textContent = r.name || "";
     const img = st.el.querySelector(".l7-img");
     if (r.avatar && img.getAttribute("src") !== r.avatar) { img.referrerPolicy = "no-referrer"; img.onerror = () => { img.onerror = null; if (o.fallback) img.src = o.fallback(r.name); }; img.setAttribute("src", r.avatar); }
+  }
+  /** تاج لكل مركز: الأول افتراضياً، ويمكن تخصيص الثاني والثالث أو الإخفاء */
+  function l7CrownSet(st, rank) {
+    const C = o.crowns || {}; let id = C[rank] != null ? C[rank] : rank === 1 ? (o.crown || d.crownId || "legacy") : "";
+    if (id === "none") id = ""; if (st.crownId === id && st.crownRank === rank) return; st.crownId = id; st.crownRank = rank;
+    const box = st.el.querySelector(".l7-crw"); if (!box) return; const u = "l7c" + ++l7Seq + "_";
+    box.innerHTML = !id ? "" : id === "legacy" ? l7Crown(u) : L12_CROWNS[id] ? L12_CROWNS[id].svg(u) : "";
   }
   function tween(st, to) {
     st.from = st.shown; st.to = to; st.t0 = o.clock(); st.tw = true;
@@ -789,6 +1039,7 @@ export function l7Mount(host, opts) {
       const el = st.el;
       el.classList.remove("t1", "t2", "t3", "t4", "r1"); el.classList.add(l7Tier(rank)); if (rank === 1) el.classList.add("r1");
       el.querySelector(".l7-rk").textContent = rank;
+      l7CrownSet(st, rank);
       el.style.top = top + "px"; el.style.zIndex = String(100 - rank);
       const was = prevTop.get(id);
       if (isNew) el.animate([{ opacity: 0, transform: "translateX(24px)" }, { opacity: 1, transform: "none" }], { duration: 500, easing: "cubic-bezier(.2,.8,.2,1)" });
@@ -842,8 +1093,9 @@ export function l7Mount(host, opts) {
     if (redo) for (const st of rows.values()) { // تغيير التصميم لا يصفّر العدادات
       const cls = st.el.className, v = st.el.querySelector(".l7-v").textContent, nm = st.el.querySelector(".l7-name").textContent, src = st.el.querySelector(".l7-img").getAttribute("src");
       st.el.innerHTML = l7RowHTML(d, o); st.el.className = cls; st.el.querySelector(".l7-v").textContent = v; st.el.querySelector(".l7-name").textContent = nm; if (src) st.el.querySelector(".l7-img").setAttribute("src", src);
-      st.el.querySelector(".l7-rk").textContent = st.rank;
+      st.el.querySelector(".l7-rk").textContent = st.rank; st.crownId = undefined; l7CrownSet(st, st.rank);
     }
+    if (!redo && (no.crown !== undefined || no.crowns !== undefined)) for (const st of rows.values()) { st.crownId = undefined; l7CrownSet(st, st.rank); }
     applyVars();
   }
   // إيقاف الحركات غير الظاهرة

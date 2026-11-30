@@ -27,6 +27,7 @@ export function l7OptsOf(w) {
     gap: w.l7Gap != null && w.l7Gap !== "" ? Math.max(0, Math.min(40, +w.l7Gap)) : 6,
     nameSize: +w.rkNameS || 1, rankSize: +w.l7RkS || 1,
     lite: w.rkQ === "lite" || !!w.l7Lite, still: !!w.l7Still, speed: +w.l7Spd || 1,
+    crown: w.l7Crown || undefined, crowns: Object.fromEntries([[1, w.l7Crown], [2, w.l7Crown2], [3, w.l7Crown3]].filter(([, v]) => v)),
     showPlus: w.l7Plus !== false, bigAt: +w.l7BigAt || (src === "don" ? 50 : 5000),
   };
 }

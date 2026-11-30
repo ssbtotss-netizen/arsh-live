@@ -156,7 +156,7 @@ const OLD_SOC={elite:"b6o6Signature",neon:"neonBlue",royal:"royalGold",glass:"gl
 const OLD_EXIT={slideRight:"slideOutRight",slideLeft:"slideOutLeft",slideUp:"slideOutDown",slideDown:"slideOutUp",zoomIn:"zoomAway",zoomOut:"fadeOut",fade:"fadeOut",flip3d:"fadeOut",rotate:"rotateOut",bounce:"slideOutUp",glitch:"glitchOut",neon:"fadeOut",sweep:"sweepOut",split:"maskOut"};
 export function migrateWidget(w){ const d=newWidget(w.type in TYPES?w.type:"likes"); for(const k in d) if(w[k]===undefined) w[k]=d[k];
  if(TYPES[w.type]?.soc||["donTicker","donLatest","donAlert"].includes(w.type)){ if(OLD_SOC[w.design]) w.design=OLD_SOC[w.design]; if(OLD_EXIT[w.exit]) w.exit=OLD_EXIT[w.exit] }
- if(w.type==="timer"&&!CLOCK_DESIGNS.find(c=>c.id===w.design)) w.design="glass"; return w }
+ if(w.type==="timer"&&!CLOCK_DESIGNS.find(c=>c.id===w.design)&&!/^(st|tt)_/.test(String(w.design||""))) w.design="glass"; return w }
 export function applyPreset(w,p,cv){
  w.pos=p; if(p==="custom") return;
  const mx=.025, my=.025*cv.w/cv.h;

@@ -39,10 +39,10 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log('PAS
   ok(kept === 'dv_liquidGold|days_hours|capsule|مستمرين لليوم {ord}|true', '10. all customization saved after reopening: ' + kept);
   // 5. المعرض: كل المعاينات حقيقية، لا بطاقات فارغة
   await p.evaluate(() => go('duration')); await p.waitForTimeout(1200);
-  const n = await p.evaluate(() => document.querySelectorAll('[data-dupv]').length);
-  for (let i = 0; i < n; i += 4) { await p.evaluate(i => document.querySelectorAll('[data-dupv]')[i].scrollIntoView({ block: 'center' }), i); await p.waitForTimeout(150) }
+  const n = await p.evaluate(() => [...document.querySelectorAll('[data-dupv]')].filter(h => !/^(st|tt)_/.test(h.dataset.dupv)).length);
+  for (let i = 0; i < n; i += 4) { await p.evaluate(i => [...document.querySelectorAll('[data-dupv]')].filter(h => !/^(st|tt)_/.test(h.dataset.dupv))[i]?.scrollIntoView({ block: 'center' }), i); await p.waitForTimeout(150) }
   await p.waitForTimeout(1500);
-  const g = await p.evaluate(() => { const a = [...document.querySelectorAll('[data-dupv]')]; return { n: a.length, ok: a.filter(h => h.__v && h.__v.du && h.__v.du.val.textContent.length > 3).length, err: document.querySelectorAll('[data-dupv].dpv-err').length, v11: a.filter(h => /^dv_/.test(h.dataset.dupv)).length } });
+  const g = await p.evaluate(() => { const a = [...document.querySelectorAll('[data-dupv]')].filter(h => !/^(st|tt)_/.test(h.dataset.dupv)); return { n: a.length, ok: a.filter(h => h.__v && h.__v.du && h.__v.du.val.textContent.length > 3).length, err: document.querySelectorAll('[data-dupv].dpv-err').length, v11: a.filter(h => /^dv_/.test(h.dataset.dupv)).length } });
   ok(g.n === 60 && g.v11 === 20 && g.ok === g.n && g.err === 0, `11. gallery: ${g.ok}/${g.n} previews rendered (hours + days per design), ${g.err} errors`);
   const hv = '[data-dupv="dv_butterfly"][data-ms="h"]'; await p.evaluate(s => document.querySelector(s).scrollIntoView({ block: 'center' }), hv); await p.waitForTimeout(1600);
   const still = await p.evaluate(s => document.querySelector(s).classList.contains('dpv-still'), hv); await p.hover(hv); await p.waitForTimeout(200);

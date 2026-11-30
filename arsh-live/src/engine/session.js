@@ -20,7 +20,7 @@ const sid=now=>"s"+now.toString(36)+Math.random().toString(36).slice(2,6);
 export function sessStats(D){ const t=(D&&D.tot)||{}, top=Object.values((D&&D.likes)||{}).sort((a,b)=>b.v-a.v).slice(0,5).map(x=>({name:x.name,v:x.v}));
  return {likes:t.likes||0,likers:Object.keys((D&&D.likes)||{}).length,gifts:t.gifts||0,giftCount:t.giftCount||0,comments:t.comments||0,follows:t.follows||0,topLikers:top} }
 /** النسخة المرسلة للواجهات (بدون تفاصيل داخلية زائدة) */
-export function sessPublic(L){ return L?{sid:L.sid||null,roomId:L.roomId||null,startedAt:L.startedAt||null,streamStart:L.streamStart||null,durCarry:!!L.durCarry,durAcc:+L.durAcc||0,durMan:L.durMan||null,lastDurMs:L.lastDurMs||0,endedAt:L.endedAt||null,endWhy:L.endWhy||"",source:L.source||"",auto:L.auto!==false,keep:L.keep!==false,scopes:{...(L.scopes||{})},history:(L.history||[]).slice(0,SESS_HISTORY_CAP)}:null }
+export function sessPublic(L){ return L?{sid:L.sid||null,roomId:L.roomId||null,startedAt:L.startedAt||null,streamStart:L.streamStart||null,durCarry:!!L.durCarry,durAcc:+L.durAcc||0,durPrev:+L.durPrev||0,durMan:L.durMan||null,lastDurMs:L.lastDurMs||0,endedAt:L.endedAt||null,endWhy:L.endWhy||"",source:L.source||"",auto:L.auto!==false,keep:L.keep!==false,scopes:{...(L.scopes||{})},history:(L.history||[]).slice(0,SESS_HISTORY_CAP)}:null }
 
 /** يغلق الجلسة الحالية ويحفظ إحصائياتها (لا يصفّر شيئاً) */
 export function sessClose(L,D,now,why){ if(!L.sid||L.endedAt) return false; L.endedAt=now; L.endWhy=why||"";

@@ -9,14 +9,14 @@ const url='file:///home/claude/najd/demo/index.html';
  const sim=ev=>p.evaluate(ev=>window.__arsh.send({t:'sim',ev}),ev);
 
  // 1. السجل: 50 تصميماً بأسماء ومجموعات المواصفات
- const R1=await p.evaluate(()=>({n:ST_DESIGNS.length,ids:new Set(ST_DESIGNS.map(d=>d.id)).size,first:ST_DESIGNS[0].name,last:ST_DESIGNS[49].name,grp:Object.keys(ST_GROUPS).map(g=>ST_DESIGNS.filter(d=>d.grp===g).length),combo:new Set(ST_DESIGNS.map(d=>d.lay+"|"+d.dig+"|"+d.add)).size,adds:new Set(ST_DESIGNS.map(d=>d.add)).size,missing:ST_DESIGNS.filter(d=>!ST_ADD[d.add]||!ST_SUB[d.sub]||!ST_NEAR[d.near]).map(d=>d.name)}));
+ const R1=await p.evaluate(()=>((ST_DESIGNS,ST_GROUPS)=>({n:ST_DESIGNS.length,ids:new Set(ST_DESIGNS.map(d=>d.id)).size,first:ST_DESIGNS[0].name,last:ST_DESIGNS[49].name,grp:Object.keys(ST_GROUPS).map(g=>ST_DESIGNS.filter(d=>d.grp===g).length),combo:new Set(ST_DESIGNS.map(d=>d.lay+"|"+d.dig+"|"+d.add)).size,adds:new Set(ST_DESIGNS.map(d=>d.add)).size,missing:ST_DESIGNS.filter(d=>!ST_ADD[d.add]||!ST_SUB[d.sub]||!ST_NEAR[d.near]).map(d=>d.name)}))(ST_DESIGNS.filter(d=>!d.tt),Object.fromEntries(Object.entries(ST_GROUPS).filter(([k])=>k!=='g0'))));
  ok(R1.n===50&&R1.ids===50,'1. 50 designs with unique ids');
  ok(R1.first==='Pure Time'&&R1.last==='B6O6 Signature'&&R1.grp.join()==='10,10,10,10,10','1. names and 5 groups ×10 match the spec');
  ok(R1.combo===50&&R1.adds===50&&!R1.missing.length,'1. every design has its own (layout, digits, add effect) and all effects exist');
 
  // 2. Animation Registry: بصمة فعلية مختلفة لكل مؤثر زيادة (50) ونقصان
  const R2=await p.evaluate(()=>{ const host=document.createElement('div'); host.style.cssText='position:fixed;left:0;top:0;width:400px;height:200px'; document.body.appendChild(host); const fp={}, sub={};
-  for(const d of ST_DESIGNS){ const w=newWidget('subathon',{design:d.id,x:0,y:0,w:1,h:1}); const v=new View(w,{w:400,h:200},{data:SRC}); host.appendChild(v.el); v.refresh(SRC(),true); fp[d.add]=stTrace(v,'add',d.add).join(';'); if(!sub[d.sub]) sub[d.sub]=stTrace(v,'sub',d.sub).join(';'); v.el.remove() }
+  for(const d of ST_DESIGNS.filter(d=>!d.tt)){ const w=newWidget('subathon',{design:d.id,x:0,y:0,w:1,h:1}); const v=new View(w,{w:400,h:200},{data:SRC}); host.appendChild(v.el); v.refresh(SRC(),true); fp[d.add]=stTrace(v,'add',d.add).join(';'); if(!sub[d.sub]) sub[d.sub]=stTrace(v,'sub',d.sub).join(';'); v.el.remove() }
   host.remove(); const F=Object.values(fp), S2=Object.values(sub); return {n:F.length,u:new Set(F).size,empty:Object.entries(fp).filter(([k,v])=>!v).map(([k])=>k),sn:S2.length,su:new Set(S2).size} });
  ok(R2.n===50&&R2.u===50&&!R2.empty.length,'2. 50 add effects with 50 distinct real motion fingerprints'+(R2.empty.length?' empty:'+R2.empty:''));
  ok(R2.su===R2.sn&&R2.sn>=6,'2. decrease effects are separate and distinct ('+R2.sn+')');
@@ -92,7 +92,7 @@ const url='file:///home/claude/najd/demo/index.html';
  // 12. المكتبة: 50 بطاقة، المعاينة لا تلمس الوقت الحقيقي، استخدام/مفضلة
  await setT(3600000); await p.waitForTimeout(300);
  await p.evaluate(id=>{ S.stTarget=id },wid); await p.evaluate(()=>go('stlib')); await p.waitForTimeout(900);
- const cards=await p.evaluate(()=>document.querySelectorAll('[data-stcard]').length); ok(cards===50,'12. library shows 50 designs');
+ const cards=await p.evaluate(()=>document.querySelectorAll('[data-stcard]').length); ok(cards===60,'12. library shows 50 designs + 10 V13');
  const mounted=await p.evaluate(()=>[...document.querySelectorAll('[data-stpv]')].filter(h=>h.__v).length); ok(mounted>0&&mounted<50,'12. only visible previews are mounted ('+mounted+'/50)');
  const ra=await real(); await p.click('[data-stx="add"][data-id="st_pureTime"]'); await p.click('[data-stx="big"][data-id="st_pureTime"]'); await p.click('[data-stx="sub"][data-id="st_pureTime"]'); await p.click('[data-stx="end"][data-id="st_pureTime"]'); await p.waitForTimeout(400); const rb=await real();
  ok(ra.add===rb.add&&ra.end===rb.end&&rb.st==='running','12. preview add/sub/end do not touch real time '+JSON.stringify([ra,rb]));

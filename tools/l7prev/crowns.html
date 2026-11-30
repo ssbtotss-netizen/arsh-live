@@ -1,0 +1,15 @@
+<!doctype html><html lang="ar"><head><meta charset="utf-8"><style>
+@font-face{font-family:"Tajawal";font-weight:800;src:url(/tools/academy/fonts/Tajawal-ExtraBold.ttf)}
+body{margin:0;background:#07090f;font-family:Tajawal;color:#fff}
+.g{display:grid;grid-template-columns:repeat(4,280px);gap:18px;padding:22px}
+.c{border-radius:16px;padding:12px;text-align:center;background:radial-gradient(circle at 50% 40%,#1b2236,#0a0d16)}
+.c:nth-child(even){background:conic-gradient(#2a2d36 25%,#1d2027 0 50%,#2a2d36 0 75%,#1d2027 0) 0 0/20px 20px}
+.c .l7-crown{position:static!important;opacity:1!important;animation:none!important}.c svg{width:220px;height:165px;filter:drop-shadow(0 6px 8px rgba(0,0,0,.5))}
+h1{margin:20px 22px 0;font-size:26px}
+</style></head><body><h1>التيجان — الدفعة الأولى (8 من 20)</h1><div class="g" id="g"></div>
+<script type="module">
+import { L12_CROWNS, ensureL7CSS } from "/arsh-live/src/engine/lux7.js";
+ensureL7CSS(document); const g=document.getElementById("g"); let i=0;
+for(const [k,c] of Object.entries(L12_CROWNS)){ const d=document.createElement("div"); d.className="c"; d.innerHTML=c.svg("cz"+(i++)+"_")+`<div>${c.name}</div>`; g.appendChild(d) }
+window.ready=true;
+</script></body></html>

@@ -186,7 +186,7 @@ Object.assign(View.prototype, {
   dvDecorate(w, d) {
     ensureDvCSS(); const U = this.du, e = this.el, box = U.box;
     const set = (k, v) => { if (v == null || v === "") e.style.removeProperty(k); else e.style.setProperty(k, v); };
-    e.classList.toggle("dv-nobg", !!w.duBgOff); e.classList.toggle("dv-noframe", !!w.duFrameOff); e.classList.toggle("dv-nodec", !!w.duDecOff);
+    const to = !!w.duTextOnly; e.classList.toggle("dv-nobg", to || !!w.duBgOff); e.classList.toggle("dv-noframe", to || !!w.duFrameOff); e.classList.toggle("dv-nodec", to || !!w.duDecOff);
     set("--duSp", w.duSpd ? String(Math.max(0.2, Math.min(3, +w.duSpd))) : null); set("--duStk", +w.duStk > 0 ? (+w.duStk) * 0.02 + "em" : null); set("--duSh", w.duShadow != null && w.duShadow !== "" ? String(+w.duShadow) : null);
     set("--duDayFont", w.duDayFont ? `"${String(w.duDayFont).replace(/["<>;]/g, "")}",sans-serif` : null); set("--duUlC", w.duUlC || null);
     box.classList.toggle("dv-stk", +w.duStk > 0);
@@ -198,7 +198,7 @@ Object.assign(View.prototype, {
   },
   /** أجزاء العرض بعد فصل الأيام (عند اختيار موضع مستقل للأيام) */
   dvParts(ms, w) {
-    const o = durOpts(w), pos = this.du && this.du.pos;
+    const o = durOpts(w), pos = (this.du && this.du.pos) || (DV_DAYPOS.some(([k]) => k === w.duDayPos) ? w.duDayPos : "inline");
     if (!pos || pos === "inline") return { parts: duParts(ms, o), days: "" };
     const S = durSplit(ms), days = durDaysText(ms, { lang: o.lang, tpl: w.duDayTpl });
     if (pos === "only") return { parts: [], days };
@@ -208,7 +208,7 @@ Object.assign(View.prototype, {
   },
   /** مراحل الاحتفال: تعمل فقط عند عبور المرحلة أثناء العرض — التحديث وإعادة الاتصال لا يكررانها */
   dvMilestone(R, demo) {
-    const U = this.du, w = this.w; if (!U) return;
+    const w = this.w, U = this._dvm || (this._dvm = {});
     const prev = U.prevMs; U.prevMs = R.ms;
     if (demo || prev == null || !R.running || R.ms <= prev || R.ms - prev > 6 * 3600e3) return;
     const key = (h) => `b6du:${w.id}:${R.start || 0}:${h}`, done = (h) => { try { return localStorage.getItem(key(h)) === "1"; } catch (_) { return false; } }, mark = (h) => { try { localStorage.setItem(key(h), "1"); } catch (_) {} };
@@ -217,7 +217,7 @@ Object.assign(View.prototype, {
   },
   /** مؤثر احتفالي قصير داخل مكان العنصر (من مكتبة WOW) */
   dvCelebrate(m, h, day) {
-    ensureWowCSS(); const U = this.du; if (!U) return; const box = this.el.querySelector(".du"); if (!box) return;
+    ensureWowCSS(); const box = this.el.querySelector(".du") || this.el.querySelector(".st-in"); if (!box) return;
     const en = this.w.duLang === "en", d = Math.floor(h / 24), hh = h % 24;
     const title = day ? (en ? `🌙 Day ${d + 1} begins` : `🌙 بدأ اليوم ${d + 1} من البث`) : en ? "🎉 Stream milestone!" : "🎉 مرحلة جديدة في مدة البث!";
     const val = d ? (en ? `${d} ${d === 1 ? "Day" : "Days"}${hh ? " " + hh + "h" : ""}` : `${d === 1 ? "يوم واحد" : d === 2 ? "يومان" : d + (d <= 10 ? " أيام" : " يوماً")}${hh ? " و" + hh + " ساعة" : ""}`) : (en ? `${h} Hours` : `${h} ساعة`);

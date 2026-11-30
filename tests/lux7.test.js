@@ -13,7 +13,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; con
     await p.goto('http://127.0.0.1:8799/tools/l7prev/index.html?d=l7_crystalEye'); await p.waitForFunction('window.ready');
     const r = await p.evaluate(async () => {
       const m = await import('/arsh-live/src/engine/lux7.js');
-      const out = { n: m.L7_DESIGNS.length, v8: m.L7_DESIGNS.filter(d => d.v === 8).length, fx: Object.keys(m.L7_FX).length };
+      const out = { n: m.L7_DESIGNS.length, v8: m.L7_DESIGNS.filter(d => d.v === 8).length, v12: m.L7_DESIGNS.filter(d => d.v === 12).length, crowns: Object.keys(m.L12_CROWNS || {}).length, fx: Object.keys(m.L7_FX).length };
       out.ids = new Set(m.L7_DESIGNS.map(d => d.id)).size;
       // كل تصميم يختلف في الخامة أو الزخرفة أو الإطار (ليس اللون فقط)
       const sig = new Set(m.L7_DESIGNS.map(d => d.body + '|' + d.orn + '|' + d.frame)); out.uniqueSig = sig.size;
@@ -43,7 +43,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; con
       out.ducks = /duck|بط(?!وط)/i.test(document.getElementById('l7css').textContent);
       return out;
     });
-    ok(r.n === 16, 'designs ' + r.n); ok(r.v8 === 10, 'v8 ' + r.v8); ok(r.ids === r.n, 'unique ids'); ok(r.uniqueSig === r.n, 'not colour-only duplicates ' + r.uniqueSig);
+    ok(r.n === 21, 'designs ' + r.n); ok(r.v12 === 5 && r.crowns === 8, 'v12 prototypes + crowns'); ok(r.v8 === 10, 'v8 ' + r.v8); ok(r.ids === r.n, 'unique ids'); ok(r.uniqueSig === r.n, 'not colour-only duplicates ' + r.uniqueSig);
     ok(r.fx >= 14, 'fx'); ok(r.sameNode, 'no rebuild on update'); ok(r.leader === 'c', 'leader'); ok(r.rank === '2', 'rank text');
     ok(r.fxNoData, 'fx separate from data'); ok(r.oneBurst === 1, 'no stacking'); ok(r.keepCount, 'design switch keeps counters'); ok(r.sameAfterSet, 'design switch keeps nodes');
     ok(r.mirror && r.nameNotMirrored, 'mirror without mirrored text'); ok(r.hide, 'hide elements'); ok(r.noCrownWings, 'no crown+wings clutter'); ok(r.lite, 'lite mode');

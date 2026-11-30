@@ -8,7 +8,7 @@ export function durStartOf(L){ if(!L) return null; const M=L.durMan; if(M&&M.at&
 export function durOf(C,now){ const L=(C&&C.live)||{}, M=L.durMan, man=!!(M&&M.at&&(M.sid==null||M.sid===L.sid));
  const start=durStartOf(L); let end=null;
  if(man&&M.stop) end=M.stop; else if(!man&&L.sid&&L.endedAt) end=L.endedAt;
- const cur=start?Math.max(0,(end||now)-start):0, acc=L.durCarry?Math.max(0,+L.durAcc||0):0;
+ const cur=start?Math.max(0,(end||now)-start):0, acc=(L.durCarry?Math.max(0,+L.durAcc||0):0)+Math.max(0,+L.durPrev||0);
  return {ms:cur+acc,cur,acc,running:!!start&&!end,ended:!!start&&!!end,idle:!start,src:man?"manual":L.streamStart?"tiktok":start?"session":"none",start} }
 
 /** تقسيم المدة حسب المعادلات: إجمالي الساعات = ث÷3600، الأيام = ث÷86400، ساعات اليوم = إجمالي الساعات %24 */
@@ -24,6 +24,10 @@ export const DU_MODES=[
  ["minimal","عرض مختصر — 7D : 13H : 20M : 38S"],
  ["days_dash","الأيام والساعات بشكل مستقل — 7 DAYS — 13:20:38"],
  ["dual","عرض مزدوج — 181:20:38 — 7 أيام"],
+ ["dual_words","عرض مزدوج بالكلمات — 181 ساعة — 7 أيام"],
+ ["hours_word","الساعات فقط — 181 ساعة"],
+ ["cur_day","اليوم الحالي من البث — اليوم الثامن"],
+ ["en_dh","عرض إنجليزي — 7 DAYS — 13 HOURS"],
  ["decimal","عرض عشري للأيام — 7.56 يوم"],
  ["custom","عرض مخصص — تختار الوحدات الظاهرة"],
  ["hours_days","الساعات مع الأيام — 48 ساعة | يومان"],
@@ -93,6 +97,10 @@ export function duParts(ms,o={}){
    if(showD&&S.d>0||o.daysAlways) add(tag(durWord(S.d,"d",lang,{long:true,unit:unitD}),"d")); if(showH) add(tag(durWord(daysOn?S.h:S.th,"h",lang,{unit:unitH}),"h"));
    if(showM) add(tag(durWord(S.m,"m",lang),"m")); if(showS) add(tag(durWord(S.sec,"s",lang),"s")); return out.length?out:[{k:"n",t:"0",c:"s"}] }
   case "days_dash": { const dw=lang==="en"?[{k:"n",t:String(S.d),c:"d"},{k:"u",t:" "+(S.d===1?"DAY":"DAYS"),c:"d"}]:dShort(); return [...(showD?[...dw,{k:"|",t:" — ",c:"d"}]:[]),...clock(!showD)] }
+  case "hours_word": return tag(durWord(S.th,"h",lang,{unit:unitH}),"h");
+  case "dual_words": return [...tag(durWord(S.th,"h",lang,{unit:unitH}),"h"),{k:"|",t:" — ",c:"d"},...dLong()];
+  case "cur_day": { const c=S.d+1; if(lang==="en") return [{k:"u",t:"DAY ",c:"d"},{k:"n",t:String(c),c:"d"}]; return [{k:"u",t:"اليوم "+(AR_ORD[c]||c),c:"d"}] }
+  case "en_dh": return [{k:"n",t:String(S.d),c:"d"},{k:"u",t:S.d===1?" DAY":" DAYS",c:"d"},{k:"|",t:" — ",c:"h"},{k:"n",t:String(S.h),c:"h"},{k:"u",t:S.h===1?" HOUR":" HOURS",c:"h"}];
   case "dual": return [...clock(true),{k:"|",t:" — ",c:"d"},...dLong()];
   case "decimal": { const v=(S.s/86400).toFixed(+o.decimals>=0?Math.min(3,+o.decimals):2); return [{k:"n",t:v,c:"d"},{k:"u",t:" "+(lang==="en"?(v==="1.00"?"Day":"Days"):"يوم"),c:"d"}] }
   case "custom": { const tot=!!o.totalH||!daysOn; return [...(daysOn?[...dShort(),...SEP]:[]),...clock(tot)] }

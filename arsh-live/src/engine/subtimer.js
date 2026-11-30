@@ -2,12 +2,13 @@
 // 50 تصميماً مستقلاً تعتمد كلها على مصدر وقت مركزي واحد (حالة السابثون في الخادم: remaining(C.subathon)).
 // التصميم = هيكل (طريقة عرض الوقت) + عارض أرقام + زخرفة + مؤثر زيادة + مؤثر نقصان + مؤثر اقتراب النهاية.
 // تغيير التصميم لا يغيّر الوقت ولا الحالة، والمعاينة لا تلمس العداد الحقيقي.
+import { TT_DESIGNS } from "./tt13.js";
 import { View } from "./view.js";
 import { remaining, MIN, HOUR } from "./clock.js";
 import { esc } from "./defs.js";
 
 const SEC=1000, DAY=24*HOUR;
-export const ST_GROUPS={g1:"الشفافة والبسيطة",g2:"الملكية والفاخرة",g3:"القيمنق والتقنية",g4:"التفاعلية",g5:"السينمائية والحصرية"};
+export const ST_GROUPS={g0:"✨ V13 الأرقام الفاخرة (نماذج)",g1:"الشفافة والبسيطة",g2:"الملكية والفاخرة",g3:"القيمنق والتقنية",g4:"التفاعلية",g5:"السينمائية والحصرية"};
 export const ST_FORMATS=[["hms","05:30:25 (ساعات بلا حد)"],["dhms","5 أيام | 12:30:25"],["units","05D : 12H : 30M : 25S"],["words","يومان و5 ساعات"]];
 export const ST_PRESETS={full:"Full Design",basic:"Basic",alpha:"Transparent",numbers:"Numbers Only",text:"Text Only",underline:"Underline",custom:"Custom"};
 export const ST_STAGES_DEF=[[0,"Basic"],[1,"Bronze"],[3,"Silver"],[6,"Gold"],[12,"Diamond"],[24,"Legendary"],[48,"Fantastic"],[72,"Ultimate"],[100,"Infinite"]];
@@ -185,7 +186,7 @@ const ST_D=[
  ["fantasticEvolution",49,"Fantastic Evolution","g5","ring","serif","evolveBloom","dim","warmGlow","يتطور بصرياً حسب المراحل"],
  ["b6o6Signature",50,"B6O6 Signature","g5","signature","serif","signature","dropRed","ringClose","الهوية الرسمية للمنصة"],
 ];
-export const ST_DESIGNS=ST_D.map(([id,n,name,grp,lay,dig,add,sub,near,desc])=>({id:"st_"+id,key:id,n,name,grp,lay,dig,add,sub,near,desc}));
+export const ST_DESIGNS=[...ST_D.map(([id,n,name,grp,lay,dig,add,sub,near,desc])=>({id:"st_"+id,key:id,n,name,grp,lay,dig,add,sub,near,desc})),...TT_DESIGNS.map(d=>({...d,key:d.id,grp:"g0",lay:"tt",dig:"tt",add:"",sub:"",near:"",tt:true}))];
 export const ST_BY_ID=Object.fromEntries(ST_DESIGNS.map(d=>[d.id,d]));
 View.ST_BY_ID=ST_BY_ID; // يقرأه view.js بدون استيراد دائري
 export function stPreset(k){ return ({full:{stNoBg:false,stNoFrame:false,stNoDeco:false,stNoTitle:false,stTextOnly:false,stNoLine:false},basic:{stNoBg:false,stNoFrame:true,stNoDeco:true,stNoTitle:false,stTextOnly:false},alpha:{stNoBg:true,stNoFrame:true,stNoDeco:false,stTextOnly:false},numbers:{stNoBg:true,stNoFrame:true,stNoDeco:true,stNoTitle:true,stTextOnly:false,stNoLine:true},text:{stNoBg:true,stNoFrame:true,stNoDeco:true,stNoTitle:true,stTextOnly:true},underline:{stNoBg:true,stNoFrame:true,stNoDeco:true,stNoTitle:true,stTextOnly:false,stNoLine:false,stForceLine:true}}[k]||{}) }
@@ -198,7 +199,7 @@ function ensureStCSS(){ if(stCss||typeof document==="undefined") return; stCss=t
 let ST_UID=0;
 
 Object.assign(View.prototype,{
- applySt(w,W,H){ ensureStCSS(); const d=ST_BY_ID[w.design], e=this.el, ed=this.opts.editor, u=++ST_UID;
+ applySt(w,W,H){ if(ST_BY_ID[w.design]&&ST_BY_ID[w.design].tt) return this.applyTT(w,W,H); this.tt=null; ensureStCSS(); const d=ST_BY_ID[w.design], e=this.el, ed=this.opts.editor, u=++ST_UID;
   e.className=`wd stw ${d.id} stl-${d.lay} std-${d.dig} stn-${d.near}${w.stNoBg?" st-nobg":""}${w.stNoFrame?" st-noframe":""}${w.stNoDeco?" st-nodeco":""}${w.stNoTitle?" st-notitle":""}${w.stTextOnly?" st-textonly":""}${w.stNoLine?" st-noline":""}${w.stForceLine?" st-forceline":""}${w.stLite||this.opts.lowPerf?" st-lite":""}${w.animOn===false?" st-still":""}${ed?(" "+(w.locked?"locked":"")+(w.visible?"":" hid")+(this.opts.sel===w.id?" sel":"")):""}`;
   if(!ed) e.style.display=w.visible===false?"none":"";
   const S=e.style, set=(k,v)=>v!=null&&v!==""?S.setProperty(k,v):S.removeProperty(k), col=c=>/^#[0-9a-f]{3,8}$/i.test(c||"")?c:"";
@@ -212,7 +213,7 @@ Object.assign(View.prototype,{
   this.st={d,root:Q(".st-in"),num:Q(".st-num"),t:Q(".st-t"),days:Q(".st-days"),fx:Q(".st-fx"),notes:Q(".st-notes"),goal:Q(".st-goal"),stage:Q(".st-stage"),ln:Q(".st-ln,.st-bar b"),deco:Q(".st-deco,.st-crownsvg,.st-sigsvg"),hand:Q(".st-hand"),prg:Q(".prg"),wave:Q(".st-wave"),fill:Q(".st-fill"),cells:[...e.querySelectorAll(".st-cells i")],gems:[...e.querySelectorAll(".st-gems i")],rings:[...e.querySelectorAll(".st-rx,.st-pr")],orbits:[...e.querySelectorAll(".st-orb")],gears:[...e.querySelectorAll(".st-gear")],lights:[...e.querySelectorAll(".st-lights i")],sandT:Q(".st-sandT"),sandB:Q(".st-sandB"),ecg:Q(".st-ecg"),flame:Q(".st-flame"),moon:Q(".st-moon"),sun:Q(".st-sun"),dot:Q(".st-dot"),units:[],last:"",best:null,grp:null};
   this.stLast=null; this.stFc="" },
  /** التحديث كل ربع ثانية من مصدر الوقت المركزي */
- refreshSt(src){ const q=this.st, w=this.w; if(!q||!src||!src.C) return; const s=(this.opts.stPreview&&this.opts.stPreview.s)||src.C.subathon; if(!s) return;
+ refreshSt(src){ if(this.tt) return this.refreshTT(src); const q=this.st, w=this.w; if(!q||!src||!src.C) return; const s=(this.opts.stPreview&&this.opts.stPreview.s)||src.C.subathon; if(!s) return;
   const now=Date.now()+(src.skew||0), ms=remaining(s,now)+(this.opts.stPreview?this.opts.stPreview.off||0:0), o={fmt:w.stFmt||"hms",showD:w.stShowD,showH:w.stShowH,showM:w.stShowM,showS:w.stShowS};
   const U=stUnits(ms,o), key=U.words||U.u.map(x=>x.v).join(":");
   if(key!==q.last){ const prev=q.last; q.last=key;
@@ -248,10 +249,10 @@ Object.assign(View.prototype,{
   else if(d.dig==="float"&&u.dataset.k==="s") v.animate([{transform:"translateY(-30%)",opacity:0},{transform:"none",opacity:1}],{duration:380,easing:"ease-out"});
   else if(u.dataset.k!=="s"||this.el.classList.contains("st-fc-last")) v.animate([{transform:"translateY(-25%)",opacity:0},{transform:"none",opacity:1}],{duration:320,easing:"ease-out"}) },
  /** تغيّر الوقت (زيادة/نقصان) — يُجمّع المتتالي في إشعار واحد (لا تراكم)، والوقت نفسه من الخادم */
- stDeltaFx(log){ const q=this.st, w=this.w; if(!q||!log||!log.deltaMs||this.opts.stPreview) return; if(w.stFxOn===false||w.effects===false&&w.stFxOn==null) return; const G=q.grp||(q.grp={ms:0,n:0,user:"",t:0});
+ stDeltaFx(log){ if(this.tt) return this.ttDelta(log); const q=this.st, w=this.w; if(!q||!log||!log.deltaMs||this.opts.stPreview) return; if(w.stFxOn===false||w.effects===false&&w.stFxOn==null) return; const G=q.grp||(q.grp={ms:0,n:0,user:"",t:0});
   G.ms+=+log.deltaMs; G.n++; if(log.user) G.user=log.user; if(G.t) return;
   G.t=setTimeout(()=>{ const ms=G.ms, n=G.n, user=G.user; q.grp=null; this.stPlayDelta(ms,user,n) },Math.max(150,+w.stGroupMs||300)) },
- stPlayDelta(ms,user,n){ const q=this.st, w=this.w, d=q.d; if(!q) return; const tier=stTier(w,ms), c={d:Math.round(900/(+w.animSpeed||1)),p:Math.max(.3,Math.min(1.8,(+w.stFxPower||1)*(1+(tier-1)*.2))),lite:this.el.classList.contains("st-lite")||(typeof window!=="undefined"&&!!window.__arshExplore)};
+ stPlayDelta(ms,user,n){ if(this.tt) return this.ttDelta({deltaMs:ms}); const q=this.st, w=this.w, d=q.d; if(!q) return; const tier=stTier(w,ms), c={d:Math.round(900/(+w.animSpeed||1)),p:Math.max(.3,Math.min(1.8,(+w.stFxPower||1)*(1+(tier-1)*.2))),lite:this.el.classList.contains("st-lite")||(typeof window!=="undefined"&&!!window.__arshExplore)};
   const still=this.el.classList.contains("st-still");
   if(!still){ try{ (ms>0?ST_ADD[d.add]:ST_SUB[d.sub]||ST_SUB.dim)(q,c) }catch(e){} if(ms>0&&tier>=3) try{ (tier===4?ST_ADD.rippleRings:ST_ADD.haloPulse)(q,c) }catch(e){} }
   if(w.stNote!==false){ const b=document.createElement("div"); b.className=`st-note ${ms<0?"neg":"pos"} tier${tier}`; b.innerHTML=`<b>${esc(stDelta(ms))}${n>1?` <small>×${n}</small>`:""}</b>${w.stDonor!==false&&user?`<span>${esc(user)}</span>`:""}`; q.notes.appendChild(b); while(q.notes.children.length>3) q.notes.firstChild.remove(); setTimeout(()=>b.remove(),Math.max(1200,(+w.stNoteSec||3)*1000)) }

@@ -44,8 +44,10 @@ export class View{
   Object.assign(e.style,{left:w.x*cv.w+"px",top:w.y*cv.h+"px",width:W+"px",height:Hh+"px",zIndex:w.z,opacity:w.opacity});
   e.style.rotate=w.rot?(+w.rot)+"deg":"";
   e.dataset.id=w.id;
-  if(w.type==="subathon"&&View.ST_BY_ID&&View.ST_BY_ID[w.design]){ this.q=null; this.applySt(w,W,Hh); return } // مؤقت السابثون V3
-  this.st=null;
+  if(w.type==="subathon"&&View.ST_BY_ID&&View.ST_BY_ID[w.design]){ this.q=null; this.libT=null; this.applySt(w,W,Hh); return } // مؤقت السابثون V3
+  if((w.type==="duration"||w.type==="timer")&&View.ST_BY_ID&&View.ST_BY_ID[w.design]&&this.applyLibTimer){ this.applyLibTimer(w,W,Hh); return } // المكتبة المركزية للمؤقتات
+  this.libT=null;
+  this.st=null; this.tt=null;
   const fx=w.effects&&(this.opts.globalFx!==false);
   const shape=ckLike?"ck-"+d.shape+(w.type==="donGoal"?" dgoal":""):chipLike?"so-"+(w.type==="donTicker"?"socialBar":w.type==="donLatest"||w.type==="donAlert"?"social "+w.type:w.type):T.board?"sh-"+d.shape:"sh-single";
   e.className=`wd ${ckLike?"ck":chipLike?"sw":"ds"}-${d.id} ${shape} t-${w.type} an-${w.anim} f-${w.font||"default"}${fx?"":" no-fx"}${this.opts.editor?(" "+(w.locked?"locked":"")+(w.visible?"":" hid")+(this.opts.sel===w.id?" sel":"")):""}`;
@@ -133,6 +135,7 @@ export class View{
   if(t.bot) return;
   if(t.abox) return;
   if(t.fc) return this.refreshFc(src,silent);
+  if(this.libT&&(w.type==="duration"||w.type==="timer")) return this.refreshLibTimer(src);
   if(t.du) return this.refreshDur(src);
   if(t.sb) return this.refreshSb(src);
   if(t.snd) return;
@@ -144,7 +147,7 @@ export class View{
   if(t.dt) return this.refreshDt(src,silent);
   if(t.dc) return this.refreshDc(src,silent);
   if(t.d5) return this.refreshD5(src,silent);
-  if(t.clock&&this.st) return this.refreshSt(src);
+  if(t.clock&&(this.st||this.tt)) return this.refreshSt(src);
   if(t.clock) return this.refreshClock(src);
   if(w.type==="donGoal") return this.refreshGoal(src,silent);
   if(CHIP_TYPES.has(w.type)) return this.refreshDonChip(src);
@@ -379,6 +382,7 @@ export class View{
   q.rs.querySelector(".rs-nm").textContent=top.n; q.rs.querySelector(".rs-v").textContent=fmtDelta(top.ms);
   const av=q.rs.querySelector(".rs-av"); av.style.backgroundImage=top.av?`url("${String(top.av).replace(/"/g,"")}")`:""; av.textContent=top.av?"":(top.n||"?").slice(0,1) }
  timeFx(log){
+  if(this.tt){ if(this.w.sound&&log.deltaMs>0&&!this.opts.editor&&!this.opts.mute&&!this.opts.stPreview) chime(); return this.ttDelta(log) }
   if(this.st){ if(this.w.sound&&log.deltaMs>0&&!this.opts.editor&&!this.opts.mute&&!this.opts.stPreview) chime(); return this.stDeltaFx(log) }
   if(!this.q||!log.deltaMs) return;
   const fx=!this.el.classList.contains("no-fx");

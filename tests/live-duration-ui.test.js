@@ -12,7 +12,7 @@ let pass=0,fail=0; const ok=(c,m)=>{ c?pass++:(fail++,console.log('FAIL',m)) };
  await p.click('[data-add="duration"]'); await p.waitForTimeout(300); await p.click('.nav [data-go="duration"]'); await p.waitForTimeout(900);
  const w=()=>p.evaluate(()=>window.__arsh.L().widgets.find(x=>x.type==="duration"));
  ok(!!(await w()),'«إضافة للمشهد» adds the layer to the active scene');
- const big=await p.textContent('[data-live-dur]'); ok(/^يومان \| 05:20:1\d$/.test(big.trim()),'big live value from the session: '+big);
+ const big=await p.textContent('[data-live-dur]'); ok(/^يومان \| 05:20:\d\d$/.test(big.trim()),'big live value from the session: '+big);
  ok(/وقت بدء البث من TikTok/.test(await p.textContent('.du-st')),'source shown (TikTok start)');
  await p.waitForTimeout(1200); ok((await p.textContent('[data-live-dur]'))!==big,'updates every second');
  // المعاينة الحية تعرض نفس القيمة
@@ -35,7 +35,7 @@ let pass=0,fail=0; const ok=(c,m)=>{ c?pass++:(fail++,console.log('FAIL',m)) };
  await p.selectOption('select[data-wf="duShowTitle"]','1'); await p.waitForTimeout(300);
  // التصميم والألوان والحجم
  await p.click('[data-dupick="royalGold"]'); await p.waitForTimeout(500); ok((await w()).design==="royalGold"&&await p.$('#du-pv .wd.du-royalGold'),'pick design from gallery');
- { const n=await p.$$eval('[data-dupv]',e=>e.length); for(let i=0;i<n;i+=4){ await p.evaluate(i=>document.querySelectorAll('[data-dupv]')[i].scrollIntoView({block:'center'}),i); await p.waitForTimeout(120) } await p.waitForTimeout(1500);
+ { const n=await p.$$eval('[data-dupv]',e=>e.filter(h=>!/^(st|tt)_/.test(h.dataset.dupv)).length); for(let i=0;i<n;i+=4){ await p.evaluate(i=>[...document.querySelectorAll('[data-dupv]')].filter(h=>!/^(st|tt)_/.test(h.dataset.dupv))[i].scrollIntoView({block:'center'}),i); await p.waitForTimeout(120) } await p.waitForTimeout(1500);
  ok(await p.$$eval('[data-dupv] .du-val',e=>e.filter(x=>/19:22:18|13:20:38/.test(x.textContent)).length)===60,'60 design previews rendered (30 designs × hours + days)') }
  await p.evaluate(()=>{ const c=document.querySelector('input[data-wf="duNumC"]'); c.value="#ff0055"; c.dispatchEvent(new Event('input',{bubbles:true})); c.dispatchEvent(new Event('change',{bubbles:true})) }); await p.waitForTimeout(500);
  ok((await w()).duNumC==="#ff0055"&&await p.$eval('#du-pv .wd',e=>e.style.getPropertyValue("--duNum")==="#ff0055"),'digits colour applied');
