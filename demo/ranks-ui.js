@@ -42,7 +42,7 @@ function rkDesignsOpen(src){ const w=rkW(src); S.rkPick={src,vals:rkVals(w),sel:
   <b class="rk-sub">الاتجاه</b><div class="seg">${[["rtl","يمين"],["ltr","يسار"]].map(([v,t])=>`<button class="btn xs ${S.rkPick.vals.rkDir===v?"on":""}" data-rkpv2="rkDir" data-v="${v}">${t}</button>`).join("")}</div>
   <b class="rk-sub">اتجاه القائمة</b><div class="seg">${[["v","عمودي"],["h","أفقي"]].map(([v,t])=>`<button class="btn xs ${S.rkPick.vals.rkOrient===v?"on":""}" data-rkpv2="rkOrient" data-v="${v}">${t}</button>`).join("")}</div>
   <div class="row" style="gap:8px;margin-top:14px"><button class="btn pri" data-rkx="pickSave" data-s="${src}">💾 حفظ</button><button class="btn" data-close>إلغاء</button></div></div>`);
- m.classList.add("rk-m"); requestAnimationFrame(()=>dpvObserve("rkold","[data-rkdpv]",h=>{ const d=list.find(x=>x.id===h.dataset.rkdpv); if(!d) throw new Error("design id"); rkStage(h,{type:"rank",id:"rkpv_"+d.id,...RK_DEFAULT,...rkPresetVals(d),rkDesign:d.id,rkD:"",rkLegacy:1,rkSrc:src},960,420,{rkDemo:true}) },kitUnmountPv,{hover:true})) }
+ m.classList.add("rk-m"); requestAnimationFrame(()=>dpvObserve("rkold","[data-rkdpv]",h=>{ const d=list.find(x=>x.id===h.dataset.rkdpv); if(!d) throw new Error("design id"); rkStage(h,d.v17?{type:"rank",id:"rkpv_"+d.id,...RK_DEFAULT,...rkPresetVals(d),rkDesign:d.id,rkLegacy:0,rkSrc:src}:{type:"rank",id:"rkpv_"+d.id,...RK_DEFAULT,...rkPresetVals(d),rkDesign:d.id,rkD:"",rkLegacy:1,rkSrc:src},960,420,{rkDemo:true}) },kitUnmountPv,{hover:true})) }
 /* ---------- معالج «اصنع الشكل بنفسك» ---------- */
 const RKW_STEPS=["الاسم","الشكل","الإطار","البنر","الاسم والعداد","المعاينة النهائية"];
 function rkWizOpen(src){ document.querySelector(".rk-m")&&document.querySelector(".rk-m").remove(); const w=rkW(src); S.rkWiz={src,step:0,name:"",vals:rkVals(w)};
@@ -71,7 +71,7 @@ function rkWizPv(){ const Z=S.rkWiz, h=document.querySelector("[data-rkwpv]"); i
 function rkWizSet(k,v){ const Z=S.rkWiz; if(!Z) return; Z.vals[k]=v; if(k==="rkCrown") Z.vals.rkCrownImg=""; if(k==="rkShape"){ Z.vals.rkN=v==="podium"?Math.min(Z.vals.rkN,5):Math.max(Z.vals.rkN,3) } rkWizRender() }
 
 document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-rkx],[data-rkpick],[data-rkn],[data-rkpv2],[data-rkwz],[data-rkset],[data-rkwn]"); if(!b) return; const d=b.dataset;
- if(d.rkpick){ const P=S.rkPick; if(!P) return; const des=[...rksDesigns(),...RK_PRESETS].find(x=>x.id===d.rkpick); if(!des) return; const keep={rkN:P.vals.rkN,rkDir:P.vals.rkDir,rkOrient:P.vals.rkOrient}; P.vals={...RK_DEFAULT,...rkPresetVals(des),...keep}; P.vals.rkN=Math.min(P.vals.rkN,P.vals.rkShape==="podium"?5:10); P.sel=des.id; document.querySelectorAll("[data-rkpick]").forEach(x=>x.classList.toggle("on",x===b)); const nv=document.querySelector("[data-rknv]"); if(nv) nv.textContent=P.vals.rkN; const mx=document.querySelector("[data-rknmax]"); if(mx) mx.textContent="الحد الأقصى لهالتصميم: "+(P.vals.rkShape==="podium"?5:10); return }
+ if(d.rkpick){ const P=S.rkPick; if(!P) return; const des=[...rksDesigns(),...RK_PRESETS].find(x=>x.id===d.rkpick); if(!des) return; const keep={rkN:P.vals.rkN,rkDir:P.vals.rkDir,rkOrient:P.vals.rkOrient}; P.vals=des.v17?{...RK_DEFAULT,...rkPresetVals(des)}:{...RK_DEFAULT,...rkPresetVals(des),...keep}; if(!des.v17) P.vals.rkN=Math.min(P.vals.rkN,P.vals.rkShape==="podium"?5:10); P.v17=!!des.v17; P.sel=des.id; document.querySelectorAll("[data-rkpick]").forEach(x=>x.classList.toggle("on",x===b)); const nv=document.querySelector("[data-rknv]"); if(nv) nv.textContent=P.vals.rkN; const mx=document.querySelector("[data-rknmax]"); if(mx) mx.textContent="الحد الأقصى لهالتصميم: "+(P.vals.rkShape==="podium"?5:10); return }
  if(d.rkn){ const P=S.rkPick; P.vals.rkN=Math.max(1,Math.min(P.vals.rkShape==="podium"?5:10,(+P.vals.rkN||3)+(+d.rkn))); document.querySelector("[data-rknv]").textContent=P.vals.rkN; return }
  if(d.rkpv2){ S.rkPick.vals[d.rkpv2]=d.v; b.parentElement.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b)); return }
  if(d.rkset!==undefined&&S.rkWiz) return rkWizSet(d.rkset,d.v);
@@ -86,8 +86,8 @@ document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closes
  const src=d.s, a=d.rkx;
  if(a==="designs") return r6GalleryOpen(src);
  if(a==="motion") return L7_BY_ID[rkW(src).rkD]?l7SettingsOpen(src):afSettingsOpen(src);
- if(a==="wizard") return rkWizOpen(src);
- if(a==="pickSave"){ const P=S.rkPick, w=rkW(src); Object.assign(w,P.vals,{rkDesign:P.sel,rkSrc:src}); if(!kitReal(w)) return; rkUrlRefresh(src); document.querySelector(".rk-m")&&document.querySelector(".rk-m").remove(); rkRemount(src); return toast("✓ طُبّق التصميم — "+RK_SOURCES[src].label) }
+ if(a==="wizard") return rkbOpen(src);
+ if(a==="pickSave"){ const P=S.rkPick, w=rkW(src); if(P.v17){ for(const k of ["ck","rkFree","afR"]) delete w[k]; Object.assign(w,JSON.parse(JSON.stringify(P.vals)),{rkDesign:P.sel,rkSrc:src,rkLegacy:0}) } else { delete w.rkLay; Object.assign(w,P.vals,{rkDesign:P.sel,rkSrc:src,rkD:"",rkLegacy:1}) } if(!kitReal(w)) return; rkUrlRefresh(src); document.querySelector(".rk-m")&&document.querySelector(".rk-m").remove(); rkRemount(src); return toast("✓ طُبّق التصميم — "+RK_SOURCES[src].label) }
  if(a==="save"){ if(!kitReal(rkW(src))) return; rkUrlRefresh(src); return toast("✓ حُفظ — "+RK_SOURCES[src].label) }
  if(a==="demo"){ const w=rkW(src); send({t:"kitdemo",wid:w.id,ev:{type:"rankdemo",user:{name:"demo"}}}); return toast("▶ تجربة 12 ثانية — بيانات وهمية لا تُحفظ") }
  if(a==="copy"){ const w=rkW(src); if(!kitIsReal(w)&&!kitReal(w)) return; rkUrlRefresh(src); return copy(overlayURL(kitLay(),w.id)) }

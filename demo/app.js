@@ -1423,6 +1423,7 @@ function renderProps(){
  ${w.type!=="timer"&&!t.dc&&!t.d5?`<div class="fld"><label>العنوان الظاهر</label><input class="inp" data-wf="title" data-wid="${w.id}" value="${esc(w.title)}"></div>`:""}
  ${w.type==="timer"?sel("timerId","المؤقت المعروض",R.C.timers.map(x=>[x.id,x.name]),w.timerId):""}
  ${t.dc||t.d5?"":sel("design","التصميم",designsOf(w).map(d=>[d.id,d.name]),w.design)}
+ ${t.board||t.pro||w.type==="rank"||w.type==="lb"?`<button class="btn sm pri" data-ckstudio="${w.id}" style="margin:4px 0 8px">🎨 تخصيص الألوان (كل العناصر ولكل مركز)</button>`:""}
  ${t.board?`<div class="grid g2" style="gap:8px">${sel("topN","المراكز",TOPNS.map(n=>[n,n===1?"الأول فقط":"أفضل "+n]),w.topN)}${sel("showTitle","العنوان",[["1","ظاهر"],["0","مخفي"]],w.showTitle?"1":"0")}</div>`:""}
  ${ck&&!ST_BY_ID[w.design]?`<div class="grid g2" style="gap:8px">${sel("showTitle","العنوان",[["1","ظاهر"],["0","مخفي"]],w.showTitle?"1":"0")}${sel("showSub","سطر الحالة",[["1","ظاهر"],["0","مخفي"]],w.showSub?"1":"0")}</div>${sel("font","شكل الأرقام والخط",FONTS,w.font)}`:""}
  ${w.type==="subathon"?sel("sound","صوت عند إضافة الوقت",[["1","مفعّل"],["0","متوقف"]],w.sound?"1":"0"):""}

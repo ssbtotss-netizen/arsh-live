@@ -12242,7 +12242,7 @@ const RK_PRESETS=[
  {id:"kingFlame",name:"شعلة الملك",rkShape:"podium",rkFrame:"fire",rkCrown:"red",rkEdge:"glow",rkPlate:"ribbon",rkPlateC:"#b45309",rkPlateC2:"#7c2d12",rkColor:"#f97316",rkN:3},
  {id:"galaxyPod",name:"المجرّة",rkShape:"podium",rkFrame:"galaxy",rkCrown:"wings",rkEdge:"rgb",rkPlate:"glass",rkPlateC:"#1e1b4b",rkPlateC2:"#312e81",rkColor:"#818cf8",rkN:5},
 ];
-function rkPresetVals(p){ const o={...RK_DEFAULT}; delete o.rkSrc; for(const k of Object.keys(RK_DEFAULT)) if(k!=="rkSrc"&&p[k]!==undefined) o[k]=p[k]; return o }
+function rkPresetVals(p){ if(p&&p.v17){ const o={...p}; delete o.id; delete o.name; delete o.v17; delete o.rkSrc; return o } const o={...RK_DEFAULT}; delete o.rkSrc; for(const k of Object.keys(RK_DEFAULT)) if(k!=="rkSrc"&&p[k]!==undefined) o[k]=p[k]; return o }
 
 const DEMO_N=["نورة","فهد","سارة","عبدالله","ريم","خالد","هيا","تركي","لمى","سعود"];
 function rkDemoRows(src,n){ return DEMO_N.slice(0,n).map((nm,i)=>({k:"d"+i,name:nm,av:avatar(nm),v:src==="likes"?[526000,520000,434000,98000,61000,40200,33000,21000,12000,9000][i]:src==="shares"?[320,190,135,90,64,40,33,21,12,9][i]:[13000,7600,5400,2100,900,640,330,210,120,90][i]})) }
@@ -12646,8 +12646,8 @@ function r6Audit(list){ list=list||R6_DESIGNS; const dup=[]; for(let i=0;i<list.
 /** تصاميم قديمة ← بديل V5 (للنقل الآمن بدون كسر الروابط) */
 const R6_LEGACY={def:"r6_aBare",purpleList:"r6_aUnderline",royalBlue:"r6_gHolo",cloudKingdom:"r6_rMedallion",pinkSport:"r6_kPodium3d",forestGuard:"r6_rCourt",amethyst:"r6_rLaurel",desertRose:"r6_sRose",snowList:"r6_sGlass",boltList:"r6_gGlitch",kingFlame:"r6_kTrophy",galaxyPod:"r6_kB6O6"};
 
-const R6_DEMO_N=["نورة","فهد","سارة","عبدالله","ريم","خالد","هيا","تركي","لمى","سعود"];
-function r6Demo(n,src,shuffle){ const base=src==="likes"?[526000,520000,434000,98000,61000,40200,33000,21000,12000,9000]:src==="shares"?[320,190,135,90,64,40,33,21,12,9]:[13000,7600,5400,2100,900,640,330,210,120,90]; let rows=R6_DEMO_N.slice(0,n).map((nm,i)=>({k:"d"+i,name:nm,av:avatar(nm),v:base[i]}));
+const R6_DEMO_N=["نورة","فهد","سارة","عبدالله","ريم","خالد","هيا","تركي","لمى","سعود","جود","ناصر","شهد","فيصل","دانة","بدر","رهف","ماجد","غلا","زياد"];
+function r6Demo(n,src,shuffle){ const base=src==="likes"?[526000,520000,434000,98000,61000,40200,33000,21000,12000,9000]:src==="shares"?[320,190,135,90,64,40,33,21,12,9]:[13000,7600,5400,2100,900,640,330,210,120,90]; let rows=R6_DEMO_N.slice(0,n).map((nm,i)=>({k:"d"+i,name:nm,av:avatar(nm),v:base[i]??Math.max(1,Math.round(base[9]*Math.pow(.82,i-9)))}));
  if(shuffle){ rows=rows.map(r=>({...r,v:Math.round(r.v*(0.4+((shuffle*7919+r.k.charCodeAt(1)*131)%100)/60))})); rows.sort((a,b)=>b.v-a.v) } return rows }
 const r6Fmt=v=>v>=1e6?(v/1e6).toFixed(v>=1e7?0:1).replace(/\.0$/,"")+"M":v>=1e4?Math.round(v/1e3)+"K":v>=1e3?(v/1e3).toFixed(1).replace(/\.0$/,"")+"K":String(Math.round(v));
 const R6_IC={heart:'<svg viewBox="0 0 24 22"><path fill="#ff3d71" d="M12 21s-9-5.6-9-12A5 5 0 0 1 12 5a5 5 0 0 1 9 4c0 6.4-9 12-9 12z"/></svg>',coin:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#f6c94a"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="#b7791f" stroke-width="1.6"/></svg>',share:'<svg viewBox="0 0 24 24"><path fill="#38bdf8" d="M14 4v4C6 9 3 14 2 20c3-4 7-6 12-6v4l8-7z"/></svg>',money:'<svg viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="3" fill="#22c55e"/><circle cx="12" cy="12" r="4" fill="#bbf7d0"/></svg>'};
@@ -12684,22 +12684,24 @@ const R6_DECO={
 function r6Rank(d,i){ const n=i+1; if(d.comp==="arcade") return String(n).padStart(2,"0")+"."; if(d.comp==="timing"||d.comp==="scoreboard") return "P"+n; if(d.comp==="credits") return ""; if(d.comp==="num3d") return String(n); return n<=3&&["laurel","throne","trophy","podium3d","f1podium","medals","wings"].includes(d.comp)?["١","٢","٣"][i]:String(n) }
 
 Object.assign(View.prototype,{
- applyR6(w,W,H){ ensureR6CSS(); ensureAfCSS(); const d=R6_BY_ID[w.rkD], e=this.el, ed=this.opts.editor, n=Math.max(1,Math.min(d.maxN,+w.rkN||Math.min(5,d.maxN)));
+ applyR6(w,W,H){ ensureR6CSS(); ensureAfCSS(); const d0=R6_BY_ID[w.rkD], e=this.el, ed=this.opts.editor, C=w.rkLay&&R6_LAYS[w.rkLay]?R6_LAYS[w.rkLay]:null, d=C?{...d0,dist:C.dist||"abs"}:d0, n=Math.max(1,Math.min(C?20:d.maxN,+w.rkN||Math.min(5,d.maxN)));
   const q=w.rkQ||"premium";
-  e.className=`wd rk r6 r6-${d.key} r6-c-${d.comp} r6-l-${d.dist} r6-f-${d.font} q-${q}${w.afStill?" r6-still":""}${w.afReact?" r6-react":""}${ed?(" "+(w.locked?"locked":"")+(w.visible?"":" hid")+(this.opts.sel===w.id?" sel":"")):""}`;
+  e.className=`wd rk r6 r6-${d.key} r6-c-${d.comp} r6-l-${d.dist} r6-f-${d.font} q-${q}${C?r6CustomCls(w,C):""}${w.afStill?" r6-still":""}${w.afReact?" r6-react":""}${ed?(" "+(w.locked?"locked":"")+(w.visible?"":" hid")+(this.opts.sel===w.id?" sel":"")):""}`;
   if(!ed) e.style.display=w.visible===false?"none":"";
   const S=e.style, c=x=>/^#[0-9a-f]{3,8}$/i.test(x||"")?x:"", set=(k,v)=>v!=null&&v!==""?S.setProperty(k,v):S.removeProperty(k);
   const pod=d.dist==="podium", row=d.dist==="row"||d.dist==="grid", N=n;
   const rowsG=Math.ceil(N/2), wf={pedestal:1.6,hrow:1.8,medallion:2.2,arches:2.3,prismTiles:2.6,holo:2.4,pearlString:2.2,mirror:1.9,filmstrip:2.3,flare:2,medals:2.4,bare:1.8}[d.comp]||2.1;
   const u=pod?Math.min(H*.26,W/(N*1.7+.6)):d.dist==="grid"?Math.min(H/(rowsG*2.8+.6),W/5.6):row?Math.min(H*.3,W/(N*wf+.4)):d.dist==="circle"?Math.min(H,W)*.15:d.dist==="stack"?Math.min(H/(N*1.05+.8),W*.12):Math.min(H/(N*1.5+.6),W*.13);
-  set("--u",u*(+w.rkScale||1)+"px"); set("--rc",c(w.rkColor)); set("--rnc",c(w.rkNameC)); set("--rvc",c(w.rkValC)); set("--as",String(1/(+w.afSpeed||1))); set("--ag",String(+w.afGlow||1)); set("--afd",(w.afDist!=null&&w.afDist!==""?+w.afDist:14)+"%"); set("--afo",w.afOp!=null&&w.afOp!==""?String(w.afOp):"");
+  const uu=C?r6CustomU(w,C,n,W,H):u; set("--u",uu*(+w.rkScale||1)+"px"); if(C){ set("--gs",String(w.rkGap!=null&&w.rkGap!==""?+w.rkGap:1)); set("--avs",String(+w.rkAvS||1)); set("--frs",String(+w.rkFrS||1)); set("--r6w",String(+w.rkWd||1)); set("--rows",String(C.rows||2)) } else ["--gs","--avs","--frs","--r6w","--rows"].forEach(k=>S.removeProperty(k)); set("--rc",c(w.rkColor)); set("--rnc",c(w.rkNameC)); set("--rvc",c(w.rkValC)); set("--as",String(1/(+w.afSpeed||1))); set("--ag",String(+w.afGlow||1)); set("--afd",(w.afDist!=null&&w.afDist!==""?+w.afDist:14)+"%"); set("--afo",w.afOp!=null&&w.afOp!==""?String(w.afOp):"");
   set("--rns",String(+w.rkNameS||1)); set("--rvs",String(+w.rkValS||1));
   const HEAD=["scoreboard","timing","arcade","credits"].includes(d.comp);
   e.innerHTML=`<div class="r6-in" dir="${w.rkDir==="ltr"?"ltr":"rtl"}">${HEAD?"":R6_DECO[d.comp]||""}<div class="r6-list">${HEAD?R6_DECO[d.comp]:""}</div><div class="r6-fx"></div></div>${ed?'<div class="rh"></div><div class="lockb">🔒</div>':""}`;
-  this.r6={d,n,list:e.querySelector(".r6-list"),fx:e.querySelector(".r6-fx"),els:new Map(),vals:new Map(),top:null,key:""}; afWatch(e) },
+  this.r6={d,n,C,u:uu*(+w.rkScale||1),list:e.querySelector(".r6-list"),fx:e.querySelector(".r6-fx"),els:new Map(),vals:new Map(),top:null,key:""}; afWatch(e) },
  /** صفوف القائمة (حقيقية أو تجربة) — نفس دالة الإصدار السابق */
- r6Rows(src){ const w=this.w, R=this.r6; if(this.rkDemoUntil>Date.now()||this.opts.rkDemo) return r6Demo(R.n,w.rkSrc,this.r6Shuffle||0); return (this.rkRowsFn?this.rkRowsFn(w,src):[]).slice(0,R.n) },
- refreshR6(src,force){ const R=this.r6; if(!R) return; const w=this.w, d=R.d, rows=this.r6Rows(src); const key=rows.map(r=>r.k+":"+r.v).join("|"); if(key===R.key&&!force) return; R.key=key;
+ r6Rows(src){ const w=this.w, R=this.r6; if(this.rkDemoUntil>Date.now()||this.opts.rkDemo) return r6Demo(R.n,w.rkSrc,this.r6Shuffle||0); const rows=(this.rkRowsFn?this.rkRowsFn(w,src):[]).slice(0,R.n);
+  // المراكز الفارغة (V17): إخفاء / إظهار فارغة / «بانتظار المنافس»
+  if(R.C&&w.rkEmpty&&w.rkEmpty!=="hide") for(let i=rows.length;i<R.n;i++) rows.push({k:"_e"+i,name:w.rkEmpty==="wait"?"بانتظار المنافس":"",av:"",v:0,emp:true}); return rows },
+ refreshR6(src,force){ const R=this.r6; if(!R) return; const w=this.w, d=R.d, rows=this.r6Rows(src); const key=rows.map(r=>r.k+":"+r.v).join("|")+(R.C?"|"+JSON.stringify(w.rkFree||0):""); if(key===R.key&&!force) return; R.key=key;
   const L=R.list; if(!rows.length){ L.innerHTML=`<div class="r6-empty">بانتظار أول تفاعل</div>`; R.els.clear(); R.top=null; return } const em=L.querySelector(".r6-empty"); if(em) em.remove();
   const before=new Map(); for(const [k,el] of R.els) before.set(k,el.getBoundingClientRect());
   const ic=R6_IC[w.rkSrc==="likes"?"heart":w.rkSrc==="shares"?"share":w.rkSrc==="don"?"money":"coin"], seen=new Set(), still=this.el.classList.contains("r6-still");
@@ -12708,7 +12710,7 @@ Object.assign(View.prototype,{
    const avw=el.querySelector(".r6-avw"), avKey=fr+"|"+shape+"|"+(r.av||"");
    if(avw.dataset.k!==avKey){ avw.dataset.k=avKey; avw.innerHTML=fr==="none"&&d.comp==="textOnly"?"":afHTML(fr==="none"?"":fr,esc(r.av||avatar(r.name||"?")),{shape}); const im=avw.querySelector("img"); if(im) im.onerror=()=>{ im.onerror=null; im.src=avatar(String(r.name||"?")) } }
    el.querySelector(".r6-nm").textContent=String(r.name||"").slice(0,24);
-   el.querySelector(".r6-rk").textContent=r6Rank(d,i); el.dataset.r=String(i+1); el.style.setProperty("--i",String(i)); el.style.order=String(i); el.className=`r6-it r6-p${i+1}${i===0?" first":""}`;
+   el.querySelector(".r6-rk").textContent=r6Rank(d,i); el.dataset.r=String(i+1); el.style.setProperty("--i",String(i)); el.style.order=String(i); el.className=`r6-it r6-p${i+1}${i===0?" first":""}${r.emp?" r6-emp":""}`; if(R.C) this.r6Place(el,i,rows.length);
    const top=rows[0].v||1; el.querySelector(".r6-bar b").style.transform=`scaleX(${Math.max(.04,Math.min(1,r.v/top))})`;
    const em2=el.querySelector(".r6-v em"), old=R.vals.has(r.k)?R.vals.get(r.k):r.v; R.vals.set(r.k,r.v); const gap=d.data==="gap"&&i>0?"+"+r6Fmt(top-r.v):null;
    if(gap!=null) em2.textContent=gap; else if(old!==r.v&&!still&&!el.__new) this.r6Count(em2,old,r.v); else em2.textContent=r6Fmt(r.v);
@@ -12718,6 +12720,12 @@ Object.assign(View.prototype,{
   if(!still) for(const [k,el] of R.els){ const b=before.get(k); if(el.__new){ el.__new=false; this.r6Enter(el,+el.dataset.r-1); continue } if(!b) continue; const a=el.getBoundingClientRect(), dx=b.left-a.left, dy=b.top-a.top; if(Math.abs(dx)<1&&Math.abs(dy)<1) continue; this.r6Move(el,dx,dy,b.top>a.top) }
   else for(const el of R.els.values()) el.__new=false;
   const topK=rows[0].k; if(R.top&&R.top!==topK&&!still) this.r6Lead(R.els.get(topK)); R.top=topK },
+ /** V17: موضع وحجم كل مركز في التخطيطات المخصصة + إزاحة العناصر (الترتيب الحر) */
+ r6Place(el,i,count){ const R=this.r6, w=this.w, C=R.C, N=w.rkEmptyKeep===false?count:R.n; const sc=i===0?(+w.rkF1||1):i<3?(+w.rkF23||1):1; el.style.setProperty("--u",(R.u*sc)+"px");
+  if(C.abs){ const p=r6Pos(w.rkLay,i,Math.max(N,i+1),w.rkFree); el.style.left=p[0]+"%"; el.style.top=p[1]+"%" } else { el.style.left=""; el.style.top="" }
+  const F=w.rkFree&&w.rkFree.el||{}, A=F.all||{}, Rk=(F.r||{})[i+1]||{};
+  for(const [k,sel] of [["av",".af"],["nm",".r6-nm"],["v",".r6-v"],["rk",".r6-rk"],["cr",".r6-crown"]]){ const t=Rk[k]||A[k]; const x=el.querySelector(sel); if(!x) continue; x.style.transform=t?`translate(${(+t[0]||0)}em,${(+t[1]||0)}em) scale(${+t[2]||1})`:"" }
+  let cr=el.querySelector(".r6-crown"); const want=w.rkCrownOn&&i<(+w.rkCrownN||1); if(want&&!cr){ cr=document.createElement("i"); cr.className="r6-crown"; el.appendChild(cr) } if(cr){ if(!want) cr.remove(); else { const st=w.rkCrownS||"gold", key=st+i; if(cr.dataset.k!==key){ cr.dataset.k=key; cr.innerHTML=R6_CROWNS[st]?R6_CROWNS[st](i):R6_CROWNS.gold(i) } } } },
  r6Frame(i,r){ const w=this.w, d=this.r6.d; if(w.afEvo){ const T=Array.isArray(w.afEvoT)&&w.afEvoT.length===9?w.afEvoT:(w.rkSrc==="likes"?[0,1e3,5e3,1e4,5e4,1e5,5e5,1e6,5e6]:[0,100,500,1e3,5e3,1e4,5e4,1e5,5e5]); let s=0; T.forEach((t,k)=>{ if(r.v>=+t) s=k }); return AF_EVO[s][1] }
   const R=w.afR||{}; const pick=R[i+1]; if(pick&&(AF_BY_ID[pick]||pick==="none")) return pick; return d.frames[Math.min(i,2)]||"none" },
  r6Count(el,a,b){ clearInterval(el.__t); const t0=performance.now(), dur=700; el.__t=setInterval(()=>{ const t=Math.min(1,(performance.now()-t0)/dur), e=1-Math.pow(1-t,3); el.textContent=r6Fmt(a+(b-a)*e); if(t>=1) clearInterval(el.__t) },33) },
@@ -12749,9 +12757,51 @@ Object.assign(View.prototype,{
  r6TestSupport(){ if(this.l7) return this.l7TestSupport(); this.rkDemoUntil=Date.now()+12000; const R=this.r6; if(!R.els.size) this.refreshR6(null,true); const els=[...R.els.values()]; const el=els[Math.min(els.length-1,2)]; if(el) this.r6Pulse(el,this.w.rkSrc==="likes"?300:1000) },
 });
 
+/* ====== V17 — Advanced Custom Ranking Studio: تخطيطات مستقلة عن عدد المراكز ====== */
+const R6_LAYS={vlist:{n:"قائمة عمودية",dist:"col"},hlist:{n:"قائمة أفقية",dist:"row"},hcirc:{n:"دوائر أفقية",dist:"row",circ:1},vcirc:{n:"دوائر عمودية",dist:"col",circ:1},podium:{n:"منصة تتويج",abs:1,circ:1},zig:{n:"متعرج يمين ويسار",abs:1},pyramid:{n:"ترتيب هرمي",abs:1,circ:1},grid2:{n:"شبكة من صفين",dist:"rows",rows:2},grid3:{n:"شبكة من ثلاثة صفوف",dist:"rows",rows:3},circle:{n:"ترتيب دائري",abs:1,circ:1},semi:{n:"ترتيب نصف دائري",abs:1,circ:1},free:{n:"تصميم حر",abs:1}};
+const R6_COUNTS=[1,3,5,10,15,20];
+const R6_CROWNS={gold:i=>`<svg viewBox="0 0 64 44"><defs><linearGradient id="r6cg${i}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff6c8"/><stop offset=".5" stop-color="${["#f2c443","#cfd6e2","#d08a4a"][i]||"#f2c443"}"/><stop offset="1" stop-color="${["#9a6a0c","#7a8596","#7a4a1f"][i]||"#9a6a0c"}"/></linearGradient></defs><path d="M4 38 8 10l14 14L32 4l10 20L56 10l4 28z" fill="url(#r6cg${i})" stroke="rgba(0,0,0,.35)" stroke-width="1"/><rect x="4" y="36" width="56" height="7" rx="2" fill="url(#r6cg${i})"/><circle cx="32" cy="22" r="3.5" fill="#ff3d71"/></svg>`,
+ diamond:i=>`<svg viewBox="0 0 64 44"><path d="M6 38 10 12l12 12 10-18 10 18 12-12 4 26z" fill="#bfe8ff" stroke="#fff" stroke-width="1.5" opacity=".95"/><path d="M14 30h36" stroke="#fff" stroke-width="2" opacity=".6"/><circle cx="32" cy="24" r="4" fill="#7dd3fc"/></svg>`,
+ laurel:i=>`<svg viewBox="0 0 64 44"><g fill="#e8b53c">${Array.from({length:5},(_,k)=>`<ellipse cx="${12+k*3}" cy="${34-k*6}" rx="4" ry="2" transform="rotate(-40 ${12+k*3} ${34-k*6})"/><ellipse cx="${52-k*3}" cy="${34-k*6}" rx="4" ry="2" transform="rotate(40 ${52-k*3} ${34-k*6})"/>`).join("")}</g></svg>`};
+const R6_CROWN_IDS=[["gold","تاج ذهبي"],["diamond","تاج ألماسي"],["laurel","إكليل غار"]];
+function r6CustomCls(w,C){ const H=Array.isArray(w.rkHide)?w.rkHide:[]; return ` r6-cu r6-lay-${w.rkLay}${C.circ?" r6-circ":""} r6-avp-${w.rkAvPos||"auto"} r6-rkp-${w.rkRkPos||"auto"} r6-vp-${w.rkValPos||"auto"} r6-nmp-${w.rkNmPos||"auto"} r6-crp-${w.rkCrPos||"top"} r6-al-${w.rkAlign||"center"}${+w.rkWd&&+w.rkWd!==1?" r6-wd":""}${H.map(k=>" r6-h-"+k).join("")}` }
+function r6CustomU(w,C,N,W,H){ const rh=+w.rkRowH||1, L=w.rkLay, ci=!!C.circ; let u;
+ if(C.dist==="col") u=Math.min(H/(N*(ci?2.35:1.5)+.6),W*(ci?.2:.13));
+ else if(C.dist==="row") u=Math.min(H*(ci?.3:.3),W/(N*(ci?2.7:4.9)+.4));
+ else if(C.dist==="rows"){ const R=C.rows||2, cols=Math.ceil(N/R); u=Math.min(H/(R*(ci?2.6:1.55)+.6),W/(cols*4.6+.4)) }
+ else if(L==="podium") u=Math.min(H/4.6,W/(N*2.2+.6));
+ else if(L==="zig") u=Math.min(H/(N*1.25+.6),W*.11);
+ else if(L==="pyramid"){ const k=Math.ceil((Math.sqrt(8*N+1)-1)/2); u=Math.min(H/(k*2.5+.4),W/(k*1.7+.4)) }
+ else if(L==="circle"||L==="semi") u=Math.min(W,H)*(N<=5?.12:N<=10?.085:.06);
+ else u=Math.min(H/(N*1.5+.6),W*.13);
+ return u*rh }
+/** مركز كل خانة (٪ من مساحة القائمة) */
+function r6Pos(L,i,N,free){ const fp=free&&free.pos&&free.pos[i+1]; if(L==="free"&&fp) return [+fp[0],+fp[1]];
+ if(L==="podium"){ const off=i===0?0:Math.ceil(i/2)*(i%2?-1:1), step=Math.min(22,86/Math.max(1,N)); return [50+off*step*(N>5?.9:1.1),38+Math.abs(off)*Math.min(12,48/Math.max(1,Math.ceil(N/2)))] }
+ if(L==="zig") return [i%2?30:70,(i+.5)/N*100];
+ if(L==="pyramid"){ let r=0,c=i; while(c>r){ c-=r+1; r++ } const rows=Math.ceil((Math.sqrt(8*N+1)-1)/2), inRow=Math.min(r+1,N-r*(r+1)/2); return [(c+.5)/inRow*100,(r+.5)/rows*100] }
+ if(L==="circle"){ if(i===0||N<2) return [50,50]; const k=N-1, a=-Math.PI/2+(i-1)/k*Math.PI*2; return [50+38*Math.cos(a),50+38*Math.sin(a)] }
+ if(L==="semi"){ const c=Math.floor((N-1)/2), off=i===0?0:Math.ceil(i/2)*(i%2?-1:1), slot=Math.max(0,Math.min(N-1,c+off)), a=Math.PI-(slot+.5)/N*Math.PI; return [50+44*Math.cos(a),82-62*Math.sin(a)] }
+ return [50,(i+.5)/N*100] }
+
 let r6Css=false;
 function ensureR6CSS(){ if(r6Css||typeof document==="undefined") return; r6Css=true; const s=document.createElement("style"); s.id="b6o6-r6"; s.textContent=R6_CSS; document.head.appendChild(s) }
 const R6_CSS=`
+.r6-cu .r6-list{gap:calc(var(--u)*.22*var(--gs,1))!important}.r6-cu .r6-it .af{--afz:calc(var(--u)*var(--avs,1))}.r6-cu .r6-it.first .af{--afz:calc(var(--u)*1.18*var(--avs,1))}
+.r6-cu .af-b,.r6-cu .af-f{scale:var(--frs,1)}.r6-cu.r6-wd .r6-it{min-width:calc(var(--u)*4.2*var(--r6w,1))!important}
+.r6-l-abs .r6-list{position:absolute!important;inset:4%!important;display:block!important}.r6-l-abs .r6-it{position:absolute;translate:-50% -50%;transition:left .6s cubic-bezier(.2,.8,.2,1),top .6s cubic-bezier(.2,.8,.2,1)}
+.r6-l-rows .r6-list{display:grid!important;grid-auto-flow:column;grid-template-rows:repeat(var(--rows,2),auto);gap:calc(var(--u)*.3*var(--gs,1)) calc(var(--u)*.6*var(--gs,1))!important}
+.r6-circ .r6-it{flex-direction:column!important;align-items:center;text-align:center;background:none!important;border-color:transparent!important;box-shadow:none!important;padding:0!important;min-width:0!important;backdrop-filter:none!important}.r6-circ .r6-it>.ck-m{display:none}.r6-circ .r6-tx{align-items:center!important;flex:none!important}.r6-circ .r6-nm{max-width:calc(var(--u)*2.4)}
+.r6-avp-end .r6-it{flex-direction:row-reverse}.r6-avp-top .r6-it{flex-direction:column;align-items:center}.r6-avp-top .r6-tx{align-items:center}
+.r6-vp-under .r6-tx{flex-direction:column!important}.r6-vp-end .r6-tx{flex-direction:row!important;justify-content:space-between;align-items:center;flex:1;gap:.6em}.r6-vp-inline .r6-tx{flex-direction:row!important;align-items:baseline;gap:.4em}
+.r6-nmp-after .r6-nm{order:3}.r6-rkp-end .r6-rk{order:9}.r6-rkp-over .r6-rk{position:absolute;z-index:4;top:-.15em;inset-inline-start:-.15em;min-width:1.5em;height:1.5em;display:grid;place-items:center;border-radius:50%;background:rgba(0,0,0,.6);font-size:calc(var(--u)*.2)!important}
+.r6-al-start .r6-in{justify-content:flex-start}.r6-al-end .r6-in{justify-content:flex-end}.r6-al-start .r6-list{align-items:flex-start}.r6-al-end .r6-list{align-items:flex-end}
+.r6-h-av .af,.r6-h-av .r6-avw{display:none!important}.r6-h-nm .r6-nm{display:none!important}.r6-h-v .r6-v{display:none!important}.r6-h-rk .r6-rk{display:none!important}.r6-h-ic .r6-ic{display:none!important}.r6-h-fr .af-b,.r6-h-fr .af-f{display:none!important}.r6-h-cr .r6-crown{display:none!important}
+.r6-crown{position:absolute;z-index:5;width:calc(var(--u)*.62);pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}.r6-crown svg{display:block;width:100%}
+.r6-crp-top .r6-crown{top:calc(var(--u)*-.42);inset-inline-start:calc(var(--u)*.2)}.r6-circ.r6-crp-top .r6-crown,.r6-avp-top.r6-crp-top .r6-crown{inset-inline-start:50%;translate:-50% 0}.r6-crp-start .r6-crown{top:-10%;inset-inline-start:calc(var(--u)*-.35);rotate:-25deg}.r6-crp-end .r6-crown{top:-10%;inset-inline-end:calc(var(--u)*-.35);rotate:25deg}
+.af.af-s-round .af-img{border-radius:26%!important}
+.r6-emp{opacity:.55}.r6-emp .af-img{filter:grayscale(1) brightness(.6)}.r6-emp .r6-v{visibility:hidden}
+
 .r6{color:#fff;--rc:#f6c94a;font-family:"Alexandria","IBM Plex Sans Arabic",sans-serif;container-type:size}
 .r6-in{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
 .r6-list{position:relative;z-index:2;display:flex;flex-direction:column;align-items:stretch;gap:calc(var(--u)*.22)}
@@ -13805,7 +13855,7 @@ function ensureL7CSS(doc) {
 function l7RowHTML(d, o) {
   const u = "l7u" + ++l7Seq + "_";
   const capFill = d.cap ? l7Capsule(u, d.cap[0], d.cap[1]) : "";
-  const art = `<svg class="l7-art" viewBox="0 0 ${L7W} ${L7H}" width="${L7W}" height="${L7H}">${L7_BODY[d.body](u)}${capFill}${(L7_ORN[o.orn || d.orn] || L7_ORN.eye)(u)}${(L7_UL[d.ul] || l7Under)(u, d.ul)}</svg>`;
+  const art = `<svg class="l7-art" viewBox="0 0 ${L7W} ${L7H}" width="${L7W}" height="${L7H}"><g class="l7-body">${L7_BODY[d.body](u)}${capFill}</g>${(L7_ORN[o.orn || d.orn] || L7_ORN.eye)(u)}${(L7_UL[d.ul] || l7Under)(u, d.ul)}</svg>`;
   const fx = L7_FX[o.fx || d.fx] || L7_FX.glint;
   return `${art}
    <div class="l7-cnt"><span class="l7-ici">${L7_ICONS[o.icon || "heart"]}</span><b class="l7-v">0</b></div>
@@ -13901,7 +13951,7 @@ function l7Mount(host, opts) {
       if (r.value !== st.value) { st.value = r.value; tween(st, r.value); }
       const rank = i + 1, top = i * H + 20;
       const el = st.el;
-      el.classList.remove("t1", "t2", "t3", "t4", "r1"); el.classList.add(l7Tier(rank)); if (rank === 1) el.classList.add("r1");
+      el.classList.remove("t1", "t2", "t3", "t4", "r1"); el.classList.add(l7Tier(rank)); if (rank === 1) el.classList.add("r1"); el.dataset.r = String(rank);
       el.querySelector(".l7-rk").textContent = rank;
       l7CrownSet(st, rank);
       el.style.top = top + "px"; el.style.zIndex = String(100 - rank);
@@ -14058,6 +14108,150 @@ Object.assign(View.prototype, {
     this.refreshL7(null, true);
   },
 });
+
+/* ---- engine/colorkit.js ---- */
+// ====== V16 — Universal Color Customization (نظام الألوان المركزي) ======
+// تخصيص ألوان أي تصميم متوافق بدون فقدان الخامة:
+//  • طبقة الخامة (الزجاج/المعدن/الكريستال) تُفصل تلقائياً عن العنصر في طبقة مستقلة (.ck-m) ثم تُلوَّن بـ «خريطة تدرج» SVG
+//    تعتمد على إضاءة كل بكسل: الظلال تبقى ظلالاً، والانعكاسات البيضاء تبقى لامعة، والشفافية والحواف والحركة كما هي.
+//  • النصوص والأرقام والأيقونات: لون واحد أو تدرج (لونان/ثلاثة) باتجاه وشفافية وتوهج.
+//  • إطارات الصور والحلقات والتيجان والزخارف والخطوط والمؤثرات: خريطة التدرج نفسها على طبقاتها فقط (الصورة الشخصية لا تُلوَّن).
+//  • لكل مركز (1..5) ألوانه الخاصة، أو لون موحد للجميع.
+// الإعدادات في w.ck — التصاميم التي لا تملك w.ck تعمل كما هي تماماً (لا تغيير لروابط أو تصاميم المستخدمين).
+
+const CK_ROLES = [
+  ["bg", "خلفية القائمة", "mat"], ["glass", "لون الزجاج والخامات", "mat"], ["name", "اسم المكبس أو الداعم", "text"],
+  ["likeV", "عداد التكبيس", "text"], ["giftV", "عداد الدعم", "text"], ["avBorder", "إطار صورة المستخدم", "map"],
+  ["ring", "الحلقة المتحركة حول الصورة", "map"], ["rank", "رقم المركز", "text"], ["crown", "التاج", "map"],
+  ["deco", "الزخارف", "map"], ["line", "الخطوط السفلية", "map"], ["fx", "المؤثرات المتحركة", "accent"],
+  ["glow", "الانعكاسات والتوهج", "glow"], ["edge", "الحدود الخارجية", "edge"], ["icon", "أيقونة التكبيس أو الدعم", "text"],
+];
+const CK_ROLE_IDS = new Set(CK_ROLES.map((r) => r[0]));
+/** مجموعات ألوان جاهزة: [اسم, لون رئيسي, تدرج ثانٍ, توهج] */
+const CK_PRESETS = {
+  royalGold: ["الذهبي الملكي", "#e8b53c", "#fff1b8", "#ffd56a"], silver: ["الفضي", "#b9c2cf", "#ffffff", "#e6ecf5"],
+  platinum: ["البلاتيني", "#d9dde3", "#f8fbff", "#cfe3ff"], black: ["الأسود الفاخر", "#1b1c22", "#4a4d58", "#c9a24a"],
+  navy: ["الكحلي", "#1f3a7a", "#5b8cff", "#8fb4ff"], emerald: ["الزمردي", "#0f8a5f", "#5df2b6", "#58f0b0"],
+  violet: ["البنفسجي", "#7a3cff", "#c9a6ff", "#b388ff"], rose: ["الوردي", "#ff4f9a", "#ffc2dc", "#ff8cc0"],
+  clearWhite: ["الأبيض الشفاف", "#ffffff", "#e9f2ff", "#ffffff"],
+};
+const CK_RANK_DEF = ["#e8b53c", "#c0c7d2", "#cd7f45", "#3b82f6", "#8b5cf6"]; // ذهبي، فضي، برونزي، أزرق، بنفسجي
+
+/** العائلات: محددات العناصر داخل كل عائلة تصاميم — أي تصميم جديد داخل عائلة يدعم التخصيص تلقائياً */
+const CK_FAM = {
+  r6: { root: "r6", item: ".r6-it", split: /\.r6-it(?![\w-])/, rk: (n) => `.r6-it[data-r="${n}"]`, name: ".r6-nm", val: ".r6-v", rank: ".r6-rk", icon: ".r6-ic", avBorder: ".af-f", ring: ".af-b", crown: ".af [class*=crown],.r6-crown", deco: ".r6-d", line: ".r6-x", fx: ".r6-fx>*,.r6-sheen,.r6-wv", accent: "--rc" },
+  l7: { root: "l7", item: ".l7-row", mat: ".l7-art .l7-body", rk: (n) => `.l7-row[data-r="${n}"]`, name: ".l7-name", val: ".l7-v", rank: ".l7-rk", icon: ".l7-ici", avBorder: ".l7-av>svg", ring: ".l7-fxb,.l7-fxm", crown: ".l7-crw", deco: ".l7-art .l7-orn", line: ".l7-art .l7-ul,.l7-art .l7-uldraw,.l7-art .l7-ulflow", fx: ".l7-fxf,.l7-rays,.l7-pass" },
+  lb: { root: "lb", item: ".lr", split: /\.lr-card(?![\w-])/, splitItem: ".lr-card", rk: (n) => `.lr.r${n}`, name: ".lr-nm", val: ".lr-vl", rank: ".lr-rk", icon: ".lr-vl svg", avBorder: ".lr-av", ring: ".lr-av::before", crown: ".lr-av .crown", deco: ".lr-deco", line: ".lr-ln", fx: ".lr-fx", accent: "--acc" },
+  board: { root: "sh", item: ".rows>.r", split: /\.r(?![\w-])/, rk: (n) => `.rows>.r.r${n}`, name: ".nm", val: ".vl b", rank: ".rk", icon: ".vl svg", avBorder: ".av", ring: ".av::after", crown: ".av .crown", deco: ".deco", line: ".step", fx: ".fxl", accent: "--acc" },
+  rk: { root: "rk", item: ".rk-it", split: /\.rk-it(?![\w-])/, rk: (n) => `.rk-it:nth-child(${n})`, name: ".rk-nm", val: ".rk-v", rank: ".rk-n", icon: ".rk-v svg", avBorder: ".rk-av", ring: ".rk-av::after", crown: ".rk-crown", deco: ".rk-deco", line: ".rk-line", fx: ".rk-fx", accent: "--rc" },
+};
+/** عائلة العنصر من صنف الجذر */
+function ckFamily(el) {
+  const c = el && el.classList; if (!c) return null;
+  if (c.contains("r6")) return "r6";
+  if (el.querySelector && el.querySelector(":scope .l7")) return "l7";
+  if (c.contains("rk")) return "rk";
+  if (el.querySelector && el.querySelector(":scope .lr")) return "lb";
+  if (el.querySelector && el.querySelector(":scope>.in>.rows")) return "board";
+  return null;
+}
+const hexOk = (x) => /^#[0-9a-f]{6}$/i.test(x || "");
+const hex2rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+const rgba = (h, a) => { const [r, g, b] = hex2rgb(h); return `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${a})`; };
+/** قيمة دور: {c:[..1-3], a:0..1, d:زاوية} → قائمة ألوان صالحة */
+function ckStops(v) { const c = (v && Array.isArray(v.c) ? v.c : []).filter(hexOk).slice(0, 3); return c; }
+function ckCSS(v) { const c = ckStops(v); if (!c.length) return ""; const a = v.a == null ? 1 : Math.max(0, Math.min(1, +v.a)); if (c.length === 1) return rgba(c[0], a); return `linear-gradient(${+v.d || 135}deg,${c.map((x) => rgba(x, a)).join(",")})`; }
+/** يدمج الإعدادات: الكل ← المركز */
+function ckMerged(ck, rank) { const o = { ...(ck && ck.all) }; const r = rank && ck && ck.r && ck.r[rank]; if (r) for (const k of Object.keys(r)) if (ckStops(r[k]).length) o[k] = r[k]; return o; }
+function ckActive(ck) { if (!ck || ck.on === false) return false; const any = (o) => o && Object.keys(o).some((k) => CK_ROLE_IDS.has(k) && ckStops(o[k]).length); return any(ck.all) || (ck.r && Object.values(ck.r).some(any)); }
+
+/* ---------- خريطة التدرج (SVG): إضاءة → [أسود، الألوان، أبيض] تحفظ الظلال والانعكاسات ---------- */
+let ckSvg = null;
+function ckDefs(doc) { if (ckSvg && ckSvg.isConnected && ckSvg.ownerDocument === doc) return ckSvg.firstChild;
+  ckSvg = doc.createElementNS("http://www.w3.org/2000/svg", "svg"); ckSvg.setAttribute("width", "0"); ckSvg.setAttribute("height", "0"); ckSvg.setAttribute("aria-hidden", "true"); ckSvg.style.cssText = "position:absolute;width:0;height:0;overflow:hidden";
+  ckSvg.appendChild(doc.createElementNS("http://www.w3.org/2000/svg", "defs")); (doc.body || doc.documentElement).appendChild(ckSvg); return ckSvg.firstChild; }
+function ckTable(stops, hi) { const ch = [[], [], []]; const c = stops.map(hex2rgb), last = c[c.length - 1], k = hi == null ? 0.5 : Math.max(0, Math.min(1, hi));
+  // الأعلى: اللون الأخير ممزوجاً بالأبيض (k=1 أبيض تماماً) — الزجاج الأبيض الشفاف يأخذ اللون مع بقاء لمعانه
+  const pts = [[0, 0, 0], ...c, last.map((x) => x + (1 - x) * k)];
+  // تدرج ناعم: أسود ← الألوان ← أبيض (الأبيض يحافظ على اللمعان)
+  for (const p of pts) for (let i = 0; i < 3; i++) ch[i].push(+p[i].toFixed(4)); return ch.map((x) => x.join(" ")); }
+function ckFilter(doc, id, v) { const defs = ckDefs(doc); let f = doc.getElementById(id); const c = ckStops(v); if (!c.length) { if (f) f.remove(); return ""; }
+  const T = ckTable(c, v.hi), a = v.a == null ? 1 : Math.max(0, Math.min(1, +v.a)), sig = T.join("|") + a; if (f && f.__sig === sig) return id;
+  if (!f) { f = doc.createElementNS("http://www.w3.org/2000/svg", "filter"); f.id = id; f.setAttribute("color-interpolation-filters", "sRGB"); defs.appendChild(f); }
+  f.__sig = sig;
+  f.innerHTML = `<feColorMatrix type="matrix" values="0.2126 0.7152 0.0722 0 0 0.2126 0.7152 0.0722 0 0 0.2126 0.7152 0.0722 0 0 0 0 0 1 0"/><feComponentTransfer><feFuncR type="table" tableValues="${T[0]}"/><feFuncG type="table" tableValues="${T[1]}"/><feFuncB type="table" tableValues="${T[2]}"/><feFuncA type="linear" slope="${a}"/></feComponentTransfer>`;
+  return id; }
+
+/* ---------- فصل طبقة الخامة: تُقرأ قواعد CSS للعائلة مرة واحدة وتُنسخ خصائص الخلفية/الحدود/الظل إلى .ck-m ---------- */
+const MAT_PROPS = ["background", "background-color", "background-image", "background-size", "background-position", "background-repeat", "backdrop-filter", "-webkit-backdrop-filter", "border", "border-color", "border-width", "border-style", "border-top", "border-bottom", "border-left", "border-right", "border-image", "box-shadow", "clip-path", "mask", "-webkit-mask"];
+const splitDone = new Map();
+function ckSplitCSS(doc, fam) { const F = CK_FAM[fam]; if (!F || !F.split) return; const key = fam, seen = splitDone.get(doc) || new Set(); splitDone.set(doc, seen);
+  const out = []; let n = 0;
+  for (const sh of [...doc.styleSheets]) { let rules; try { rules = sh.cssRules; } catch (_) { continue; } if (!rules || (sh.ownerNode && sh.ownerNode.id === "b6o6-ck-split")) continue;
+    for (const r of [...rules]) { if (!r.selectorText || !r.style) continue; const id = sh.ownerNode ? (sh.ownerNode.id || "") + "|" + r.selectorText : r.selectorText; if (seen.has(key + id)) continue;
+      const sels = r.selectorText.split(",").map((s) => s.trim()).filter((s) => F.split.test(s) && !/::?(before|after)/.test(s.slice(s.search(F.split))) && /^[^\s>+~]*$/.test(s.slice(s.search(F.split))));
+      if (!sels.length) continue; const decl = MAT_PROPS.map((p) => { const v = r.style.getPropertyValue(p); return v ? `${p}:${v}` : ""; }).filter(Boolean); if (!decl.length) continue;
+      seen.add(key + id); n++;
+      const sel = (x) => sels.flatMap((s) => [`.ck-mat ${s}${x}`, ...(/^[.#\[]/.test(s) ? [`.ck-mat${s}${x}`] : [])]).join(",");
+      out.push(`${sel(">.ck-m")}{${decl.join(";")}}`, `${sel("")}{background:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important;border-color:transparent!important;border-image:none!important}`); } }
+  if (!out.length) return; let st = doc.getElementById("b6o6-ck-split"); if (!st) { st = doc.createElement("style"); st.id = "b6o6-ck-split"; doc.head.appendChild(st); } st.textContent += "\n" + out.join("\n"); return n; }
+
+const CK_BASE = `
+.ck-m{position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;filter:var(--ckf-mat,none)}
+.ck-on .ck-tx-g{-webkit-background-clip:text!important;background-clip:text!important;-webkit-text-fill-color:transparent!important}
+`;
+let ckBaseOn = false;
+function ckBase(doc) { if (ckBaseOn && doc.getElementById("b6o6-ck-base")) return; ckBaseOn = true; const s = doc.createElement("style"); s.id = "b6o6-ck-base"; s.textContent = CK_BASE; doc.head.appendChild(s); }
+/** قواعد خاصة بالعنصر (معرّفه): متغيرات الألوان لكل مركز + المحددات */
+function ckRules(fam, cls, ck, fid) { const F = CK_FAM[fam], out = [], R = `.${cls}`;
+  const block = (sel, v, rank) => { const rs = []; const tx = (role, s) => { const x = v[role]; if (!x || !ckStops(x).length) return; const css = ckCSS(x); const g = ckStops(x).length > 1;
+      rs.push(`${s}{${g ? `background:${css}!important;-webkit-background-clip:text!important;background-clip:text!important;-webkit-text-fill-color:transparent!important` : `color:${css}!important;-webkit-text-fill-color:${css}!important`}}`);
+      if (role === "icon") rs.push(`${s.split(",").map((q) => q + " svg," + q + " svg *").join(",")}{fill:${rgba(ckStops(x)[0], x.a ?? 1)}!important;color:${rgba(ckStops(x)[0], x.a ?? 1)}!important}`); };
+    const map = (role, s, key) => { const x = v[role]; if (!x || !ckStops(x).length || !s) return; rs.push(`${s.split(",").map((q) => sel + " " + q).join(",")}{filter:url(#${fid}-${key})!important}`); };
+    tx("name", F.name.split(",").map((q) => sel + " " + q).join(","));
+    tx(v.__val, F.val.split(",").map((q) => sel + " " + q).join(","));
+    tx("rank", F.rank.split(",").map((q) => sel + " " + q).join(","));
+    tx("icon", F.icon.split(",").map((q) => sel + " " + q).join(","));
+    const mat = v.glass && ckStops(v.glass).length ? "glass" : v.bg && ckStops(v.bg).length ? "bg" : "";
+    if (mat) { if (F.mat) rs.push(`${F.mat.split(",").map((q) => sel + " " + q).join(",")}{filter:url(#${fid}-mat)!important}`); else rs.push(`${sel}{--ckf-mat:url(#${fid}-mat)}`);
+      if (mat === "glass" && v.bg && ckStops(v.bg).length) rs.push(`${F.mat ? sel : sel + ">.ck-m"}{background-color:${ckCSS(v.bg).startsWith("linear") ? "transparent" : ckCSS(v.bg)}}`); }
+    map("avBorder", F.avBorder, "avBorder"); map("ring", F.ring, "ring"); map("crown", F.crown, "crown"); map("deco", F.deco, "deco"); map("line", F.line, "line"); map("fx", F.fx, "fx");
+    if (v.fx && ckStops(v.fx).length && F.accent) rs.push(`${sel}{${F.accent}:${rgba(ckStops(v.fx)[0], 1)}!important}`);
+    if (v.edge && ckStops(v.edge).length) { const c = rgba(ckStops(v.edge)[0], v.edge.a ?? 1); rs.push(F.split || F.mat ? `${F.mat ? sel : sel + ">.ck-m"}{outline:${Math.max(1, +ck.edgeW || 2)}px solid ${c};outline-offset:-${Math.max(1, +ck.edgeW || 2)}px}` : `${sel}{outline:2px solid ${c}}`); }
+    if (v.glow && ckStops(v.glow).length) { const c = rgba(ckStops(v.glow)[0], v.glow.a ?? 1), k = Math.max(0, Math.min(3, ck.glowK == null ? 1 : +ck.glowK));
+      rs.push(`${[F.name, F.val, F.rank].join(",").split(",").map((q) => sel + " " + q).join(",")}{text-shadow:0 0 ${(6 * k).toFixed(1)}px ${c},0 0 ${(16 * k).toFixed(1)}px ${c}!important}`);
+      rs.push(`${F.mat ? sel + " " + F.mat.split(",")[0] : sel + ">.ck-m"}{box-shadow:0 0 ${(18 * k).toFixed(1)}px ${c}}`); }
+    return rs.join("\n"); };
+  const all = { ...(ck.all || {}) }; all.__val = ck.__val; out.push(block(`${R} ${F.item}`, all, 0));
+  for (let n = 1; n <= 5; n++) { const r = ck.r && ck.r[n]; if (!r || !Object.keys(r).some((k) => ckStops(r[k]).length)) continue; const v = { ...r, __val: ck.__val }; out.push(block(`${R} ${F.rk(n)}`, v, n).replaceAll(`#${fid}-`, `#${fid}r${n}-`)); }
+  return out.join("\n"); }
+
+/** يطبق ألوان w.ck على عرض (View) — يُستدعى بعد كل apply */
+function ckApply(view) {
+  const el = view && view.el, w = view && view.w; if (!el || !w) return;
+  const doc = el.ownerDocument; const bgA = w.rkBgA != null && w.rkBgA !== "" && +w.rkBgA < 1 ? Math.max(0, +w.rkBgA) : null; const on = ckActive(w.ck) || bgA != null;
+  const cls = "ck-w-" + String(w.id).replace(/[^\w-]/g, "_");
+  if (!on) { if (view.__ck) { el.classList.remove("ck-on", "ck-mat", cls); view.__ck.st && view.__ck.st.remove(); view.__ck.mo && view.__ck.mo.disconnect(); el.querySelectorAll(".ck-m").forEach((x) => x.remove()); view.__ck = null; } return; }
+  const fam = ckFamily(el); if (!fam) return;
+  ckBase(doc); const F = CK_FAM[fam];
+  if (F.split) ckSplitCSS(doc, fam);
+  const ck = { ...(w.ck || {}), __val: w.rkSrc === "likes" || w.type === "likes" || w.lbSrc === "likes" || (w.l7Src || w.rkSrc) === "likes" ? "likeV" : "giftV" };
+  // إذا اختار لوناً لعداد واحد فقط يُطبق على العدادين
+  const pickVal = (o) => { if (!o) return o; const x = { ...o }; if (!ckStops(x[ck.__val]).length) x[ck.__val] = ckStops(x.likeV).length ? x.likeV : x.giftV; return x; };
+  ck.all = pickVal(ck.all); if (ck.r) { const r = {}; for (const k of Object.keys(ck.r)) r[k] = pickVal(ck.r[k]); ck.r = r; }
+  const fid = "ckf-" + String(w.id).replace(/[^\w-]/g, "_");
+  const mk = (pre, v) => { const mat = v.glass && ckStops(v.glass).length ? v.glass : v.bg; ckFilter(doc, `${pre}-mat`, mat || {}); for (const k of ["avBorder", "ring", "crown", "deco", "line", "fx"]) ckFilter(doc, `${pre}-${k}`, v[k] || {}); };
+  mk(fid, ck.all || {}); for (let n = 1; n <= 5; n++) mk(`${fid}r${n}`, (ck.r && ck.r[n]) || {});
+  el.classList.add("ck-on", cls); el.classList.toggle("ck-mat", !!F.split);
+  const css = ckRules(fam, cls, { all: {}, r: {}, ...ck }, fid) + (bgA != null ? `\n.${cls} ${F.mat ? F.mat : (F.splitItem || F.item) + ">.ck-m"}{opacity:${bgA}}` : "");
+  const S = view.__ck || (view.__ck = {}); if (!S.st || !S.st.isConnected) { S.st = doc.createElement("style"); S.st.className = "b6o6-ck-w"; doc.head.appendChild(S.st); }
+  if (S.css !== css) { S.css = css; S.st.textContent = css; }
+  if (F.split) { const decor = () => { S.raf = 0; const items = el.querySelectorAll(F.splitItem || F.item); for (const it of items) if (!(it.firstElementChild && it.firstElementChild.classList.contains("ck-m"))) { const m = doc.createElement("i"); m.className = "ck-m"; m.setAttribute("aria-hidden", "true"); it.prepend(m); } };
+    decor(); if (!S.mo && typeof MutationObserver !== "undefined") { S.mo = new MutationObserver(() => { if (!S.raf) { S.raf = 1; Promise.resolve().then(decor); } }); S.mo.observe(el, { childList: true, subtree: true }); } }
+}
+// ربط مركزي: كل عرض بعد apply يمر على نظام الألوان (لا حاجة لتعديل كل تصميم)
+const ckOrigApply = View.prototype.apply;
+if (!View.prototype.__ckWrapped) { View.prototype.__ckWrapped = true; View.prototype.apply = function (w, init) { const r = ckOrigApply.call(this, w, init); try { ckApply(this); } catch (_) {} return r; }; }
 
 /* ---- engine/mirror.js ---- */
 // ====== اتجاه وترتيب العناصر — B6O6 Fantastic Mirror Layout ======
@@ -15555,6 +15749,7 @@ function renderProps(){
  ${w.type!=="timer"&&!t.dc&&!t.d5?`<div class="fld"><label>العنوان الظاهر</label><input class="inp" data-wf="title" data-wid="${w.id}" value="${esc(w.title)}"></div>`:""}
  ${w.type==="timer"?sel("timerId","المؤقت المعروض",R.C.timers.map(x=>[x.id,x.name]),w.timerId):""}
  ${t.dc||t.d5?"":sel("design","التصميم",designsOf(w).map(d=>[d.id,d.name]),w.design)}
+ ${t.board||t.pro||w.type==="rank"||w.type==="lb"?`<button class="btn sm pri" data-ckstudio="${w.id}" style="margin:4px 0 8px">🎨 تخصيص الألوان (كل العناصر ولكل مركز)</button>`:""}
  ${t.board?`<div class="grid g2" style="gap:8px">${sel("topN","المراكز",TOPNS.map(n=>[n,n===1?"الأول فقط":"أفضل "+n]),w.topN)}${sel("showTitle","العنوان",[["1","ظاهر"],["0","مخفي"]],w.showTitle?"1":"0")}</div>`:""}
  ${ck&&!ST_BY_ID[w.design]?`<div class="grid g2" style="gap:8px">${sel("showTitle","العنوان",[["1","ظاهر"],["0","مخفي"]],w.showTitle?"1":"0")}${sel("showSub","سطر الحالة",[["1","ظاهر"],["0","مخفي"]],w.showSub?"1":"0")}</div>${sel("font","شكل الأرقام والخط",FONTS,w.font)}`:""}
  ${w.type==="subathon"?sel("sound","صوت عند إضافة الوقت",[["1","مفعّل"],["0","متوقف"]],w.sound?"1":"0"):""}
@@ -19099,7 +19294,7 @@ function rkDesignsOpen(src){ const w=rkW(src); S.rkPick={src,vals:rkVals(w),sel:
   <b class="rk-sub">الاتجاه</b><div class="seg">${[["rtl","يمين"],["ltr","يسار"]].map(([v,t])=>`<button class="btn xs ${S.rkPick.vals.rkDir===v?"on":""}" data-rkpv2="rkDir" data-v="${v}">${t}</button>`).join("")}</div>
   <b class="rk-sub">اتجاه القائمة</b><div class="seg">${[["v","عمودي"],["h","أفقي"]].map(([v,t])=>`<button class="btn xs ${S.rkPick.vals.rkOrient===v?"on":""}" data-rkpv2="rkOrient" data-v="${v}">${t}</button>`).join("")}</div>
   <div class="row" style="gap:8px;margin-top:14px"><button class="btn pri" data-rkx="pickSave" data-s="${src}">💾 حفظ</button><button class="btn" data-close>إلغاء</button></div></div>`);
- m.classList.add("rk-m"); requestAnimationFrame(()=>dpvObserve("rkold","[data-rkdpv]",h=>{ const d=list.find(x=>x.id===h.dataset.rkdpv); if(!d) throw new Error("design id"); rkStage(h,{type:"rank",id:"rkpv_"+d.id,...RK_DEFAULT,...rkPresetVals(d),rkDesign:d.id,rkD:"",rkLegacy:1,rkSrc:src},960,420,{rkDemo:true}) },kitUnmountPv,{hover:true})) }
+ m.classList.add("rk-m"); requestAnimationFrame(()=>dpvObserve("rkold","[data-rkdpv]",h=>{ const d=list.find(x=>x.id===h.dataset.rkdpv); if(!d) throw new Error("design id"); rkStage(h,d.v17?{type:"rank",id:"rkpv_"+d.id,...RK_DEFAULT,...rkPresetVals(d),rkDesign:d.id,rkLegacy:0,rkSrc:src}:{type:"rank",id:"rkpv_"+d.id,...RK_DEFAULT,...rkPresetVals(d),rkDesign:d.id,rkD:"",rkLegacy:1,rkSrc:src},960,420,{rkDemo:true}) },kitUnmountPv,{hover:true})) }
 /* ---------- معالج «اصنع الشكل بنفسك» ---------- */
 const RKW_STEPS=["الاسم","الشكل","الإطار","البنر","الاسم والعداد","المعاينة النهائية"];
 function rkWizOpen(src){ document.querySelector(".rk-m")&&document.querySelector(".rk-m").remove(); const w=rkW(src); S.rkWiz={src,step:0,name:"",vals:rkVals(w)};
@@ -19128,7 +19323,7 @@ function rkWizPv(){ const Z=S.rkWiz, h=document.querySelector("[data-rkwpv]"); i
 function rkWizSet(k,v){ const Z=S.rkWiz; if(!Z) return; Z.vals[k]=v; if(k==="rkCrown") Z.vals.rkCrownImg=""; if(k==="rkShape"){ Z.vals.rkN=v==="podium"?Math.min(Z.vals.rkN,5):Math.max(Z.vals.rkN,3) } rkWizRender() }
 
 document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-rkx],[data-rkpick],[data-rkn],[data-rkpv2],[data-rkwz],[data-rkset],[data-rkwn]"); if(!b) return; const d=b.dataset;
- if(d.rkpick){ const P=S.rkPick; if(!P) return; const des=[...rksDesigns(),...RK_PRESETS].find(x=>x.id===d.rkpick); if(!des) return; const keep={rkN:P.vals.rkN,rkDir:P.vals.rkDir,rkOrient:P.vals.rkOrient}; P.vals={...RK_DEFAULT,...rkPresetVals(des),...keep}; P.vals.rkN=Math.min(P.vals.rkN,P.vals.rkShape==="podium"?5:10); P.sel=des.id; document.querySelectorAll("[data-rkpick]").forEach(x=>x.classList.toggle("on",x===b)); const nv=document.querySelector("[data-rknv]"); if(nv) nv.textContent=P.vals.rkN; const mx=document.querySelector("[data-rknmax]"); if(mx) mx.textContent="الحد الأقصى لهالتصميم: "+(P.vals.rkShape==="podium"?5:10); return }
+ if(d.rkpick){ const P=S.rkPick; if(!P) return; const des=[...rksDesigns(),...RK_PRESETS].find(x=>x.id===d.rkpick); if(!des) return; const keep={rkN:P.vals.rkN,rkDir:P.vals.rkDir,rkOrient:P.vals.rkOrient}; P.vals=des.v17?{...RK_DEFAULT,...rkPresetVals(des)}:{...RK_DEFAULT,...rkPresetVals(des),...keep}; if(!des.v17) P.vals.rkN=Math.min(P.vals.rkN,P.vals.rkShape==="podium"?5:10); P.v17=!!des.v17; P.sel=des.id; document.querySelectorAll("[data-rkpick]").forEach(x=>x.classList.toggle("on",x===b)); const nv=document.querySelector("[data-rknv]"); if(nv) nv.textContent=P.vals.rkN; const mx=document.querySelector("[data-rknmax]"); if(mx) mx.textContent="الحد الأقصى لهالتصميم: "+(P.vals.rkShape==="podium"?5:10); return }
  if(d.rkn){ const P=S.rkPick; P.vals.rkN=Math.max(1,Math.min(P.vals.rkShape==="podium"?5:10,(+P.vals.rkN||3)+(+d.rkn))); document.querySelector("[data-rknv]").textContent=P.vals.rkN; return }
  if(d.rkpv2){ S.rkPick.vals[d.rkpv2]=d.v; b.parentElement.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b)); return }
  if(d.rkset!==undefined&&S.rkWiz) return rkWizSet(d.rkset,d.v);
@@ -19143,8 +19338,8 @@ document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closes
  const src=d.s, a=d.rkx;
  if(a==="designs") return r6GalleryOpen(src);
  if(a==="motion") return L7_BY_ID[rkW(src).rkD]?l7SettingsOpen(src):afSettingsOpen(src);
- if(a==="wizard") return rkWizOpen(src);
- if(a==="pickSave"){ const P=S.rkPick, w=rkW(src); Object.assign(w,P.vals,{rkDesign:P.sel,rkSrc:src}); if(!kitReal(w)) return; rkUrlRefresh(src); document.querySelector(".rk-m")&&document.querySelector(".rk-m").remove(); rkRemount(src); return toast("✓ طُبّق التصميم — "+RK_SOURCES[src].label) }
+ if(a==="wizard") return rkbOpen(src);
+ if(a==="pickSave"){ const P=S.rkPick, w=rkW(src); if(P.v17){ for(const k of ["ck","rkFree","afR"]) delete w[k]; Object.assign(w,JSON.parse(JSON.stringify(P.vals)),{rkDesign:P.sel,rkSrc:src,rkLegacy:0}) } else { delete w.rkLay; Object.assign(w,P.vals,{rkDesign:P.sel,rkSrc:src,rkD:"",rkLegacy:1}) } if(!kitReal(w)) return; rkUrlRefresh(src); document.querySelector(".rk-m")&&document.querySelector(".rk-m").remove(); rkRemount(src); return toast("✓ طُبّق التصميم — "+RK_SOURCES[src].label) }
  if(a==="save"){ if(!kitReal(rkW(src))) return; rkUrlRefresh(src); return toast("✓ حُفظ — "+RK_SOURCES[src].label) }
  if(a==="demo"){ const w=rkW(src); send({t:"kitdemo",wid:w.id,ev:{type:"rankdemo",user:{name:"demo"}}}); return toast("▶ تجربة 12 ثانية — بيانات وهمية لا تُحفظ") }
  if(a==="copy"){ const w=rkW(src); if(!kitIsReal(w)&&!kitReal(w)) return; rkUrlRefresh(src); return copy(overlayURL(kitLay(),w.id)) }
@@ -19179,7 +19374,7 @@ function r6GalleryMount(){ const G=S.r6G; r6IO={disconnect(){}};
 function r6PvOf(id){ const h=document.querySelector(`[data-r6pv="${id}"]`); return h&&h.__v }
 /* ---------- إعدادات «حركة الصور والإطارات» لكل قائمة ---------- */
 function afSettingsOpen(src){ const w=rkW(src), R=w.afR||{}, d=R6_BY_ID[rkV5Of(w)]; S.afD={src,o:JSON.parse(JSON.stringify({afR:R,afEvo:!!w.afEvo,afEvoT:w.afEvoT||null,afShape:w.afShape||"circle",afSpeed:+w.afSpeed||1,afGlow:+w.afGlow||1,afDist:w.afDist??14,afOp:w.afOp??1,afStill:!!w.afStill,afReact:!!w.afReact,rkQ:w.rkQ||"premium",rkDir:w.rkDir||"rtl",rkN:+w.rkN||5,rkColor:w.rkColor||"",rkScale:+w.rkScale||1})),slot:1};
- const m=modal(`<div class="afs" data-afs><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">🎞️ حركة الصور والإطارات · ${esc(RK_SOURCES[src].label)}</h3><button class="btn sm" data-close>✕</button></div><div class="afs-b"><div data-afsp></div><div><div class="afs-pv" data-afspv></div><div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button class="btn xs" data-afx="shuffle">🔀 الانتقال للمركز الأول</button><button class="btn xs" data-afx="support">🎁 وصول دعم</button><button class="btn xs" data-afx="taps">👆 زيادة التكبيس</button></div><p class="mut small">التصميم: ${esc(d?d.name:"")}</p></div></div><div class="row" style="gap:8px;margin-top:10px"><button class="btn pri" data-afx="save">💾 حفظ</button><button class="btn" data-close>إلغاء</button></div></div>`); m.classList.add("afs-m"); afSettingsDraw() }
+ const m=modal(`<div class="afs" data-afs><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">🎞️ حركة الصور والإطارات · ${esc(RK_SOURCES[src].label)}</h3><div class="row" style="gap:6px"><button class="btn sm pri" data-ckrank="${src}">🎨 تخصيص الألوان</button><button class="btn sm" data-close>✕</button></div></div><div class="afs-b"><div data-afsp></div><div><div class="afs-pv" data-afspv></div><div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button class="btn xs" data-afx="shuffle">🔀 الانتقال للمركز الأول</button><button class="btn xs" data-afx="support">🎁 وصول دعم</button><button class="btn xs" data-afx="taps">👆 زيادة التكبيس</button></div><p class="mut small">التصميم: ${esc(d?d.name:"")}</p></div></div><div class="row" style="gap:8px;margin-top:10px"><button class="btn pri" data-afx="save">💾 حفظ</button><button class="btn" data-close>إلغاء</button></div></div>`); m.classList.add("afs-m"); afSettingsDraw() }
 function afSettingsDraw(){ const D=S.afD, p=document.querySelector("[data-afsp]"); if(!D||!p) return; const o=D.o, w=rkW(D.src), d=R6_BY_ID[rkV5Of(w)], slot=D.slot, cur=o.afR[slot]||(d?d.frames[Math.min(slot-1,2)]:"lightArc"), fav=afFavs();
  const seg=(k,opts)=>`<div class="seg">${opts.map(([v,t])=>`<button class="btn xs ${String(o[k])===String(v)?"on":""}" data-afset="${k}" data-v="${v}">${t}</button>`).join("")}</div>`;
  const rng=(k,l,mn,mx,st,f)=>`<div class="kit-f"><label>${l}</label><input type="range" min="${mn}" max="${mx}" step="${st}" value="${o[k]}" data-afrng="${k}"><b>${f?f(o[k]):o[k]}</b></div>`;
@@ -19212,7 +19407,7 @@ document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closes
   if(a==="shuffle"){ const v=r6PvOf(id); if(v) v.r6TestShuffle(); return }
   if(a==="support"){ const v=r6PvOf(id); if(v) v.r6TestSupport(); return }
   if(a==="fav"){ const F=r6Favs(), i=F.indexOf(id); if(i<0) F.push(id); else F.splice(i,1); save(); b.textContent=F.includes(id)?"★":"☆"; return }
-  if(a==="use"||a==="link"||a==="custom"){ const w=rkW(G.src); Object.assign(w,{rkD:id,rkLegacy:0,rkSrc:G.src}); if(R6_BY_ID[id]) w.rkN=Math.min(+w.rkN||5,R6_BY_ID[id].maxN); if(L7_BY_ID[id]&&![3,5,10].includes(+w.rkN)) w.rkN=5; if(!kitReal(w)) return; rkUrlRefresh(G.src); rkRemount(G.src);
+  if(a==="use"||a==="link"||a==="custom"){ const w=rkW(G.src); delete w.rkLay; delete w.rkFree; Object.assign(w,{rkD:id,rkLegacy:0,rkSrc:G.src}); if(R6_BY_ID[id]) w.rkN=Math.min(+w.rkN||5,R6_BY_ID[id].maxN); if(L7_BY_ID[id]&&![3,5,10].includes(+w.rkN)) w.rkN=5; if(!kitReal(w)) return; rkUrlRefresh(G.src); rkRemount(G.src);
    if(a==="link"){ copy(overlayURL(kitLay(),w.id)); return }
    document.querySelectorAll("[data-r6card]").forEach(c=>c.classList.toggle("on",c.dataset.r6card===id)); toast("✓ طُبّق «"+(R6_BY_ID[id]||L7_BY_ID[id]).name+"» — الرابط نفسه ما تغيّر");
    if(a==="custom"){ document.querySelector(".r6g-m")&&document.querySelector(".r6g-m").remove(); if(L7_BY_ID[id]) l7SettingsOpen(G.src); else afSettingsOpen(G.src) } return }
@@ -19247,7 +19442,7 @@ function l7Cards(G,w,fav){ const q=(G.q||"").trim();
 const L7_KEYS=["l7Crown","l7Crown2","l7Crown3","rkN","l7Mir","l7Fx","l7Frame","l7Hide","rkNameC","rkValC","l7Font","l7Stk","l7FxOp","l7RibOp","l7Gap","rkNameS","l7RkS","l7Spd","l7Lite","l7Still","rkScale","l7Plus","l7Mode"];
 function l7SettingsOpen(src){ const w=rkW(src), o={}; for(const k of L7_KEYS) if(w[k]!==undefined) o[k]=JSON.parse(JSON.stringify(w[k]));
  o.rkN=[3,5,10].includes(+w.rkN)?+w.rkN:5; o.l7Hide=o.l7Hide||{}; S.l7D={src,o,d:w.rkD};
- const m=modal(`<div class="afs l7s" data-l7s><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">🎛️ تخصيص «${esc((L7_BY_ID[w.rkD]||{}).name||"")}» · ${esc(RK_SOURCES[src].label)}</h3><button class="btn sm" data-close>✕</button></div>
+ const m=modal(`<div class="afs l7s" data-l7s><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">🎛️ تخصيص «${esc((L7_BY_ID[w.rkD]||{}).name||"")}» · ${esc(RK_SOURCES[src].label)}</h3><button class="btn sm pri" data-ckrank="${src}">🎨 تخصيص الألوان</button><button class="btn sm" data-close>✕</button></div>
   <div class="afs-b"><div data-l7sp></div><div><div class="afs-pv l7s-pv" data-l7spv></div><div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button class="btn xs" data-l7x="shuffle">🔀 الصعود للمركز الأول</button><button class="btn xs" data-l7x="support">🎁 وصول دعم</button><button class="btn xs" data-l7x="bg">🖼️ خلفية المعاينة</button></div>
   <p class="mut small">المعاينة بأسماء تجريبية — ما يتغير شي في بثك. التغييرات تُطبق على رابطك الحالي بعد الحفظ.</p><button class="btn pri" data-l7x="save" style="width:100%">💾 حفظ وتطبيق</button></div></div></div>`); m.classList.add("afs-m"); l7SettingsDraw() }
 function l7SettingsDraw(){ const D=S.l7D, p=document.querySelector("[data-l7sp]"); if(!D||!p) return; const o=D.o, d=L7_BY_ID[D.d]||L7_DESIGNS[0], H=o.l7Hide||{};
@@ -19726,6 +19921,168 @@ const V15={wait:0,cfg:null};
 function v15OnSession(m){ if(m.reset15&&m.reset15.keys&&m.reset15.keys.length){ toast("✅ "+V15_OK); V15.wait=0 }
  if(V15.cfg&&V15.cfg.isConnected){ const sc=V15.cfg.querySelector(".mbox"); const y=sc.scrollTop; sc.innerHTML=v15CfgHTML(); sc.scrollTop=y } }
 document.addEventListener("click",e=>{ const t=e.target.closest&&e.target.closest("[data-v15reset],[data-v15cfg]"); if(!t) return; if(t.hasAttribute("data-v15reset")) return v15ResetModal(); v15CfgModal() });
+
+/* ====== V16 — نافذة تخصيص الألوان الموحدة (لكل التصاميم المتوافقة) ====== */
+const CKU={st:null};
+function ckFavs(){ return Array.isArray(S.settings.ckFav)?S.settings.ckFav:[] }
+/** فتح النافذة: w = العنصر الحقيقي، opt={save(ck), link(), use(), label} */
+function ckOpen(w,opt){ opt=opt||{}; const draft=JSON.parse(JSON.stringify(w.ck||{all:{},r:{}})); draft.all=draft.all||{}; draft.r=draft.r||{};
+ CKU.st={w,opt,ck:draft,orig:JSON.stringify(w.ck||null),hist:[],tab:"all",open:{name:1,glass:1}};
+ const m=modal(`<div class="cku"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">🎨 تخصيص الألوان${opt.label?" · "+esc(opt.label):""}</h3><button class="btn sm" data-close>✕</button></div>
+  <div class="cku-b"><div class="cku-ctl" data-ckctl></div><div class="cku-pvw"><div class="cku-pv" data-ckpv></div><p class="mut small">المعاينة تتحدث فوراً — والتعديل يصل لـ OBS وTikTok LIVE Studio والرابط الموحد بعد «حفظ التخصيص» بدون تغيير الرابط.</p>
+  <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm pri" data-cka="save">💾 حفظ التخصيص</button>${opt.use?`<button class="btn sm" data-cka="use">✅ استخدام التصميم</button>`:""}<button class="btn sm" data-cka="mine">⭐ حفظ كتصميم خاص</button>${opt.link?`<button class="btn sm" data-cka="link">🔗 نسخ الرابط</button>`:""}<button class="btn sm" data-cka="undo">↩ تراجع</button><button class="btn sm dng" data-cka="reset">↺ استعادة التصميم الأصلي</button></div></div></div></div>`);
+ m.classList.add("cku-m"); CKU.m=m; ckDraw(); ckPv() }
+function ckCur(){ const S0=CKU.st; return S0.tab==="all"?S0.ck.all:(S0.ck.r[S0.tab]||(S0.ck.r[S0.tab]={})) }
+function ckPush(){ const S0=CKU.st; S0.hist.push(JSON.stringify(S0.ck)); if(S0.hist.length>60) S0.hist.shift() }
+function ckRoleHTML([k,n]){ const v=ckCur()[k]||{}, c=ckStops(v), mode=c.length, a=v.a==null?1:+v.a, open=CKU.st.open[k];
+ const pick=(i,def)=>`<span class="cku-c"><input type="color" data-ckc="${k}" data-i="${i}" value="${c[i]||def}"><input class="inp" data-ckh="${k}" data-i="${i}" value="${c[i]||""}" placeholder="#RRGGBB" maxlength="7"></span>`;
+ return `<div class="cku-r ${mode?"on":""}"><button class="cku-rh" data-ckopen="${k}"><span class="cku-sw" style="background:${mode?ckCSS(v):"repeating-conic-gradient(#2a3142 0 25%,#1b2030 0 50%) 0 0/10px 10px"}"></span><b>${esc(n)}</b><span class="mut small">${mode===0?"الأصلي":mode===1?"لون واحد":"تدرج "+mode}</span></button>
+  ${open?`<div class="cku-rb"><div class="seg">${[[0,"الأصلي"],[1,"لون"],[2,"تدرج لونين"],[3,"تدرج 3"]].map(([x,t])=>`<button class="btn xs ${mode===x?"on":""}" data-ckm="${k}" data-n="${x}">${t}</button>`).join("")}</div>
+   ${mode?`<div class="row" style="gap:6px;flex-wrap:wrap;margin:6px 0">${[0,1,2].slice(0,mode).map(i=>pick(i,["#e8b53c","#fff1b8","#ffffff"][i])).join("")}</div>
+   <label class="cku-sl">الشفافية <input type="range" min="0.1" max="1" step="0.05" value="${a}" data-cka2="${k}" data-f="a"><span>${Math.round(a*100)}%</span></label>${mode>1?`<label class="cku-sl">اتجاه التدرج <input type="range" min="0" max="360" step="5" value="${+v.d||135}" data-cka2="${k}" data-f="d"><span>${+v.d||135}°</span></label>`:""}`:""}</div>`:""}</div>` }
+function ckDraw(){ const S0=CKU.st, p=CKU.m&&CKU.m.querySelector("[data-ckctl]"); if(!p) return; const ck=S0.ck, fav=ckFavs();
+ p.innerHTML=`<div class="cku-tabs">${[["all","كل المراكز"],[1,"المركز 1"],[2,"المركز 2"],[3,"المركز 3"],[4,"المركز 4"],[5,"المركز 5"]].map(([t,n])=>`<button class="btn xs ${String(S0.tab)===String(t)?"pri":""}" data-cktab="${t}">${n}${t!=="all"&&ck.r[t]&&Object.keys(ck.r[t]).some(k=>ckStops(ck.r[t][k]).length)?" •":""}</button>`).join("")}</div>
+ <div class="row" style="gap:4px;flex-wrap:wrap;margin:6px 0"><button class="btn xs" data-ckq="ranks">🥇🥈🥉 ذهبي/فضي/برونزي/أزرق/بنفسجي</button><button class="btn xs" data-ckq="unify">🔗 لون موحد لكل المراكز</button></div>
+ <h4>مجموعات جاهزة</h4><div class="cku-pre">${Object.entries(CK_PRESETS).map(([k,[n,a,b]])=>`<button class="cku-p" data-ckp="${k}" title="${esc(n)}"><i style="background:linear-gradient(135deg,${a},${b})"></i><span>${esc(n)}</span></button>`).join("")}</div>
+ ${fav.length?`<h4>ألواني المفضلة</h4><div class="cku-pre">${fav.map((f,i)=>`<button class="cku-p" data-ckfav="${i}"><i style="background:linear-gradient(135deg,${f.c.join(",")})"></i><span>${esc(f.n||"مفضل "+(i+1))}</span></button>`).join("")}</div>`:""}
+ <h4>العناصر ${S0.tab==="all"?"(كل المراكز)":"(المركز "+S0.tab+" فقط)"}</h4>${CK_ROLES.map(ckRoleHTML).join("")}
+ <h4>الخامة والتوهج</h4><label class="cku-sl">قوة التوهج <input type="range" min="0" max="3" step="0.1" value="${ck.glowK==null?1:ck.glowK}" data-ckg="glowK"><span>${(ck.glowK==null?1:+ck.glowK).toFixed(1)}</span></label>
+ <label class="cku-sl">لمعان الخامة <input type="range" min="0" max="1" step="0.05" value="${ck.hi==null?.5:ck.hi}" data-ckg="hi"><span>${Math.round((ck.hi==null?.5:+ck.hi)*100)}%</span></label>
+ <label class="cku-sl">سماكة الحدود <input type="range" min="1" max="6" step="0.5" value="${ck.edgeW||2}" data-ckg="edgeW"><span>${ck.edgeW||2}px</span></label>
+ <button class="btn xs" data-ckfavadd>⭐ حفظ اللون الحالي في المفضلة</button>` }
+/** الخامة تقرأ «لمعان الخامة» من كل دور مادي */
+function ckNorm(ck){ const hi=ck.hi; const fix=o=>{ if(!o) return; for(const k of ["glass","bg","avBorder","ring","crown","deco","line","fx"]) if(o[k]&&hi!=null) o[k].hi=+hi }; fix(ck.all); for(const r of Object.values(ck.r||{})) fix(r); return ck }
+function ckPv(){ const S0=CKU.st, h=CKU.m&&CKU.m.querySelector("[data-ckpv]"); if(!h) return; const w=JSON.parse(JSON.stringify(S0.w)); w.ck=ckNorm(JSON.parse(JSON.stringify(S0.ck))); w.id="ckpv_"+(S0.w.id||"x");
+ if(h.__v){ h.__v.apply(w); h.__v.refresh&&h.__v.refresh(SRC(),true); return }
+ const cv={w:520,h:520}; const stg=document.createElement("div"); stg.className="stage"; stg.style.cssText=`background:none;width:${cv.w}px;height:${cv.h}px;position:absolute;left:0;top:0;transform-origin:0 0`; h.innerHTML=""; h.appendChild(stg); dpvFit(h,stg,cv.w,cv.h);
+ Object.assign(w,{x:.03,y:.03,w:.94,h:.94,visible:true,locked:true}); const v=new View(w,cv,{data:SRC,mute:true,rkDemo:true}); stg.appendChild(v.el); v.refresh&&v.refresh(SRC(),true); h.__v=v; liveViews.add(v) }
+function ckSet(fn){ ckPush(); fn(CKU.st.ck); ckDraw(); ckPv() }
+document.addEventListener("click",e=>{ if(!CKU.st||!CKU.m||!CKU.m.isConnected) return; const t=e.target.closest&&e.target.closest("[data-cktab],[data-ckopen],[data-ckm],[data-ckp],[data-ckq],[data-cka],[data-ckfav],[data-ckfavadd]"); if(!t||!CKU.m.contains(t)) return; const d=t.dataset, S0=CKU.st;
+ if(d.cktab){ S0.tab=d.cktab==="all"?"all":+d.cktab; return ckDraw() }
+ if(d.ckopen){ S0.open[d.ckopen]=!S0.open[d.ckopen]; return ckDraw() }
+ if(d.ckm) return ckSet(()=>{ const cur=ckCur(), v=cur[d.ckm]||{}, n=+d.n, c=ckStops(v); if(!n){ delete cur[d.ckm]; return } const def=["#e8b53c","#fff1b8","#ffffff"]; cur[d.ckm]={...v,c:Array.from({length:n},(_,i)=>c[i]||def[i])}; S0.open[d.ckm]=1 });
+ if(d.ckp) return ckSet(()=>{ const [n,a,b,g]=CK_PRESETS[d.ckp], cur=ckCur(); Object.assign(cur,{glass:{c:[a]},avBorder:{c:[a]},ring:{c:[b]},crown:{c:[a]},deco:{c:[a]},line:{c:[a,b]},rank:{c:[a]},name:{c:[b]},likeV:{c:[g]},giftV:{c:[g]},icon:{c:[a]},fx:{c:[g]},glow:{c:[g],a:.8},edge:{c:[a],a:.85}}) });
+ if(d.ckfav!==undefined) return ckSet(()=>{ const f=ckFavs()[+d.ckfav]; if(!f) return; const cur=ckCur(); cur.glass={c:[f.c[0]]}; cur.name={c:[f.c[1]||f.c[0]]}; cur.rank={c:[f.c[0]]}; cur.line={c:f.c.slice(0,2)}; cur.avBorder={c:[f.c[0]]} });
+ if(d.ckq==="ranks") return ckSet(ck=>{ CK_RANK_DEF.forEach((c,i)=>{ ck.r[i+1]={...(ck.r[i+1]||{}),glass:{c:[c]},avBorder:{c:[c]},rank:{c:[c]}} }) });
+ if(d.ckq==="unify") return ckSet(ck=>{ const src=S0.tab==="all"?ck.all:ck.r[S0.tab]||{}; ck.all={...ck.all,...src}; ck.r={}; S0.tab="all"; toast("🔗 طُبّق لون موحد على كل المراكز") });
+ if(t.hasAttribute("data-ckfavadd")){ const cur=ckCur(), cs=[...ckStops(cur.glass||cur.bg||{}),...ckStops(cur.name||{})].slice(0,3); if(!cs.length) return toast("اختر لوناً أولاً"); const f=ckFavs().slice(0,7); f.unshift({c:cs,n:"مفضل "+(f.length+1)}); S.settings.ckFav=f; save(); toast("⭐ حُفظ في المفضلة"); return ckDraw() }
+ if(d.cka==="undo"){ if(!S0.hist.length) return toast("لا يوجد تعديل للتراجع"); S0.ck=JSON.parse(S0.hist.pop()); ckDraw(); return ckPv() }
+ if(d.cka==="reset"){ ckPush(); S0.ck={all:{},r:{}}; ckDraw(); ckPv(); return toast("↺ رجعت ألوان التصميم الأصلية — اضغط «حفظ التخصيص» لتطبيقها على البث") }
+ if(d.cka==="save"||d.cka==="use"||d.cka==="mine"){ const ck=ckNorm(JSON.parse(JSON.stringify(S0.ck))); const has=ckActive(ck); if(has) S0.w.ck=ck; else delete S0.w.ck; if(S0.opt.save) S0.opt.save(S0.w.ck); S0.orig=JSON.stringify(S0.w.ck||null);
+  if(d.cka==="use"&&S0.opt.use) S0.opt.use(); if(d.cka==="mine"){ if(typeof lyElement==="function"&&S0.opt.mine!==false) lyElement("save",S0.w); else toast("✓ حُفظ") } else toast("✅ حُفظ التخصيص — يتحدث في OBS والرابط تلقائياً"); return }
+ if(d.cka==="link"&&S0.opt.link) return copy(S0.opt.link()) });
+document.addEventListener("input",e=>{ if(!CKU.st||!CKU.m||!CKU.m.contains(e.target)) return; const t=e.target, d=t.dataset;
+ if(d.ckc){ const cur=ckCur(), v=cur[d.ckc]; if(!v) return; if(!CKU.st.__typing){ ckPush(); CKU.st.__typing=1; setTimeout(()=>CKU.st&&(CKU.st.__typing=0),600) } v.c[+d.i]=t.value; const h=t.parentElement.querySelector("[data-ckh]"); if(h) h.value=t.value; const sw=t.closest(".cku-r").querySelector(".cku-sw"); if(sw) sw.style.background=ckCSS(v); return ckPv() }
+ if(d.ckh){ if(!/^#[0-9a-f]{6}$/i.test(t.value)) return; const cur=ckCur(), v=cur[d.ckh]; if(!v) return; ckPush(); v.c[+d.i]=t.value.toLowerCase(); const c=t.parentElement.querySelector("[data-ckc]"); if(c) c.value=t.value; return ckPv() }
+ if(d.cka2){ const cur=ckCur(), v=cur[d.cka2]; if(!v) return; v[d.f]=+t.value; t.nextElementSibling.textContent=d.f==="a"?Math.round(t.value*100)+"%":t.value+"°"; return ckPv() }
+ if(d.ckg){ CKU.st.ck[d.ckg]=+t.value; t.nextElementSibling.textContent=d.ckg==="hi"?Math.round(t.value*100)+"%":d.ckg==="edgeW"?t.value+"px":(+t.value).toFixed(1); return ckPv() } });
+/* أزرار الفتح من كل مكان: إعدادات التصنيفات، إعدادات V7/V8، لوحة الخصائص في الاستوديو */
+function ckOpenRank(src){ const w=rkW(src); ckOpen(w,{label:RK_SOURCES[src].label,save:()=>{ if(!kitReal(w)) return; rkUrlRefresh(src); rkRemount(src) },link:()=>kitURL(w)}) }
+function ckOpenStudio(id){ const w=findW(id); if(!w) return; ckOpen(w,{label:w.name,save:()=>{ save(); pushLayout(); refreshView(w) },link:()=>overlayURL(L(),w.id)}) }
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-ckrank],[data-ckstudio]"); if(!b) return; if(b.dataset.ckrank){ document.querySelectorAll(".afs-m").forEach(x=>x.remove()); const l7m=document.querySelector("[data-l7s]"); if(l7m&&l7m.closest(".modal")) l7m.closest(".modal").remove(); return ckOpenRank(b.dataset.ckrank) } ckOpenStudio(b.dataset.ckstudio) });
+
+/* ====== V17 — Advanced Custom Ranking Studio (صناعة القوائم الخاصة) ======
+   السبب البرمجي للمشكلة السابقة: معاينة المعالج القديم كانت ترسم «تصميم V5 الافتراضي» (3 دوائر أفقية) لأن القيم لا تحمل rkLegacy،
+   وحفظ التصميم يحتفظ فقط بمفاتيح RK_DEFAULT (عدد المراكز يُقص لـ 10 والشكل لا يُحفظ عند إعادة الاختيار).
+   الآن: الشكل منفصل عن العدد، والمعاينة والتراكب يستخدمان نفس محرك V5 (rank60) بنفس القيم تماماً، وكل القيم تُحفظ. */
+const RKB_STEPS=["اسم التصميم","عدد المراكز","شكل وترتيب القائمة","الصور والإطارات","التيجان والزخارف","الاسم والعداد والألوان","التحريك والمؤثرات","المقاسات والمسافات","المعاينة النهائية والحفظ"];
+const RKB_DEF={rkD:"r6_sGlass",rkLay:"vlist",rkN:10,rkDir:"rtl",rkLegacy:0,afShape:"circle",rkAvS:1,rkFrS:1,rkAvPos:"auto",rkCrownOn:true,rkCrownS:"gold",rkCrownN:1,rkCrPos:"top",rkValPos:"auto",rkNmPos:"auto",rkRkPos:"auto",rkNameS:1,rkValS:1,rkHide:[],afSpeed:1,afGlow:1,afStill:false,afReact:true,rkWd:1,rkRowH:1,rkGap:1,rkF1:1,rkF23:1,rkAlign:"center",rkBgA:1,rkEmpty:"hide",rkEmptyKeep:true,rkScale:1};
+const RKB_LAY_ICON={vlist:"▤",hlist:"▥",hcirc:"●●●",vcirc:"⋮",podium:"🏆",zig:"⟆",pyramid:"△",grid2:"▦",grid3:"▩",circle:"◎",semi:"◠",free:"✥"};
+function rkbOpen(src,edit){ document.querySelector(".rk-m")&&document.querySelector(".rk-m").remove(); const w=rkW(src);
+ const base=w.rkLay?Object.fromEntries(Object.keys(RKB_DEF).map(k=>[k,w[k]??RKB_DEF[k]])):{...RKB_DEF,rkD:R6_BY_ID[w.rkD]?w.rkD:RKB_DEF.rkD};
+ S.rkb={src,step:0,name:"",vals:{...base,afR:{...(w.afR||{})},...(w.ck?{ck:JSON.parse(JSON.stringify(w.ck))}:{}),...(w.rkFree?{rkFree:JSON.parse(JSON.stringify(w.rkFree))}:{})},pv:{zoom:1,orient:"v",bg:"cam"},sel:null,mode:"rank",scope:"all"};
+ const m=modal(`<div class="rkb" data-rkb><div class="row" style="justify-content:space-between;align-items:center"><div><h3 style="margin:0" data-rkbt>🛠️ استوديو صناعة القوائم</h3><span class="mut small">${esc(RK_SOURCES[src].label)} — نفس محرك العرض في المعاينة وOBS والرابط الموحد</span></div><button class="btn sm" data-close>✕</button></div>
+  <div class="rkb-steps" data-rkbsteps></div><div class="rkb-b"><div class="rkb-p" data-rkbp></div><div class="rkb-pvw"><div class="rkb-tools" data-rkbtools></div><div class="rkb-pvo"><div class="rkb-pv" data-rkbpv></div></div><div class="rkb-free" data-rkbfree></div></div></div>
+  <div class="row" style="justify-content:space-between;margin-top:10px"><button class="btn" data-rkbn="back">→ السابق</button><button class="btn pri" data-rkbn="next">التالي ←</button></div></div>`);
+ m.classList.add("rk-m","rkb-m"); rkbRender() }
+function rkbW(){ const Z=S.rkb; return {type:"rank",id:"rkb_pv",...RK_DEFAULT,...Z.vals,rkSrc:Z.src,rkLegacy:0,rkDesign:""} }
+function rkbRender(){ const Z=S.rkb; if(!Z) return; const p=document.querySelector("[data-rkbp]"); if(!p) return; const V=Z.vals, st=Z.step;
+ document.querySelector("[data-rkbsteps]").innerHTML=RKB_STEPS.map((t,i)=>`<button class="rk-st ${i===st?"on":""} ${i<st?"done":""}" data-rkbgo="${i}" ${i>0&&!Z.name?"disabled":""}><b>${i+1}</b>${t}</button>`).join("");
+ const seg=(k,opts)=>`<div class="seg">${opts.map(([v,t])=>`<button class="btn xs ${String(V[k])===String(v)?"on":""}" data-rkbs="${k}" data-v="${esc(String(v))}">${t}</button>`).join("")}</div>`;
+ const rng=(k,l,min,max,step,fmt)=>`<label class="cku-sl">${l} <input type="range" min="${min}" max="${max}" step="${step}" value="${V[k]??1}" data-rkbr="${k}"><span>${fmt?fmt(V[k]??1):(+(V[k]??1)).toFixed(2)}</span></label>`;
+ const hid=k=>(V.rkHide||[]).includes(k);
+ let h="";
+ if(st===0) h=`<label class="mut small">اسم التصميم</label><input class="inp" data-rkbname maxlength="40" value="${esc(Z.name)}" placeholder="مثلاً: توب 10 الذهبي"><p class="mut small">يظهر في «تصاميمي» ويمكنك تعديله لاحقاً.</p>`;
+ if(st===1) h=`<h4>عدد المراكز</h4><div class="rkb-cnt">${R6_COUNTS.map(n=>`<button class="rkb-c ${+V.rkN===n?"on":""}" data-rkbs="rkN" data-v="${n}"><b>توب ${n}</b></button>`).join("")}</div><label class="cku-sl">عدد مخصص <input type="number" class="inp" min="1" max="20" value="${V.rkN}" data-rkbnum style="width:80px"></label><p class="mut small">العدد مستقل عن الشكل: توب 10 دوائر أو توب 5 قائمة… أي تركيبة.</p>`;
+ if(st===2) h=`<h4>شكل ترتيب المراكز</h4><div class="rkb-lays">${Object.entries(R6_LAYS).map(([k,L])=>`<button class="rkb-l ${V.rkLay===k?"on":""}" data-rkbs="rkLay" data-v="${k}"><i>${RKB_LAY_ICON[k]}</i><span>${esc(L.n)}</span></button>`).join("")}</div>
+  <h4>مظهر الصفوف (الخامة والتصميم)</h4><select class="inp" data-rkbd>${Object.entries(R6_GROUPS).map(([g,gn])=>`<optgroup label="${esc(gn)}">${R6_DESIGNS.filter(d=>d.grp===g).map(d=>`<option value="${d.id}" ${V.rkD===d.id?"selected":""}>${d.n}. ${esc(d.name)}</option>`).join("")}</optgroup>`).join("")}</select>
+  ${V.rkLay==="free"?`<p class="note small">✥ التصميم الحر: اسحب أي مركز داخل المعاينة لمكانه — أو بدّل إلى «العناصر» لتحريك الصورة والاسم والعداد والتاج ورقم المركز.</p>`:""}`;
+ if(st===3) h=`<h4>شكل الصورة</h4>${seg("afShape",[["circle","دائري"],["square","مربع"],["round","مربع بحواف ناعمة"],["hex","سداسي"]])}<h4>موقع الصورة</h4>${seg("rkAvPos",[["auto","حسب التصميم"],["start","يمين"],["end","يسار"],["top","أعلى"]])}
+  ${rng("rkAvS","حجم الصورة",.5,1.8,.05)}${rng("rkFrS","حجم الإطار",.6,1.6,.05)}
+  <h4>إطار كل مركز</h4>${[1,2,3].map(i=>`<label class="cku-sl">المركز ${i} <select class="inp" data-rkbfr="${i}"><option value="">حسب التصميم</option><option value="none" ${V.afR&&V.afR[i]==="none"?"selected":""}>بدون إطار</option>${AF_FRAMES.map(f=>`<option value="${f.id}" ${V.afR&&V.afR[i]===f.id?"selected":""}>${esc(f.name)}</option>`).join("")}</select></label>`).join("")}
+  <label class="row small" style="gap:6px"><input type="checkbox" data-rkbhide="fr" ${hid("fr")?"checked":""}> إخفاء الإطارات</label><label class="row small" style="gap:6px"><input type="checkbox" data-rkbhide="av" ${hid("av")?"checked":""}> إخفاء الصور</label>`;
+ if(st===4) h=`<h4>التاج</h4><label class="row small" style="gap:6px"><input type="checkbox" data-rkbck="rkCrownOn" ${V.rkCrownOn?"checked":""}> إظهار التاج</label>${seg("rkCrownS",R6_CROWN_IDS)}<h4>عدد المراكز المتوّجة</h4>${seg("rkCrownN",[[1,"الأول"],[2,"الأول والثاني"],[3,"الثلاثة الأوائل"]])}<h4>موقع التاج</h4>${seg("rkCrPos",[["top","أعلى"],["start","يمين مائل"],["end","يسار مائل"]])}
+  <p class="mut small">ألوان التاج والزخارف من «🎨 تخصيص الألوان» في الخطوة التالية — مع المحافظة على لمعان الخامة.</p>`;
+ if(st===5) h=`<h4>موقع الاسم والعداد</h4>${seg("rkValPos",[["auto","حسب التصميم"],["end","العداد في الطرف"],["under","العداد تحت الاسم"],["inline","بجانب الاسم"]])}<h4>ترتيب الاسم</h4>${seg("rkNmPos",[["auto","الاسم أولاً"],["after","العداد أولاً"]])}<h4>رقم المركز</h4>${seg("rkRkPos",[["auto","حسب التصميم"],["end","في الطرف الآخر"],["over","على زاوية الصورة"]])}
+  ${rng("rkNameS","حجم الاسم",.6,1.8,.05)}${rng("rkValS","حجم العداد",.6,1.8,.05)}
+  <h4>إظهار وإخفاء</h4><div class="row" style="gap:10px;flex-wrap:wrap">${[["nm","الاسم"],["v","العداد"],["rk","رقم المركز"],["ic","الأيقونة"]].map(([k,n])=>`<label class="row small" style="gap:4px"><input type="checkbox" data-rkbshow="${k}" ${hid(k)?"":"checked"}> ${n}</label>`).join("")}</div>
+  <button class="btn sm pri" data-rkbcolor style="margin-top:10px">🎨 تخصيص الألوان والخامات (كل مركز مستقل)</button>${V.ck?`<span class="tag">✓ ألوان مخصصة</span>`:""}`;
+ if(st===6) h=`${rng("afSpeed","سرعة الحركة",.4,2.5,.1)}${rng("afGlow","قوة التوهج",.3,2,.1)}<label class="row small" style="gap:6px"><input type="checkbox" data-rkbck="afStill" ${V.afStill?"checked":""}> إيقاف حركة الإطارات</label><label class="row small" style="gap:6px"><input type="checkbox" data-rkbck="afReact" ${V.afReact!==false?"checked":""}> تفاعل الإطارات مع الدعم والتكبيس</label>
+  <p class="mut small">حركة تغيّر المراكز ومؤثر التتويج من مظهر الصفوف المختار — جرّبها بأزرار التجربة فوق المعاينة.</p>`;
+ if(st===7) h=`${rng("rkWd","عرض القائمة",.6,1.8,.05)}${rng("rkRowH","ارتفاع كل صف / حجم المراكز",.5,1.8,.05)}${rng("rkGap","المسافة بين المراكز",0,3,.1)}${rng("rkF1","حجم المركز الأول",.6,1.8,.05)}${rng("rkF23","حجم المركزين الثاني والثالث",.6,1.6,.05)}
+  <button class="btn xs" data-rkbsame>⚖️ كل المراكز بنفس الحجم</button>
+  <h4>الاتجاه والمحاذاة</h4>${seg("rkDir",[["rtl","يمين لليسار"],["ltr","يسار لليمين"]])}${seg("rkAlign",[["start","يمين"],["center","وسط"],["end","يسار"]])}
+  ${rng("rkBgA","شفافية الخلفية",0,1,.05,v=>Math.round(v*100)+"%")}
+  <h4>المراكز الفارغة في البث</h4>${seg("rkEmpty",[["hide","إخفاء"],["show","إظهار فارغة"],["wait","«بانتظار المنافس»"]])}${seg("rkEmptyKeep",[[true,"المحافظة على المواقع"],[false,"توسيط الموجود"]])}<p class="mut small">داخل المحرر تظهر كل المراكز بأسماء تجريبية دائماً.</p>`;
+ if(st===8) h=`<h4>جاهز للحفظ</h4><ul class="small rkb-sum"><li>العدد: توب ${V.rkN}</li><li>الشكل: ${esc(R6_LAYS[V.rkLay].n)}</li><li>المظهر: ${esc((R6_BY_ID[V.rkD]||{}).name||"")}</li><li>الألوان: ${V.ck?"مخصصة":"ألوان التصميم"}</li><li>التاج: ${V.rkCrownOn?"ظاهر":"مخفي"}</li></ul><p class="mut small">يُحفظ كل شيء (العدد، الشكل، الاتجاه، المواقع، المقاسات، الألوان، التيجان، الإطارات، المؤثرات، الخطوط، الشفافية) ويظهر بنفس الشكل في OBS وTikTok LIVE Studio والرابط الموحد.</p>`;
+ p.innerHTML=h; document.querySelector('[data-rkbn="next"]').textContent=st===8?"💾 حفظ وتطبيق":"التالي ←"; document.querySelector('[data-rkbn="back"]').style.visibility=st?"":"hidden"; if(Z.name) document.querySelector("[data-rkbt]").textContent="🛠️ "+Z.name;
+ rkbTools(); rkbPv() }
+function rkbTools(){ const Z=S.rkb, t=document.querySelector("[data-rkbtools]"); if(!t) return; const P=Z.pv;
+ t.innerHTML=`<div class="row" style="gap:4px;flex-wrap:wrap"><button class="btn xs" data-rkbpvz="-">−</button><span class="tag">${Math.round(P.zoom*100)}%</span><button class="btn xs" data-rkbpvz="+">+</button>
+  ${[["v","↕ بالطول"],["h","↔ بالعرض"]].map(([k,n])=>`<button class="btn xs ${P.orient===k?"on":""}" data-rkbpvo="${k}">${n}</button>`).join("")}
+  ${[["cam","🎥 كاميرا"],["game","🎮 لعبة"],["chk","▦ شفافية"]].map(([k,n])=>`<button class="btn xs ${P.bg===k?"on":""}" data-rkbpvb="${k}">${n}</button>`).join("")}</div>
+  <div class="row" style="gap:4px;flex-wrap:wrap;margin-top:4px"><button class="btn xs" data-rkbt2="likes">❤️ وصول تكبيس</button><button class="btn xs" data-rkbt2="gift">🎁 وصول دعم</button><button class="btn xs" data-rkbt2="shuffle">🔀 تغيّر المراكز</button><button class="btn xs" data-rkbt2="crown">👑 التتويج</button></div>` }
+function rkbPv(){ const Z=S.rkb, h=document.querySelector("[data-rkbpv]"); if(!Z||!h) return; const P=Z.pv, vert=P.orient==="v", W=vert?540:960, H=vert?960:540;
+ if(h.__v) liveViews.delete(h.__v); const o=h.parentElement; o.className="rkb-pvo rkb-bg-"+P.bg; o.style.setProperty("--z",String(P.zoom)); o.style.aspectRatio=W+"/"+H;
+ if(P.bg!=="chk") o.style.backgroundImage=`url("${s14Uri(P.bg==="game"?S14_IMG_GAME:S14_IMG_CAM)}")`; else o.style.backgroundImage="";
+ const v=rkStage(h,rkbW(),W,H,{rkDemo:true}); Z.v=v; rkbFreeHint() }
+function rkbFreeHint(){ const Z=S.rkb, f=document.querySelector("[data-rkbfree]"); if(!f) return; const on=Z.vals.rkLay==="free"||Z.step===2||Z.step===5||Z.step===7;
+ f.innerHTML=on?`<div class="row" style="gap:4px;flex-wrap:wrap;align-items:center"><b class="small">✥ التحريك بالماوس:</b>${[["rank","المراكز"],["el","العناصر"]].map(([k,n])=>`<button class="btn xs ${Z.mode===k?"on":""}" data-rkbmode="${k}">${n}</button>`).join("")}${Z.mode==="el"?[["all","كل المراكز"],["one","هذا المركز فقط"]].map(([k,n])=>`<button class="btn xs ${Z.scope===k?"on":""}" data-rkbscope="${k}">${n}</button>`).join(""):""}
+  ${Z.sel?`<span class="tag">${esc(Z.sel.label)}</span><label class="cku-sl" style="min-width:180px">الحجم <input type="range" min=".4" max="2.5" step=".05" value="${Z.sel.s||1}" data-rkbsc></label>`:""}<button class="btn xs" data-rkbcopy>📋 نسخ إعدادات المركز ${Z.sel&&Z.sel.n||1} للبقية</button><button class="btn xs" data-rkbfreex>↺ إعادة المواقع</button></div><p class="mut small" style="margin:4px 0 0">${Z.vals.rkLay==="free"?"اسحب المراكز لأي مكان (التقاط تلقائي على شبكة 2.5٪ والمنتصف).":"تحريك العناصر يعمل مع كل الأشكال — اختر «التصميم الحر» لتحريك المراكز نفسها."}</p>`:"" }
+/** السحب داخل المعاينة: مركز كامل (التصميم الحر) أو عنصر (صورة/اسم/عداد/رقم/تاج) */
+function rkbDown(e){ const Z=S.rkb; if(!Z||!Z.v) return; const it=e.target.closest(".r6-it"); if(!it) return; const n=+it.dataset.r, V=Z.vals; e.preventDefault();
+ const list=Z.v.el.querySelector(".r6-list"), lr=list.getBoundingClientRect(), sx=e.clientX, sy=e.clientY;
+ if(Z.mode==="rank"){ if(V.rkLay!=="free") return toast("اختر «تصميم حر» في الخطوة 3 لتحريك المراكز نفسها — أو حرّك العناصر");
+  const F=V.rkFree=V.rkFree||{}; F.pos=F.pos||{}; const p0=F.pos[n]||r6Pos("free",n-1,+V.rkN,null); Z.sel={n,label:"المركز "+n}; rkbFreeHint();
+  const mv=ev=>{ let x=p0[0]+(ev.clientX-sx)/lr.width*100, y=p0[1]+(ev.clientY-sy)/lr.height*100; const sn=v=>Math.abs(v-50)<2?50:Math.round(v/2.5)*2.5; x=Math.max(0,Math.min(100,sn(x))); y=Math.max(0,Math.min(100,sn(y))); F.pos[n]=[x,y]; it.style.left=x+"%"; it.style.top=y+"%" };
+  const up=()=>{ removeEventListener("pointermove",mv); removeEventListener("pointerup",up); rkbPv() }; addEventListener("pointermove",mv); addEventListener("pointerup",up); return }
+ const part=[["av",".af","الصورة"],["nm",".r6-nm","الاسم"],["v",".r6-v","العداد"],["rk",".r6-rk","رقم المركز"],["cr",".r6-crown","التاج"]].find(([k,s])=>e.target.closest(s)); if(!part) return;
+ const [k,sel,lab]=part, x=it.querySelector(sel), fs=parseFloat(getComputedStyle(x).fontSize)||16, F=V.rkFree=V.rkFree||{}; F.el=F.el||{}; const bucket=Z.scope==="one"?((F.el.r=F.el.r||{})[n]=F.el.r[n]||{}):(F.el.all=F.el.all||{}); const t0=bucket[k]||[0,0,1];
+ Z.sel={n,k,label:lab+(Z.scope==="one"?" — المركز "+n:" — كل المراكز"),s:t0[2]}; rkbFreeHint(); const sc=Z.v.el.getBoundingClientRect().width/(Z.v.el.offsetWidth||1)||1;
+ const mv=ev=>{ const dx=(ev.clientX-sx)/sc/fs, dy=(ev.clientY-sy)/sc/fs; bucket[k]=[Math.round((t0[0]+dx)*20)/20,Math.round((t0[1]+dy)*20)/20,t0[2]]; Z.v.el.querySelectorAll(".r6-it").forEach(el=>{ if(Z.scope==="one"&&+el.dataset.r!==n) return; const y=el.querySelector(sel); if(y) y.style.transform=`translate(${bucket[k][0]}em,${bucket[k][1]}em) scale(${bucket[k][2]})` }) };
+ const up=()=>{ removeEventListener("pointermove",mv); removeEventListener("pointerup",up); rkbPv() }; addEventListener("pointermove",mv); addEventListener("pointerup",up) }
+document.addEventListener("pointerdown",e=>{ if(S.rkb&&e.target.closest&&e.target.closest("[data-rkbpv]")) rkbDown(e) },true);
+function rkbSet(k,v){ const V=S.rkb.vals; V[k]=v; if(k==="rkLay"&&v==="free"&&!(V.rkFree&&V.rkFree.pos)){ const F=V.rkFree=V.rkFree||{}; F.pos={}; for(let i=0;i<+V.rkN;i++) F.pos[i+1]=r6Pos("vlist",i,+V.rkN,null) } rkbRender() }
+function rkbSave(){ const Z=S.rkb, st=rkStore(true); if(!st) return; const V=JSON.parse(JSON.stringify(Z.vals)); const id="my_"+uid(), des={id,name:Z.name,v17:1,...V,rkLegacy:0};
+ st.rkDesigns=Array.isArray(st.rkDesigns)?st.rkDesigns:[]; st.rkDesigns.unshift(des); if(st.rkDesigns.length>40) st.rkDesigns.length=40;
+ const w=rkW(Z.src); for(const k of ["ck","rkFree","afR"]) delete w[k]; Object.assign(w,V,{rkDesign:id,rkSrc:Z.src,rkLegacy:0}); if(!kitReal(w)) return; rkUrlRefresh(Z.src); document.querySelector(".rkb-m")&&document.querySelector(".rkb-m").remove(); S.rkb=null; rkRemount(Z.src); toast("✓ حُفظ التصميم «"+des.name+"» وطُبّق — يظهر بنفس الشكل في OBS والرابط") }
+document.addEventListener("click",e=>{ const Z=S.rkb; if(!Z) return; const b=e.target.closest&&e.target.closest("[data-rkbgo],[data-rkbn],[data-rkbs],[data-rkbcolor],[data-rkbsame],[data-rkbpvz],[data-rkbpvo],[data-rkbpvb],[data-rkbt2],[data-rkbmode],[data-rkbscope],[data-rkbcopy],[data-rkbfreex]"); if(!b) return; const d=b.dataset;
+ const nm=document.querySelector("[data-rkbname]"); if(nm) Z.name=nm.value.trim().slice(0,40);
+ if(d.rkbgo!==undefined){ if(!Z.name&&+d.rkbgo>0) return toast("اكتب اسم التصميم أولاً"); Z.step=+d.rkbgo; return rkbRender() }
+ if(d.rkbn==="back"){ Z.step=Math.max(0,Z.step-1); return rkbRender() }
+ if(d.rkbn==="next"){ if(!Z.name) return toast("اكتب اسم التصميم أولاً"); if(Z.step<8){ Z.step++; return rkbRender() } return rkbSave() }
+ if(d.rkbs!==undefined){ const k=d.rkbs; let v=d.v; if(k==="rkN"||k==="rkCrownN") v=+v; if(k==="rkEmptyKeep") v=v==="true"; return rkbSet(k,v) }
+ if(b.hasAttribute("data-rkbcolor")){ const draft=rkbW(); draft.ck=Z.vals.ck; return ckOpen(draft,{label:Z.name,mine:false,save:ck=>{ if(ck) Z.vals.ck=JSON.parse(JSON.stringify(ck)); else delete Z.vals.ck; const m=document.querySelector(".cku-m"); if(m) m.remove(); rkbRender() }}) }
+ if(b.hasAttribute("data-rkbsame")){ Object.assign(Z.vals,{rkF1:1,rkF23:1}); return rkbRender() }
+ if(d.rkbpvz){ Z.pv.zoom=Math.max(.5,Math.min(2,Z.pv.zoom*(d.rkbpvz==="+"?1.2:1/1.2))); rkbTools(); return rkbPv() }
+ if(d.rkbpvo){ Z.pv.orient=d.rkbpvo; rkbTools(); return rkbPv() }
+ if(d.rkbpvb){ Z.pv.bg=d.rkbpvb; rkbTools(); return rkbPv() }
+ if(d.rkbt2){ const v=Z.v; if(!v) return; if(d.rkbt2==="shuffle") return v.r6TestShuffle(); if(d.rkbt2==="crown"){ v.r6TestShuffle(); return setTimeout(()=>{ const R=v.r6; if(R&&R.top) v.r6Lead(R.els.get(R.top)) },700) } const keep=v.w.rkSrc; v.w.rkSrc=d.rkbt2==="likes"?"likes":"gifts"; v.r6TestSupport(); v.w.rkSrc=keep; return }
+ if(d.rkbmode){ Z.mode=d.rkbmode; Z.sel=null; return rkbFreeHint() }
+ if(d.rkbscope){ Z.scope=d.rkbscope; return rkbFreeHint() }
+ if(b.hasAttribute("data-rkbcopy")){ const F=Z.vals.rkFree||{}, n=(Z.sel&&Z.sel.n)||1, src=F.el&&F.el.r&&F.el.r[n]; if(!src) return toast("لا توجد إعدادات خاصة للمركز "+n+" — حرّك عنصراً في «هذا المركز فقط» أولاً"); F.el.all={...(F.el.all||{}),...JSON.parse(JSON.stringify(src))}; F.el.r={}; toast("📋 نُسخت إعدادات المركز "+n+" لكل المراكز"); return rkbPv() }
+ if(b.hasAttribute("data-rkbfreex")){ delete Z.vals.rkFree; if(Z.vals.rkLay==="free") rkbSet("rkLay","free"); else rkbPv(); return toast("↺ رجعت المواقع الافتراضية") } });
+document.addEventListener("input",e=>{ const Z=S.rkb, t=e.target; if(!Z||!t.dataset) return; const d=t.dataset;
+ if(d.rkbr){ Z.vals[d.rkbr]=+t.value; t.nextElementSibling.textContent=d.rkbr==="rkBgA"?Math.round(t.value*100)+"%":(+t.value).toFixed(2); clearTimeout(Z.t); Z.t=setTimeout(rkbPv,120); return }
+ if(d.rkbname!==undefined){ Z.name=t.value.trim().slice(0,40); document.querySelectorAll("[data-rkbgo]").forEach((x,i)=>{ if(i>0) x.disabled=!Z.name }); return }
+ if(d.rkbsc!==undefined&&Z.sel&&Z.sel.k){ const F=Z.vals.rkFree, b=Z.scope==="one"?F.el.r[Z.sel.n]:F.el.all; b[Z.sel.k][2]=+t.value; Z.sel.s=+t.value; clearTimeout(Z.t); Z.t=setTimeout(rkbPv,80) } });
+document.addEventListener("change",e=>{ const Z=S.rkb, t=e.target; if(!Z||!t.dataset) return; const d=t.dataset;
+ if(d.rkbnum!==undefined){ const n=Math.max(1,Math.min(20,Math.round(+t.value||1))); return rkbSet("rkN",n) }
+ if(d.rkbd!==undefined) return rkbSet("rkD",t.value);
+ if(d.rkbfr){ Z.vals.afR=Z.vals.afR||{}; if(t.value) Z.vals.afR[d.rkbfr]=t.value; else delete Z.vals.afR[d.rkbfr]; return rkbPv() }
+ if(d.rkbhide){ const H=new Set(Z.vals.rkHide||[]); if(t.checked) H.add(d.rkbhide); else H.delete(d.rkbhide); Z.vals.rkHide=[...H]; return rkbPv() }
+ if(d.rkbshow){ const H=new Set(Z.vals.rkHide||[]); if(t.checked) H.delete(d.rkbshow); else H.add(d.rkbshow); Z.vals.rkHide=[...H]; return rkbPv() }
+ if(d.rkbck){ Z.vals[d.rkbck]=t.checked; return rkbRender() } });
 
 
 })();

@@ -48,7 +48,7 @@ export const RK_PRESETS=[
  {id:"kingFlame",name:"شعلة الملك",rkShape:"podium",rkFrame:"fire",rkCrown:"red",rkEdge:"glow",rkPlate:"ribbon",rkPlateC:"#b45309",rkPlateC2:"#7c2d12",rkColor:"#f97316",rkN:3},
  {id:"galaxyPod",name:"المجرّة",rkShape:"podium",rkFrame:"galaxy",rkCrown:"wings",rkEdge:"rgb",rkPlate:"glass",rkPlateC:"#1e1b4b",rkPlateC2:"#312e81",rkColor:"#818cf8",rkN:5},
 ];
-export function rkPresetVals(p){ const o={...RK_DEFAULT}; delete o.rkSrc; for(const k of Object.keys(RK_DEFAULT)) if(k!=="rkSrc"&&p[k]!==undefined) o[k]=p[k]; return o }
+export function rkPresetVals(p){ if(p&&p.v17){ const o={...p}; delete o.id; delete o.name; delete o.v17; delete o.rkSrc; return o } const o={...RK_DEFAULT}; delete o.rkSrc; for(const k of Object.keys(RK_DEFAULT)) if(k!=="rkSrc"&&p[k]!==undefined) o[k]=p[k]; return o }
 
 const DEMO_N=["نورة","فهد","سارة","عبدالله","ريم","خالد","هيا","تركي","لمى","سعود"];
 export function rkDemoRows(src,n){ return DEMO_N.slice(0,n).map((nm,i)=>({k:"d"+i,name:nm,av:avatar(nm),v:src==="likes"?[526000,520000,434000,98000,61000,40200,33000,21000,12000,9000][i]:src==="shares"?[320,190,135,90,64,40,33,21,12,9][i]:[13000,7600,5400,2100,900,640,330,210,120,90][i]})) }

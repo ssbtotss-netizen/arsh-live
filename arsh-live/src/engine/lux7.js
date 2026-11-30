@@ -941,7 +941,7 @@ export function ensureL7CSS(doc) {
 function l7RowHTML(d, o) {
   const u = "l7u" + ++l7Seq + "_";
   const capFill = d.cap ? l7Capsule(u, d.cap[0], d.cap[1]) : "";
-  const art = `<svg class="l7-art" viewBox="0 0 ${L7W} ${L7H}" width="${L7W}" height="${L7H}">${L7_BODY[d.body](u)}${capFill}${(L7_ORN[o.orn || d.orn] || L7_ORN.eye)(u)}${(L7_UL[d.ul] || l7Under)(u, d.ul)}</svg>`;
+  const art = `<svg class="l7-art" viewBox="0 0 ${L7W} ${L7H}" width="${L7W}" height="${L7H}"><g class="l7-body">${L7_BODY[d.body](u)}${capFill}</g>${(L7_ORN[o.orn || d.orn] || L7_ORN.eye)(u)}${(L7_UL[d.ul] || l7Under)(u, d.ul)}</svg>`;
   const fx = L7_FX[o.fx || d.fx] || L7_FX.glint;
   return `${art}
    <div class="l7-cnt"><span class="l7-ici">${L7_ICONS[o.icon || "heart"]}</span><b class="l7-v">0</b></div>
@@ -1037,7 +1037,7 @@ export function l7Mount(host, opts) {
       if (r.value !== st.value) { st.value = r.value; tween(st, r.value); }
       const rank = i + 1, top = i * H + 20;
       const el = st.el;
-      el.classList.remove("t1", "t2", "t3", "t4", "r1"); el.classList.add(l7Tier(rank)); if (rank === 1) el.classList.add("r1");
+      el.classList.remove("t1", "t2", "t3", "t4", "r1"); el.classList.add(l7Tier(rank)); if (rank === 1) el.classList.add("r1"); el.dataset.r = String(rank);
       el.querySelector(".l7-rk").textContent = rank;
       l7CrownSet(st, rank);
       el.style.top = top + "px"; el.style.zIndex = String(100 - rank);

@@ -38,6 +38,7 @@ export * from "../engine/durview.js";
 export * from "../engine/duration11.js";
 export * from "../engine/timerlib.js";
 export * from "../engine/tt13.js";
+export * from "../engine/colorkit.js";
 export * from "../engine/statsview.js";
 export * from "../engine/sounds.js";
 export * from "../engine/chatmod.js";
