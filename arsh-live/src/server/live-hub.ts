@@ -94,6 +94,13 @@ export function createHub(wss: WebSocketServer, opt: HubOptions) {
     // الاستقبال لا ينتظر المعالجة: دفعة TikTok كاملة تدخل الطابور أولاً ثم تُعالج حسب الأولوية في الدورة التالية
     if (!(r as any).pumping && !(r as any).pumpS) { (r as any).pumpS = true; setImmediate(() => { (r as any).pumpS = false; if (!(r as any).pumping) pump(id, r); }); }
   }
+  /** V15: قبل تجديد العدادات تُعالج كل الأحداث المستلمة سابقاً (تنتمي للدورة القديمة) — فلا يتسرب حدث قديم للدورة الجديدة ولا يضيع حدث */
+  function drainNow(id: string, r: Room) {
+    const L = lanes(r), P = perfOf(r); let n = 0;
+    while (pendingOf(r) && n < 200000) { const q = L[0].length ? L[0] : L[1].length ? L[1] : L[2]; const it = q.shift(); if (!it) break; n++;
+      try { if (dispatch(id, r, it.ev) === "dup") P.dup++; else P.done++; } catch (e: any) { P.failed++; } }
+    return n;
+  }
   function pump(id: string, r: Room) {
     const L = lanes(r), P = perfOf(r); (r as any).pumping = true; const t0 = performance.now();
     while (true) {
@@ -213,7 +220,12 @@ export function createHub(wss: WebSocketServer, opt: HubOptions) {
       if (m.t === "clock-op" && typeof m.target === "string" && typeof m.op === "string") return commit(id, r, roomClockOp(r, m, Date.now()));
       // جلسات البث من لوحة التحكم: إعدادات التصفير، «تصفير التكبيس الآن»، «بدء جلسة بث جديدة»
       if (m.t === "chatdiag-get") return send(ws, { t: "chatdiag", D: (r as any).chatDiag || {} });
-      if (m.t === "session-op" && typeof m.op === "string") return commit(id, r, roomSessionOp(r as any, m, Date.now()));
+      if (m.t === "session-op" && typeof m.op === "string") {
+        if (["reset", "resetNow", "newSession"].includes(m.op)) drainNow(id, r);
+        const res = roomSessionOp(r as any, m, Date.now()); commit(id, r, res);
+        if ((res as any).reset15) { flushOut(r); (r as any).savedAt = 0; r.dirty = true; } // يصل لكل الروابط فوراً ويُحفظ في الدورة التالية (لا تعود الأرقام القديمة بعد إعادة التشغيل)
+        return;
+      }
       if (m.t === "layout" && m.layout && typeof m.layout.id === "string" && Array.isArray(m.layout.widgets)) {
         r.layouts.set(m.layout.id, m.layout);
         // البوتات تعمل هنا فقط (مصدر واحد) — الإعدادات والسياق من آخر تخطيط أرسلته لوحة التحكم
@@ -234,6 +246,8 @@ export function createHub(wss: WebSocketServer, opt: HubOptions) {
         console.log(`[tiktok] start @${username} room=${id.slice(0, 6)}… canEdit=${ws.canEdit}`);
         r.tiktok?.stop();
         let h: TikTokHandle | undefined;
+        const it0: any = m.intent && typeof m.intent === "object" ? m.intent : null;
+        const intent = it0 && ["new", "keep", "custom"].includes(it0.mode) ? { mode: it0.mode, keys: Array.isArray(it0.keys) ? it0.keys.map(String).slice(0, 20) : undefined } : null;
         h = r.tiktok = startTikTok(username, {
           onEvent: ev => { if (h && r.tiktok !== h) return; ingest(id, r, ev); }, // أحداث اتصال قديم بعد استبداله لا تصل للجلسة الحالية
           onGifts: gifts => { r.gifts = gifts; r.dirty = true; broadcast(r, { t: "gifts", gifts }); }, // قائمة هدايا TikTok الحقيقية: تُحفظ مع حالة الغرفة (خارج البث المرسل للروابط)
@@ -244,13 +258,15 @@ export function createHub(wss: WebSocketServer, opt: HubOptions) {
             const was = r.live;
             broadcast(r, { t: "status", live, text, ...(info ? { tk: tkPublic(info) } : {}) });
             // جلسات البث: roomId مختلف = بث جديد (تصفير بيانات الجلسة)، نفس roomId = إعادة اتصال (استمرار) — الانقطاع وحده لا يصفّر شيئاً
-            if (info?.state === "connected") { const sr = roomSessionConnect(r as any, info.liveRoomId ?? null, Date.now(), { startAt: info.liveStartAt }); if ((sr as any).act !== "same") console.log(`[session] ${id.slice(0, 6)}… ${(sr as any).act} roomId=${info.liveRoomId ?? "?"}`); commit(id, r, sr); }
+            if (info?.state === "connected") { const itx = (h as any).intent; (h as any).intent = null; if (itx && itx.mode !== "keep") drainNow(id, r); // اختيار الاتصال يُطبق مرة واحدة — إعادة الاتصال التلقائية بعد انقطاع لا تصفّر
+              const sr = roomSessionConnect(r as any, info.liveRoomId ?? null, Date.now(), { startAt: info.liveStartAt, intent: itx }); if ((sr as any).reset15) { (r as any).savedAt = 0; } if ((sr as any).act !== "same") console.log(`[session] ${id.slice(0, 6)}… ${(sr as any).act} roomId=${info.liveRoomId ?? "?"}`); commit(id, r, sr); }
             if (info?.ended) commit(id, r, roomSessionEnd(r as any, Date.now(), "stream_end"));
             if (was && !live) commit(id, r, roomStats(r as any, "tiktok", { offline: true }, Date.now()));
             if (was !== live) commit(id, r, roomLive(r, live, Date.now())); // إيقاف/استكمال السبثون تلقائياً حسب الإعداد
             opt.onLiveStatus?.(id, live, text);
           },
         });
+        (h as any).intent = intent;
         return;
       }
       if (m.t === "tiktok-stop") {

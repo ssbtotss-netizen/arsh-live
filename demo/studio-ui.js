@@ -9,7 +9,7 @@ function kitDemoUser(i){ const [n]=KIT_DEMO_USERS[i%KIT_DEMO_USERS.length]; retu
 function ttBar(){ const st=TK?TK.state:"stopped", busy=tkBusy(), on=st==="connected";
  return `<div class="ttbar"><span class="tt-dot tt-${st}"></span><b class="tt-st">${!wsReady?"وضع التجربة":st==="connected"?"متصل":st==="connecting"?"جاري الاتصال…":st==="waiting"?"بانتظار إعادة المحاولة":st==="failed"?"تعذر الاتصال":"غير متصل"}</b>
  <span class="tt-at">@</span><input class="inp tt-in" data-set="tiktok" value="${esc(S.settings.tiktok||"")}" placeholder="اسم الحساب في TikTok" ${busy?"disabled":""}>
- ${on||busy?`<button class="btn sm" data-tiktok-stop>${on?"فصل":"إلغاء"}</button>`:`<button class="btn sm pri" data-tiktok>اتصال</button>`}</div>` }
+ ${on||busy?`<button class="btn sm v15-stop" data-tiktok-stop>${on?"🔴 فصل الاتصال":"إلغاء"}</button>`:`<button class="btn sm pri v15-go" data-tiktok>🟢 اتصال</button>`}<button class="btn sm" data-v15reset title="تجديد العدادات بدون فصل الاتصال">🔄<span class="v15-lbl"> تجديد العدادات</span></button><button class="btn sm" data-v15cfg title="إعدادات الاتصال وسجل التجديد">⚙️<span class="v15-lbl"> إعدادات الاتصال</span></button></div>` }
 function ttMount(){ const pg=document.getElementById("pg"); if(!pg) return; let b=pg.querySelector(":scope > [data-ttbar]"); if(!b){ b=document.createElement("div"); b.setAttribute("data-ttbar",""); pg.prepend(b) } b.innerHTML=ttBar() }
 function ttRefresh(){ const b=document.querySelector("[data-ttbar]"); if(b&&!b.contains(document.activeElement)) b.innerHTML=ttBar() }
 

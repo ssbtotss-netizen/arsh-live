@@ -18,7 +18,7 @@ import { giftStreak, glogPush } from "./giftstreak.js";
 import { modState, modApply, modPin, modCheck, modAutoState, modAutoCfg, modKey } from "./chatmod.js";
 import { chatMsgOf } from "./chat.js";
 import { sndCfg, sndNewState, sndOnEvent, sndOnLogs, sndSessionReset, sndManual, SND_EVENTS } from "./sounds.js";
-import { liveState, sessDecide, sessOpen, sessClose, sessPublic, okStart } from "./session.js";
+import { liveState, sessDecide, sessOpen, sessClose, sessPublic, okStart, sessStats } from "./session.js";
 import { statsState, statsOnEvent, statsViewers, statsOffline } from "./livestats.js";
 import { newClockState, giftCoins, subathonOp, subathonOnEvent, subathonOnDonation, migrateRules, subathonTick, timerOp, timerTick, newTimer } from "./clock.js";
 
@@ -49,6 +49,7 @@ export function roomEvent(R,ev,now){
  if(ev.type==="gift"){ const g=giftStreak(R.C,ev,now); gdiag=g.diag; if(!g.ev){ const it=glogPush(R.C,gdiag); return {out:[{t:"glog",it}],logs:[],gsdup:true} } ev=g.ev }
  if(ev.id){ if(R.seen.has(ev.id)) return {out:[],logs:[],dup:true}; R.seen.set(ev.id,now); if(R.seen.size>20000) seenPrune(R.seen,now) }
  ev.t=ev.t||now;
+ if(ev.type==="like"&&+ev.total>0&&R.C){ const L0=liveState(R.C); if(+ev.total>(+L0.tkLikes||0)) L0.tkLikes=+ev.total }
  applyEvent(R.D,R.H,ev);
  const topEv=roomTopChange(R,ev,now);
  const out=[{t:"event",ev}];
@@ -250,11 +251,20 @@ export function roomSessionStart(R,now,o={}){ const L=liveState(R.C);
  if(!L.sid&&L.keep!==false&&R.D&&R.D.tot&&(R.D.tot.likes||0)>0){ L.sid="pre"+now.toString(36); L.roomId=null; L.startedAt=R.D.startedAt||now; L.endedAt=null } // بيانات قبل نظام الجلسات: تُحفظ كجلسة سابقة بدل أن تضيع
  sessClose(L,R.D,now,o.why||"new"); sessOpen(L,{roomId:o.roomId??null,now,source:o.source||"manual",startAt:o.startAt});
  const out=o.reset===false?[]:roomSessionReset(R,now);
+ if(o.reset!==false){ const sc=L.scopes||{}; resetLog(L,R,now,[...RESET15_PRESETS.likes,"alerts","stats",...(sc.gifts?["gifters","lastGifter","giftsCount","giftGoals"]:[]),...(sc.follows?["lastFollower","followsCount"]:[]),...(sc.comments?["comments"]:[])],o.why||"new",o.source==="manual"?"manual":"auto",null) }
  statsState(R.C); out.push({t:"stats",ST:R.C.stats}); // إحصائيات جلسة جديدة تبدأ من الصفر
  out.push({t:"session",S:sessPublic(L),started:true,reset:o.reset!==false});
  return {out,logs:[],session:true} }
 /** اتصال بـ TikTok نجح ومعه roomId: نفس البث = استمرار، بث جديد = جلسة جديدة (مع التصفير إن كان مفعّلاً) */
-export function roomSessionConnect(R,roomId,now,o={}){ const L=liveState(R.C), d=sessDecide(L,roomId,now), st=okStart(o.startAt,now);
+export function roomSessionConnect(R,roomId,now,o={}){ const it=o.intent; if(!it||!it.mode) return roomSessionConnect0(R,roomId,now,o);
+ const L=liveState(R.C), d=sessDecide(L,roomId,now);
+ // «اتصال واستكمال العدادات»: حتى لو كان بثاً جديداً — تُفتح جلسة جديدة (لمدة البث والسجل) بدون تصفير
+ if(it.mode==="keep"){ if(d.act==="new"||d.act==="first"){ const r=roomSessionStart(R,now,{roomId:d.id,source:"tiktok",why:d.act==="first"?"first":"new_stream",reset:false,startAt:okStart(o.startAt,now)}); resetLog(L,R,now,[],"reconnect_keep","manual",null); return {...r,act:d.act} } const r=roomSessionConnect0(R,roomId,now,o); resetLog(L,R,now,[],"reconnect_keep","manual",null); r.out.push({t:"session",S:sessPublic(L)}); return r }
+ const r=roomSessionConnect0(R,roomId,now,o), did=r.out.some(m=>m.t==="session"&&m.started&&m.reset!==false);
+ const keys=it.mode==="custom"?it.keys:RESET15_PRESETS.full;
+ if(did&&it.mode!=="custom") return r;
+ const x=roomCounterReset(R,now,keys,{why:"reconnect",mode:"manual"}); return {out:[...r.out,...x.out],logs:[],act:r.act,reset15:true} }
+function roomSessionConnect0(R,roomId,now,o={}){ const L=liveState(R.C), d=sessDecide(L,roomId,now), st=okStart(o.startAt,now);
  if(d.act==="same"){ let ch=false; if(d.id&&!L.roomId){ L.roomId=d.id; ch=true } if(st&&!L.streamStart&&(!L.roomId||!d.id||String(L.roomId)===d.id)){ L.streamStart=st; ch=true } // وقت البدء الحقيقي يصل لاحقاً (مثلاً بعد إعادة تشغيل الخادم)
   return ch?{out:[{t:"session",S:sessPublic(L)}],logs:[],act:"same"}:{out:[],logs:[],act:"same"} }
  if(d.act==="resume"){ L.endedAt=null; L.endWhy=""; L.history=L.history.filter(h=>h.sid!==L.sid); if(L.durAdded){ L.durAcc=Math.max(0,(+L.durAcc||0)-L.durAdded); L.durAdded=0 } if(st&&!L.streamStart) L.streamStart=st; return {out:[{t:"session",S:sessPublic(L)}],logs:[],act:"resume"} }
@@ -265,7 +275,8 @@ export function roomSessionConnect(R,roomId,now,o={}){ const L=liveState(R.C), d
 export function roomSessionEnd(R,now,why){ const L=liveState(R.C); if(!sessClose(L,R.D,now,why||"stream_end")) return {out:[],logs:[]}; return {out:[{t:"session",S:sessPublic(L),ended:true}],logs:[]} }
 /** أوامر من لوحة التحكم: إعدادات / تصفير يدوي / جلسة جديدة */
 export function roomSessionOp(R,m,now){ const L=liveState(R.C);
- if(m.op==="config"){ const c=m.config||{}; if(c.auto!==undefined) L.auto=!!c.auto; if(c.keep!==undefined) L.keep=!!c.keep; if(c.scopes&&typeof c.scopes==="object") for(const k of ["gifts","comments","follows"]) if(k in c.scopes) L.scopes[k]=!!c.scopes[k]; return {out:[{t:"session",S:sessPublic(L)}],logs:[]} }
+ if(m.op==="config"){ const c=m.config||{}; if(c.policy&&RESET15_POLICIES.some(p=>p[0]===c.policy)){ L.policy=c.policy; L.auto=!["keep","manual"].includes(c.policy) } if(Array.isArray(c.ckeys)) L.ckeys=c.ckeys.filter(k=>RESET15_IDS.has(k)); if(Array.isArray(c.rkeys)) L.rkeys=c.rkeys.filter(k=>RESET15_IDS.has(k)); if(c.auto!==undefined&&!c.policy) L.auto=!!c.auto; if(c.keep!==undefined) L.keep=!!c.keep; if(c.scopes&&typeof c.scopes==="object") for(const k of ["gifts","comments","follows"]) if(k in c.scopes) L.scopes[k]=!!c.scopes[k]; return {out:[{t:"session",S:sessPublic(L)}],logs:[]} }
+ if(m.op==="reset"){ const keys=typeof m.keys==="string"?RESET15_PRESETS[m.keys]:m.keys; return roomCounterReset(R,now,keys,{why:String(m.why||"manual").slice(0,30),mode:m.mode==="auto"?"auto":"manual"}) }
  if(m.op==="resetNow"){ const out=roomSessionReset(R,now); out.push({t:"session",S:sessPublic(L),reset:true}); return {out,logs:[]} }
  if(m.op==="newSession") return roomSessionStart(R,now,{roomId:null,source:"manual",why:"manual"});
  if(m.op==="clearHistory"){ L.history=[]; return {out:[{t:"session",S:sessPublic(L)}],logs:[]} }
@@ -282,3 +293,45 @@ export function roomSessionOp(R,m,now){ const L=liveState(R.C);
  return {out:[],logs:[]} }
 /** أرقام المشاهدين من منصة (TikTok roomUser / YouTube / Twitch / Kick) → رسالة stats لكل الواجهات */
 export function roomStats(R,platform,data,now){ const ch=data&&data.offline?statsOffline(R.C,platform):statsViewers(R.C,platform,data||{},now); return ch?{out:[{t:"stats",ST:R.C.stats}],logs:[]}:{out:[],logs:[]} }
+
+/* ====== V15 — Smart Connection & Reset: دورات احتساب مستقلة ======
+   تجديد العدادات = دورة احتساب جديدة للجلسة الحالية. تُصفّر قيم العرض المختارة فقط على الخادم (مصدر الحقيقة) ثم تصل لقطة كاملة لكل
+   الروابط. لا يُلمس: وقت السبثون، مدة البث، الدونيشن المالي وسجله، سجل الهدايا (H)، منع التكرار (seen)، سلاسل الهدايا، الإعدادات والقوانين.
+   أحداث الدورة السابقة لا تُعاد ولا تُحتسب مرتين: لا إعادة تشغيل لأي حدث، ومعرّفات الأحداث المعالجة تبقى. */
+export const RESET15_KEYS=[["likesTotal","إجمالي التكبيس"],["likers","قائمة أعلى المكبسين"],["lastLiker","آخر مكبس"],["likeStages","مراحل التكبيس"],["likeGoals","أهداف التكبيس"],["gifters","أعلى الداعمين"],["lastGifter","آخر داعم"],["lastFollower","آخر متابع"],["followsCount","عداد المتابعين الجدد أثناء البث"],["giftsCount","عداد الهدايا خلال الجلسة"],["alerts","عدادات تشغيل التنبيهات"],["giftGoals","مراحل وأهداف الدعم"],["stats","إحصائيات الجلسة الحالية"],["comments","التعليقات وأكثر المعلقين"]];
+export const RESET15_IDS=new Set(RESET15_KEYS.map(k=>k[0]));
+export const RESET15_PRESETS={likes:["likesTotal","likers","lastLiker","likeStages","likeGoals"],full:RESET15_KEYS.map(k=>k[0])};
+export const RESET15_POLICIES=[["ask","اسألني عند كل اتصال (مع التجديد عند بث جديد فعلياً)"],["new_stream","عند بدء بث جديد فعلياً فقط"],["reconnect","عند الفصل والاتصال يدوياً"],["keep","الاحتفاظ بالعدادات دائماً (تراكمي)"],["manual","التجديد اليدوي فقط"]];
+const RESET15_LOG_CAP=30;
+function resetLog(L,R,now,keys,why,mode,prev){ L.resets=Array.isArray(L.resets)?L.resets:[]; const e={at:now,keys:[...new Set(keys)],why,mode,sid:L.sid||null,live:!!R.live,...(prev?{prev}:{})};
+ if(keys.length){ L.cycle={id:"c"+now.toString(36)+Math.random().toString(36).slice(2,5),at:now,why,mode}; L.tkBase=+L.tkLikes||0 }
+ L.resets.unshift(e); if(L.resets.length>RESET15_LOG_CAP) L.resets.length=RESET15_LOG_CAP; return e }
+/** تجديد عدادات مختارة أثناء البث — بدون فصل ولا إيقاف */
+export function roomCounterReset(R,now,keys,o={}){ const L=liveState(R.C), D=R.D, C=R.C, K=new Set((Array.isArray(keys)?keys:[]).filter(k=>RESET15_IDS.has(k)));
+ if(!K.size) return {out:[],logs:[],none:true};
+ const prev={...sessStats(D),giftCount:(D.tot&&D.tot.giftCount)||0,gifters:Object.keys(D.gifts||{}).length,from:(L.cycle&&L.cycle.at)||L.startedAt||null};
+ D.tot=D.tot||{}; C.latest=C.latest||{};
+ if(K.has("likesTotal")) D.tot.likes=0;
+ if(K.has("likers")) D.likes={};
+ if(K.has("likers")&&K.has("gifters")&&(K.has("comments")||K.has("likesTotal"))) D.interact={};
+ if(K.has("lastLiker")) delete C.latest.like;
+ if(K.has("likeStages")){ if(R.SND) sndSessionReset(R.SND); if(R.AL&&typeof R.AL==="object"){ R.AL.tl=0; R.AL.ul={}; if(R.AL.taps) R.AL.taps={} }
+  const s=C.subathon; if(s&&s.rstate&&s.rstate.acc){ for(const r of (s.rules&&s.rules.list)||[]) if(r.kind==="likes") delete s.rstate.acc[r.id]; s.likeAcc=0 } // بقايا التكبيس فقط — الوقت لا يُلمس
+  if(R.ACT&&R.botCfg&&Array.isArray(R.botCfg.actions)) for(const a of R.botCfg.actions){ const tr=a.trigger||{}; if(tr.type==="likes"&&R.ACT.acc) delete R.ACT.acc[a.id] } }
+ if(K.has("likeGoals")){ if(R.SND&&R.SND.goals) R.SND.goals={}; if(C.battle&&+C.battle.likePts>0) battleOp(C.battle,{op:"reset"},now);
+  if(R.ACT&&R.botCfg&&Array.isArray(R.botCfg.actions)) for(const a of R.botCfg.actions){ const tr=a.trigger||{}; if(tr.type==="goal"&&tr.metric==="likes"&&R.ACT.goalsHit) delete R.ACT.goalsHit[a.id] } }
+ if(K.has("gifters")){ D.gifts={}; D.giftBy={} }
+ if(K.has("lastGifter")){ delete C.latest.gift; D.recentGifts=[] }
+ if(K.has("lastFollower")){ delete C.latest.follow; D.recentFollows=[] }
+ if(K.has("followsCount")){ D.tot.follows=0; const f=C.followers&&C.followers.tiktok; if(f) f.session=0 } // الرقم الكلي للمتابعين لا يُلمس — فقط عداد هذا البث
+ if(K.has("giftsCount")){ D.tot.gifts=0; D.tot.giftCount=0 }
+ if(K.has("alerts")&&R.AL&&typeof R.AL==="object"){ const k=R.AL; R.AL={...alNewState(),last:k.last||{},...(k.libIds?{libIds:k.libIds}:{}),...(k.seq?{seq:k.seq}:{})} } // ملفات وإعدادات الآيرتات لا تُلمس — عدادات التشغيل فقط
+ if(K.has("giftGoals")){ D.giftTot={}; if(R.ACT&&R.botCfg&&Array.isArray(R.botCfg.actions)) for(const a of R.botCfg.actions){ const tr=a.trigger||{}; if(tr.type==="goal"&&tr.metric!=="likes"&&R.ACT.goalsHit) delete R.ACT.goalsHit[a.id] } }
+ if(K.has("comments")){ D.comments={}; D.tot.comments=0; D.feed=[] }
+ const out=[];
+ if(K.has("stats")&&C.stats){ C.stats.sid="__reset"; statsState(C); out.push({t:"stats",ST:C.stats}) }
+ D.startedAt=K.has("likesTotal")?now:D.startedAt; R.btDirty=false;
+ const e=resetLog(L,R,now,[...K],o.why||"manual",o.mode==="auto"?"auto":"manual",prev);
+ out.unshift(roomSnapshot(R,now)); // كل الروابط (OBS / TikTok LIVE Studio / الرابط الموحد / اللوحة) تستلم الحالة الجديدة فوراً بدون إعادة تحميل
+ out.push({t:"session",S:sessPublic(L),reset15:{at:now,keys:e.keys,why:e.why,mode:e.mode}});
+ return {out,logs:[],reset15:true} }

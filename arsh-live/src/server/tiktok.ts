@@ -134,7 +134,8 @@ export function startTikTok(
     const mid = (d: any, kind: string) => { const x = d?.msgId ?? d?.common?.msgId ?? d?.event?.msgId; return x ? `${kind}:${x}` : undefined; };
     c.on(ev("LIKE", "like"), (d: any) => { if (!live()) return;
       const count = Number(d.likeCount ?? d.count ?? 0);
-      if (count > 0) emit({ type: "like", id: mid(d, "like"), user: userOf(d), count });
+      const total = Number(d.totalLikeCount ?? d.totalLikes ?? 0); // إجمالي TikTok التراكمي للبث — مرجع فقط؛ العداد يحتسب الزيادة (count) فقط
+      if (count > 0) emit({ type: "like", id: mid(d, "like"), user: userOf(d), count, ...(total > 0 ? { total } : {}) } as any);
     });
     let rawShown = 0;
     c.on(ev("GIFT", "gift"), (d: any) => { if (!live()) return;
