@@ -751,6 +751,18 @@ body.flc-pip{margin:0}body.flc-pip .flc-root{height:100vh;border-radius:0}
 .col-pl{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;font-size:13px}.col-pl em{font-style:normal;color:#7fd3ff}.col-pl.skip{opacity:.6}
 .col-zg{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media(max-width:700px){.col-zg{grid-template-columns:1fr}.col-items{grid-template-columns:1fr}}
+/* V11 — مكتبة مدة البث */
+.du-gh{margin:16px 0 8px;display:flex;gap:8px;align-items:center}
+.du-gal2{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.du-gc2{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#0b0e16;display:flex;flex-direction:column}
+.du-gc2.on{border-color:#3b82f6;box-shadow:0 0 0 1px #3b82f6 inset}
+.du-gpv2{position:relative;aspect-ratio:600/220;background:conic-gradient(#20232b 25%,#181b22 0 50%,#20232b 0 75%,#181b22 0) 0 0/16px 16px;overflow:hidden}
+.du-gpv2+.du-gpv2{border-top:1px solid rgba(255,255,255,.05);background:linear-gradient(180deg,#0b1030,#3b1d5e 70%,#c2477a)}
+.du-gm{display:flex;flex-direction:column;gap:2px;padding:8px 10px 2px}
+.du-ga{gap:4px;padding:6px 10px 10px;flex-wrap:wrap}
+.du-msl{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.du-msr{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:10px}.du-msr.off{opacity:.6}.du-msr b{min-width:120px}.du-msr select{width:auto;max-width:200px}
+.du-st .du-big{white-space:nowrap;font-size:clamp(22px,3.2vw,46px);overflow:hidden;text-overflow:ellipsis}
 
 /* ============ OVERLAY WIDGETS (shared by editor, previews and OBS) ============ */
 body.ov{background:transparent!important;overflow:hidden}
@@ -1900,7 +1912,7 @@ function newWidget(type,o={}){
  if(type==="levent"){Object.assign(base,{design:"butterfly",kind:"follow",mode:"sticky",dur:5,layout:"",frame:"auto",card:"clear",palette:"",title:"",msg:"",showTitle:true,showMsg:true,showEmblem:true,showAv:true,w:.42,h:.3,glow:1,textScale:1,animOn:true,animSpeed:1,frameImg:"",defaultAv:""})}
  if(type==="battle"){Object.assign(base,{design:"rClash",x:.08,y:.06,w:.84,h:.2,showTop:true,showTimer:true,showTitle:true,title:"تحدي الفريقين"})}
  if(type==="duration"){Object.assign(base,{design:"largeTimer",w:.42,h:.17,duMode:"auto",duLang:"ar",duDaysAlways:false,duShowD:true,duShowH:true,duShowM:true,duShowS:true,duUnitD:true,duUnitH:true,duSep:"|",duDayDetail:false,duTotalH:false,
-  duShowTitle:true,duTitle:"",duNumC:"",duDayC:"",duMsC:"",duTitleC:"",duBg:"",duBgA:-1,duFrameC:"",duGap:0,duTitleS:1,duDayS:1,duNumS:1,duAlign:"center",duNeon:true,duGlow:.6,duIn:"fade",duOut:"fade",duHideEnded:false,effects:true,fontScale:1})}
+  duShowTitle:true,duTitle:"",duNumC:"",duDayC:"",duMsC:"",duTitleC:"",duBg:"",duBgA:-1,duFrameC:"",duGap:0,duTitleS:1,duDayS:1,duNumS:1,duAlign:"center",duNeon:true,duGlow:.6,duIn:"fade",duOut:"fade",duHideEnded:false,effects:true,fontScale:1,duDayPos:"inline",duUl:"none",duMsOn:true,duDayFx:false})}
  if(type==="fcount"){Object.assign(base,{design:"minimalGold",platform:"tiktok",accountId:"",handle:"",avatar:"",w:.46,h:.16,showHead:true,showAvatar:true,showName:true,showLogo:true,showNew:true,showUnit:true,showLast:false,goalOn:false,goal:10000,goalAuto:true,goalStep:0,goalStyle:"bar",numFmt:"full",numScale:1,color:"",animOn:true,animSpeed:1})}
  if(TYPES[type].don){Object.assign(base,{period:type==="donTop"?"week":"month",currency:"",goalId:"",order:"recent",hideAnon:false,speed:110,dir:"rtl",enter:"zoomIn",exit:"fade",enterMs:700,exitMs:500,showMessage:true,showSub:true,
    design:type==="donGoal"?"b6o6":type==="donTicker"||type==="donLatest"||type==="donAlert"?"b6o6Signature":"b6o6",exit:"fadeOut",topN:type==="donTop"?1:5,
@@ -3203,14 +3215,21 @@ function durSplit(ms){ const s=Math.floor(Math.max(0,+ms||0)/1000); return {s,tm
 
 const DU_MODES=[
  ["auto","تلقائي — 19:22:18 ثم «1 يوم | 02:15:30» بعد 24 ساعة"],
- ["hours","الساعات فقط — 48:35:20"],
+ ["hours","إجمالي الساعات — 181:20:38"],
+ ["dhms","الأيام والساعات والدقائق والثواني — 07:13:20:38"],
+ ["days_only","الأيام فقط — 7 أيام"],
+ ["days_hours","الأيام والساعات — 7 أيام و13 ساعة"],
+ ["detail","عرض تفصيلي — 7 أيام و13 ساعة و20 دقيقة و38 ثانية"],
+ ["minimal","عرض مختصر — 7D : 13H : 20M : 38S"],
+ ["days_dash","الأيام والساعات بشكل مستقل — 7 DAYS — 13:20:38"],
+ ["dual","عرض مزدوج — 181:20:38 — 7 أيام"],
+ ["decimal","عرض عشري للأيام — 7.56 يوم"],
+ ["custom","عرض مخصص — تختار الوحدات الظاهرة"],
  ["hours_days","الساعات مع الأيام — 48 ساعة | يومان"],
  ["hours_days_detail","الساعات والأيام بالتفصيل — 53 ساعة | يومان و5 ساعات"],
  ["hms_days","الوقت الإجمالي مع الأيام — 48:35:20 | يومان"],
  ["days_time","الأيام مع الوقت — يومان | 05:20:15"],
- ["full","التفاصيل الكاملة — يومان | 5 ساعات | 30 دقيقة | 45 ثانية"],
- ["minimal","مختصر — 2D : 05H : 30M : 45S"],
- ["custom","عرض مخصص — تختار العناصر الظاهرة"]];
+ ["full","التفاصيل الكاملة — يومان | 5 ساعات | 30 دقيقة | 45 ثانية"]];
 
 const p2=n=>String(n).padStart(2,"0");
 /** صيغ العدد العربية: 1 مفرد، 2 مثنى، 3–10 جمع، 11+ مفرد */
@@ -3265,6 +3284,16 @@ function duParts(ms,o={}){
    if(showM) add(tag(durWord(showH?S.m:S.tm,"m",lang),"m")); if(showS) add(tag(durWord(S.sec,"s",lang),"s")); return parts }
   case "minimal": { const L=lang==="en"?{d:"D",h:"H",m:"M",s:"S"}:{d:"ي",h:"س",m:"د",s:"ث"}, parts=[]; const add=(n,k)=>{ if(parts.length) parts.push({k:":",t:" : ",c:k}); parts.push({k:"n",t:n,c:k},{k:"u",t:L[k],c:k}) };
    if(daysOn) add(String(S.d),"d"); if(showH) add(p2(daysOn?S.h:S.th),"h"); if(showM) add(p2(showH?S.m:S.tm),"m"); if(showS) add(p2(S.sec),"s"); return parts }
+  case "dhms": { const out=[]; const add=(t,k)=>{ if(out.length) out.push({k:":",t:":",c:k}); out.push({k:"n",t,c:k}) };
+   if(showD) add(p2(S.d),"d"); if(showH) add(p2(showD?S.h:S.th),"h"); if(showM) add(p2(showH?S.m:(showD?S.tm-S.d*1440:S.tm)),"m"); if(showS) add(p2(S.sec),"s"); return out }
+  case "days_only": return dLong();
+  case "days_hours": return showH?daysDetail(S.d,S.h,lang,{unitD,unitH}):dLong();
+  case "detail": { const out=[]; const add=a=>{ if(out.length) out.push({k:"x",t:lang==="en"?" ":" و",c:a[0].c}); out.push(...a) };
+   if(showD&&S.d>0||o.daysAlways) add(tag(durWord(S.d,"d",lang,{long:true,unit:unitD}),"d")); if(showH) add(tag(durWord(daysOn?S.h:S.th,"h",lang,{unit:unitH}),"h"));
+   if(showM) add(tag(durWord(S.m,"m",lang),"m")); if(showS) add(tag(durWord(S.sec,"s",lang),"s")); return out.length?out:[{k:"n",t:"0",c:"s"}] }
+  case "days_dash": { const dw=lang==="en"?[{k:"n",t:String(S.d),c:"d"},{k:"u",t:" "+(S.d===1?"DAY":"DAYS"),c:"d"}]:dShort(); return [...(showD?[...dw,{k:"|",t:" — ",c:"d"}]:[]),...clock(!showD)] }
+  case "dual": return [...clock(true),{k:"|",t:" — ",c:"d"},...dLong()];
+  case "decimal": { const v=(S.s/86400).toFixed(+o.decimals>=0?Math.min(3,+o.decimals):2); return [{k:"n",t:v,c:"d"},{k:"u",t:" "+(lang==="en"?(v==="1.00"?"Day":"Days"):"يوم"),c:"d"}] }
   case "custom": { const tot=!!o.totalH||!daysOn; return [...(daysOn?[...dShort(),...SEP]:[]),...clock(tot)] }
   default: // auto: أقل من يوم «19:22:18»، ومن 24 ساعة «1 يوم | 02:15:30» — الساعات لا تُصفّر دون زيادة الأيام
    return daysOn?[...dShort(),...SEP,...clock(false)]:clock(true) }
@@ -3272,7 +3301,20 @@ function duParts(ms,o={}){
 /** النص الكامل (للسجل والاختبارات وقارئ الشاشة) */
 const durText=(ms,o)=>duParts(ms,o).map(p=>p.t).join("");
 /** خيارات العرض من إعدادات العنصر */
-const durOpts=w=>({mode:w.duMode||"auto",lang:w.duLang==="en"?"en":"ar",daysAlways:!!w.duDaysAlways,showD:w.duShowD!==false,showH:w.duShowH!==false,showM:w.duShowM!==false,showS:w.duShowS!==false,unitD:w.duUnitD!==false,unitH:w.duUnitH!==false,sep:w.duSep??"|",dayDetail:!!w.duDayDetail,totalH:!!w.duTotalH});
+const durOpts=w=>({decimals:w.duDec,mode:w.duMode||"auto",lang:w.duLang==="en"?"en":"ar",daysAlways:!!w.duDaysAlways,showD:w.duShowD!==false,showH:w.duShowH!==false,showM:w.duShowM!==false,showS:w.duShowS!==false,unitD:w.duUnitD!==false,unitH:w.duUnitH!==false,sep:w.duSep??"|",dayDetail:!!w.duDayDetail,totalH:!!w.duTotalH});
+
+/** الترتيب العربي للأيام: «اليوم السابع» */
+const AR_ORD=["","الأول","الثاني","الثالث","الرابع","الخامس","السادس","السابع","الثامن","التاسع","العاشر","الحادي عشر","الثاني عشر","الثالث عشر","الرابع عشر","الخامس عشر","السادس عشر","السابع عشر","الثامن عشر","التاسع عشر","العشرين"];
+const EN_ORD=n=>n+(n%100>=11&&n%100<=13?"th":["th","st","nd","rd"][n%10]||"th");
+/** نص الأيام المخصص — {n} عدد الأيام المكتملة، {ord} ترتيبها (السابع)، {cur} ترتيب اليوم الجاري (الثامن)، {next} رقم اليوم الجاري، {unit} العدد مع الكلمة */
+function durDaysText(ms,o={}){ const S=durSplit(ms), lang=o.lang==="en"?"en":"ar", n=S.d, cur=n+1;
+ const unitW=durWord(n,"d",lang,{long:false,unit:true}).map(x=>x.t).join("");
+ const tpl=String(o.tpl||"").trim();
+ if(!tpl) return unitW;
+ const on=Math.max(1,n), ORD=k=>lang==="en"?EN_ORD(k):(AR_ORD[k]||String(k));
+ return tpl.replace(/\{n\}/g,String(n)).replace(/\{next\}/g,String(cur)).replace(/\{ord\}/g,ORD(on)).replace(/\{cur\}/g,ORD(cur)).replace(/\{unit\}/g,unitW).slice(0,60) }
+/** مراحل الاحتفال الافتراضية (بالساعات) */
+const DU_MILESTONES=[[12,"12 ساعة"],[24,"24 ساعة"],[48,"يومين"],[72,"3 أيام"],[120,"5 أيام"],[168,"7 أيام"],[240,"10 أيام"],[360,"15 يوماً"],[720,"30 يوماً"]];
 
 /* ---- engine/room.js ---- */
 // ====== غرفة البث: تربط المحركات الثلاثة دون خلطها ======
@@ -3549,6 +3591,7 @@ function roomSessionOp(R,m,now){ const L=liveState(R.C);
  const pub=()=>({out:[{t:"session",S:sessPublic(L)}],logs:[]});
  if(m.op==="durCarry"){ L.durCarry=!!m.on; if(!L.durCarry){ L.durAcc=0; L.durAdded=0 } return pub() }
  if(m.op==="durStart"){ L.durMan={sid:L.sid||null,at:now,stop:null}; return pub() }
+ if(m.op==="durStartAt"){ const at=Math.round(+m.at); if(!(at>0)||at>now+60e3||at<now-400*86400e3) return {out:[],logs:[]}; L.durMan={sid:null,at:Math.min(at,now),stop:null}; return pub() }
  if(m.op==="durStop"){ const st=(L.durMan&&L.durMan.at&&(L.durMan.sid==null||L.durMan.sid===L.sid))?L.durMan.at:(L.sid?(L.streamStart||L.startedAt):null); if(!st) return {out:[],logs:[]}; L.durMan={sid:L.sid||null,at:st,stop:now}; return pub() }
  if(m.op==="durAuto"){ L.durMan=null; return pub() }
  if(m.op==="durAccReset"){ L.durAcc=0; L.durAdded=0; return pub() }
@@ -7997,12 +8040,248 @@ const FC_CSS=`
 @keyframes fc-b6{50%{transform:scaleX(.7);opacity:.7}}.fcd-b6o6Sig{--acc:#2f7bff}
 `;
 
+/* ---- engine/duration11.js ---- */
+// ====== V11 — Fantastic Live Duration Collection: الدفعة الأولى (10 تصاميم) + الأيام المستقلة + مراحل الاحتفال ======
+// الاحتساب لا يتغير هنا: هذا الملف عرض فقط. الوقت من durOf (جلسة البث على الخادم) — تغيير التصميم أو طريقة العرض لا يمس الوقت.
+
+
+
+
+
+const DV_GROUPS = { royal: "الملكية", clear: "الشفافة", cinema: "السينمائية", gaming: "القيمنق", soft: "الناعمة والفاخرة" };
+const DV_DESIGNS = [
+  { id: "dv_royalBlue", n: 21, v11: 1, g: "royal", name: "Royal Blue", desc: "إطار معدني أزرق وفضي بانعكاس يدور حوله، خلفية كحلية وأرقام فضية عريضة" },
+  { id: "dv_royalGold", n: 22, v11: 1, g: "royal", name: "Royal Gold", desc: "إطار ذهبي مزدوج متحرك وزخارف زوايا ولمعة تعبر الأرقام" },
+  { id: "dv_blackDiamond", n: 23, v11: 1, g: "royal", name: "Black Diamond", desc: "أوبسيديان لامع بإطار فضي رفيع وألماسات تومض على الحواف" },
+  { id: "dv_goldenUnderline", n: 24, v11: 1, g: "clear", name: "Golden Underline", desc: "بدون خلفية: أرقام بيضاء بحدود سوداء وخط ذهبي متحرك أسفل الوقت" },
+  { id: "dv_crystalText", n: 25, v11: 1, g: "clear", name: "Crystal Text", desc: "بدون خلفية: أرقام كريستالية متدرجة ولمعات ألماسية على الأرقام" },
+  { id: "dv_ghostTimer", n: 26, v11: 1, g: "clear", name: "Ghost Timer", desc: "شفاف بالكامل: حافة زجاجية خفيفة وضوء ناعم يمر خلف الأرقام" },
+  { id: "dv_liquidGold", n: 27, v11: 1, g: "cinema", name: "Liquid Gold", desc: "ذهب سائل يتموج داخل الأرقام وانعكاس أسفلها وجزيئات ذهبية" },
+  { id: "dv_metallic", n: 28, v11: 1, g: "cinema", name: "Metallic Reflection", desc: "معدن مفرّش وإطار كروم ولمعان معدني واقعي يعبر اللوحة" },
+  { id: "dv_esports", n: 29, v11: 1, g: "gaming", name: "Esports Elite", desc: "لوحة مائلة بنيون سماوي وشريط أحمر وشارة LIVE وأقواس HUD" },
+  { id: "dv_butterfly", n: 30, v11: 1, g: "soft", name: "Butterfly Crystal", desc: "لؤلؤ وحرير متحرك وفراشتان كريستاليتان ترفرفان على الحواف" },
+];
+const DV_DAYPOS = [["inline", "مع الوقت (حسب طريقة العرض)"], ["above", "فوق المؤقت"], ["below", "أسفل المؤقت"], ["beside", "بجانب المؤقت"], ["capsule", "داخل كبسولة صغيرة"], ["big", "الأيام بخط كبير والساعات صغيرة"], ["only", "الأيام فقط"]];
+const DV_PRESETS = {
+  basic: ["Basic", "أرقام وعنوان فقط", { duFrameOff: true, duBgOff: true, duDecOff: true, duUl: "none" }],
+  transparent: ["Transparent", "شفاف بتفاصيل خفيفة", { duFrameOff: false, duBgOff: true, duDecOff: false }],
+  luxury: ["Luxury", "إطار وخامات فاخرة", { duFrameOff: false, duBgOff: false, duDecOff: false, effects: true, duSpd: 1 }],
+  cinematic: ["Cinematic", "مؤثرات سينمائية", { duFrameOff: false, duBgOff: false, duDecOff: false, effects: true, duSpd: 1.3, duGlow: 1 }],
+  days: ["Days Only", "عدد الأيام فقط", { duMode: "days_only", duDayPos: "inline" }],
+  custom: ["Custom", "تخصيص كامل", {}],
+};
+const DV_SOUNDS = [["none", "بدون صوت"], ["chime", "رنين فاخر (مدمج)"], ["fanfare", "فانفار (مدمج)"], ["boom", "ضربة سينمائية (مدمج)"],
+  ...["achieve-01", "achieve-03", "bigcelebrate-01", "bigcelebrate-02", "celebrate-01", "crown-01", "crown-03", "victory-01", "victory-03", "legendary-01", "royal-01", "royal-02", "choir-01", "hero-swell", "level-gong", "tada", "applause", "jackpot-01", "universe-01"].map((s) => ["lib:" + s, "مكتبة الأصوات: " + s])];
+/** مراحل الاحتفال من إعدادات العنصر */
+function dvMilestones(w) {
+  if (Array.isArray(w.duMs) && w.duMs.length) return w.duMs.filter((m) => m && +m.h > 0).slice(0, 20);
+  return DU_MILESTONES.map(([h, l]) => ({ h, l, on: [24, 48, 72, 168].includes(h), fx: h >= 168 ? "wings" : h >= 48 ? "crown" : "flare", snd: "chime", sec: 6 }));
+}
+const dvSparkle = (cls, x, y, s, d) => `<svg class="dv-sp ${cls}" style="left:${x};top:${y};width:${s}em;height:${s}em;animation-delay:${d}s" viewBox="-10 -10 20 20"><path d="M0-10L1.6-1.6 10 0 1.6 1.6 0 10-1.6 1.6-10 0-1.6-1.6z" fill="#fff"/></svg>`;
+const dvCorner = (pos) => `<svg class="dv-cn dv-cn-${pos}" viewBox="0 0 40 40"><defs><linearGradient id="dvcg${pos}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset=".5" stop-color="#e2b13c"/><stop offset="1" stop-color="#8a5a06"/></linearGradient></defs><path d="M3 30C3 14 14 3 30 3M9 30C9 18 18 9 30 9" fill="none" stroke="url(#dvcg${pos})" stroke-width="1.6"/><path d="M3 30c4-2 6-6 5-10-3 2-5 6-5 10zM30 3c-2 4-6 6-10 5 2-3 6-5 10-5z" fill="url(#dvcg${pos})"/><circle cx="15" cy="15" r="2.2" fill="url(#dvcg${pos})"/><path d="M15 11l1.4 4-1.4 4-1.4-4z" fill="#fff8dc"/></svg>`;
+const dvBfly = (cls) => `<div class="dv-bf ${cls}"><i class="dv-bfl"><svg viewBox="0 0 12 16"><path d="M12 8C9 1 2-1 1 3c-1 3 3 4 6 5-4 0-6 3-5 5 2 3 7-1 10-5z" fill="url(#dvbw)" stroke="#fff" stroke-width=".5"/></svg></i><i class="dv-bfr"><svg viewBox="0 0 12 16"><path d="M0 8c3-7 10-9 11-5 1 3-3 4-6 5 4 0 6 3 5 5-2 3-7-1-10-5z" fill="url(#dvbw)" stroke="#fff" stroke-width=".5"/></svg></i></div>`;
+/** طبقات زخرفية لكل تصميم — بأحجام ثابتة بوحدة em حتى لا تتشوه مع تغيّر عرض الوقت */
+const DV_DECOR = {
+  dv_royalBlue: () => dvSparkle("", "-0.18em", "-0.18em", 0.42, 0) + dvSparkle("", "calc(100% - .24em)", "calc(100% - .24em)", 0.36, 1.6),
+  dv_royalGold: () => ["tl", "tr", "bl", "br"].map(dvCorner).join(""),
+  dv_blackDiamond: () => ["0%", "50%", "100%"].map((x, i) => `<i class="dv-dia" style="left:${x};top:0;animation-delay:${i * 0.5}s"></i><i class="dv-dia" style="left:${x};top:100%;animation-delay:${i * 0.5 + 0.25}s"></i>`).join(""),
+  dv_goldenUnderline: () => "",
+  dv_crystalText: () => [["8%", "18%", 0.34, 0], ["46%", "4%", 0.26, 0.9], ["78%", "30%", 0.32, 1.7], ["30%", "70%", 0.24, 2.4]].map(([x, y, s, d]) => dvSparkle("dv-spc", x, y, s, d)).join(""),
+  dv_ghostTimer: () => `<i class="dv-beam"></i>`,
+  dv_liquidGold: () => Array.from({ length: 9 }, (_, k) => `<i class="dv-pt" style="left:${8 + k * 10.5}%;animation-delay:${-(k * 0.83).toFixed(2)}s;--dx:${k % 2 ? 6 : -5}px"></i>`).join(""),
+  dv_metallic: () => `<i class="dv-spec"></i>`,
+  dv_esports: () => `<i class="dv-live">LIVE</i><i class="dv-br dv-br-tl"></i><i class="dv-br dv-br-br"></i><i class="dv-scan"></i>`,
+  dv_butterfly: () => `<svg width="0" height="0" style="position:absolute"><defs><linearGradient id="dvbw" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#f5c6e4"/><stop offset="1" stop-color="#b57bff"/></linearGradient></defs></svg><i class="dv-silk"></i>` + dvBfly("dv-bf-a") + dvBfly("dv-bf-b"),
+};
+const DV_CSS = `
+@property --dvA{syntax:"<angle>";inherits:false;initial-value:0deg}
+.dv-days{display:none;font-weight:800;line-height:1;color:var(--duDay,var(--duNum,#fff));font-size:calc(.62em*var(--duDayS,1));font-family:var(--duDayFont,"Readex Pro","Changa",sans-serif);white-space:nowrap}
+.du-box[class*="dpos-"]:not(.dpos-inline) .dv-days{display:block}
+.du-box.dpos-above .dv-days{order:-1}.du-box.dpos-above .du-ttl{order:-2}
+.du-box.dpos-below .dv-days{order:5}
+.du-box.dpos-capsule .dv-days{order:-1;padding:.18em .6em;border-radius:99px;background:color-mix(in srgb,var(--duFrame,#4d8dff) 30%,rgba(0,0,0,.5));border:.04em solid color-mix(in srgb,var(--duFrame,#4d8dff) 80%,#fff);font-size:calc(.42em*var(--duDayS,1))}
+.du-box.dpos-beside,.du-box.dpos-big{display:inline-grid!important;grid-template-columns:auto auto;grid-template-areas:"t t" "d v";column-gap:.4em;align-items:center}
+.du-box.dpos-beside .du-ttl,.du-box.dpos-big .du-ttl{grid-area:t;justify-self:center}.du-box.dpos-beside .dv-days,.du-box.dpos-big .dv-days{grid-area:d}.du-box.dpos-beside .du-val,.du-box.dpos-big .du-val{grid-area:v}
+.du-box.dpos-big .dv-days{font-size:calc(1.25em*var(--duDayS,1))}.du-box.dpos-big .du-val{font-size:.55em}
+.du-box.dpos-only .du-val{display:none}.du-box.dpos-only .dv-days{font-size:calc(1em*var(--duDayS,1))}
+.dv-nobg .du-box{background:transparent!important;box-shadow:none!important;backdrop-filter:none!important}
+.dv-noframe .du-box{border-color:transparent!important}.dv-noframe .du-box::before,.dv-noframe .du-box::after{display:none!important}
+.dv-nodec .dv-orn,.dv-nodec .du-dec{display:none!important}
+.du-box.dv-stk .du-val,.du-box.dv-stk .dv-days{-webkit-text-stroke:var(--duStk) #000;paint-order:stroke fill}
+.du-box .du-val{filter:drop-shadow(0 calc(.04em*var(--duSh,0)) calc(.05em*var(--duSh,0)) rgba(0,0,0,calc(.65*var(--duSh,0))))}
+.dv-orn{position:absolute;inset:0;pointer-events:none;border-radius:inherit;z-index:0}
+.du-box>.du-ttl,.du-box>.du-val,.du-box>.dv-days,.du-box>.dv-ul{position:relative;z-index:1}
+.du-box.dv11.neon .du-val,.du-box.dv11 .du-val{text-shadow:var(--dvTs,none)}
+.dv-n-tick{animation:dvTick .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes dvTick{from{opacity:.35;transform:translateY(-.08em)}to{opacity:1;transform:none}}
+.du-box.dv11 .du-n{display:inline-block}
+.dv-ul{display:none;height:.06em;width:100%;margin-top:.08em;border-radius:99px;background:linear-gradient(90deg,transparent,var(--duUlC,#f2c443) 20%,#fff6d6 50%,var(--duUlC,#f2c443) 80%,transparent) 0 0/200% 100%}
+.du-box.ul-one .dv-ul,.du-box.ul-two .dv-ul,.du-box.ul-dots .dv-ul{display:block}
+.du-box.ul-two .dv-ul{height:.16em;background:linear-gradient(var(--duUlC,#f2c443),var(--duUlC,#f2c443)) 0 0/100% .04em no-repeat,linear-gradient(var(--duUlC,#f2c443),var(--duUlC,#f2c443)) 0 100%/100% .04em no-repeat;opacity:.9}
+.du-box.ul-dots .dv-ul{height:.08em;background:radial-gradient(circle,var(--duUlC,#f2c443) 45%,transparent 50%) 0 0/.22em 100% repeat-x}
+.wd:not(.no-fx) .du-box.ul-one .dv-ul{animation:dvUl calc(3s/var(--duSp,1)) linear infinite}
+@keyframes dvUl{to{background-position:-200% 0}}
+@keyframes dvRot{to{--dvA:360deg}}
+@keyframes dvTw{0%,100%{opacity:.25;transform:scale(.5) rotate(0)}50%{opacity:1;transform:scale(1) rotate(45deg)}}
+.dv-sp{position:absolute;transform-origin:center;filter:drop-shadow(0 0 .08em #fff);margin:-.1em}
+.wd:not(.no-fx) .dv-sp{animation:dvTw calc(3.2s/var(--duSp,1)) ease-in-out infinite}
+/* 21 Royal Blue — المرجع */
+.du-dv_royalBlue .du-box{padding:.34em .8em .38em;border-radius:.42em;background:var(--duBg,radial-gradient(120% 140% at 50% 0%,#14306e 0%,#0a1a44 45%,#050c24 100%));box-shadow:inset 0 0 .5em rgba(80,140,255,.35),0 .12em .5em rgba(0,0,0,.55),0 0 calc(.6em*var(--duGlow,.6)) rgba(60,130,255,.35)}
+.du-dv_royalBlue .du-box::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:.07em;background:conic-gradient(from var(--dvA),#dfe9ff,#5a8dff 12%,#1d3f99 25%,#c7d3e8 38%,#ffffff 44%,#7ea3ff 55%,#1c3a8c 70%,#d5def0 85%,#dfe9ff);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;filter:drop-shadow(0 0 .06em rgba(140,180,255,.8))}
+.du-dv_royalBlue .du-box::after{content:"";position:absolute;inset:.13em;border-radius:.32em;border:.02em solid rgba(190,210,255,.35);pointer-events:none}
+.wd:not(.no-fx) .du-dv_royalBlue .du-box::before{animation:dvRot calc(7s/var(--duSp,1)) linear infinite}
+.du-dv_royalBlue .du-ttl{color:var(--duTitle,#cfdcff);letter-spacing:.12em;text-shadow:0 0 .2em rgba(110,160,255,.7)}
+.du-dv_royalBlue .du-val{font-family:var(--duFont,"Orbitron","Readex Pro",sans-serif);font-weight:900;background:linear-gradient(180deg,#ffffff 0%,#f1f5ff 40%,#aeb9cf 62%,#e9eef8 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 .05em 0 #0b1a44) drop-shadow(0 .08em .1em rgba(0,0,0,.6)) drop-shadow(0 0 calc(.18em*var(--duGlow,.6)) rgba(120,170,255,.55))}
+.du-dv_royalBlue.has-c .du-val,.du-dv_royalBlue .has-c .du-val{-webkit-text-fill-color:currentColor;background:none}
+/* 22 Royal Gold */
+.du-dv_royalGold .du-box{padding:.4em .95em;border-radius:.3em;background:var(--duBg,linear-gradient(180deg,#1a1206,#0b0803));box-shadow:inset 0 0 0 .05em #f2c443,inset 0 0 0 .1em #2a1d06,inset 0 0 0 .13em #b8862a,0 .1em .45em rgba(0,0,0,.6),0 0 calc(.5em*var(--duGlow,.6)) rgba(242,196,67,.3)}
+.du-dv_royalGold .du-box::before{content:"";position:absolute;inset:-.07em;border-radius:.36em;padding:.05em;background:linear-gradient(var(--dvA),#8a5a06,#fff3c4 20%,#e2b13c 35%,#8a5a06 50%,#fff3c4 70%,#e2b13c 85%,#8a5a06);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+.wd:not(.no-fx) .du-dv_royalGold .du-box::before{animation:dvRot calc(9s/var(--duSp,1)) linear infinite}
+.du-dv_royalGold .dv-cn{position:absolute;width:.42em;height:.42em;z-index:2;filter:drop-shadow(0 0 .05em rgba(242,196,67,.7))}
+.du-dv_royalGold .dv-cn-tl{left:.06em;top:.06em}.du-dv_royalGold .dv-cn-tr{right:.06em;top:.06em;transform:scaleX(-1)}.du-dv_royalGold .dv-cn-bl{left:.06em;bottom:.06em;transform:scaleY(-1)}.du-dv_royalGold .dv-cn-br{right:.06em;bottom:.06em;transform:scale(-1)}
+.du-dv_royalGold .du-ttl{color:var(--duTitle,#f2c443);letter-spacing:.25em;font-weight:600}
+.du-dv_royalGold .du-val{font-family:var(--duFont,"Cinzel","Amiri","Readex Pro",serif);font-weight:800;background:linear-gradient(100deg,#b8862a 15%,#fff3c4 40%,#f2c443 50%,#b8862a 75%) 0 0/250% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 .05em .05em #000)}
+.wd:not(.no-fx) .du-dv_royalGold .du-val{animation:dvShine calc(5s/var(--duSp,1)) linear infinite}
+@keyframes dvShine{to{background-position:-250% 0}}
+.du-dv_royalGold.has-c .du-val{-webkit-text-fill-color:currentColor;background:none}
+/* 23 Black Diamond */
+.du-dv_blackDiamond .du-box{padding:.34em .85em;border-radius:.18em;background:var(--duBg,linear-gradient(160deg,#16161c 0%,#050507 55%,#121218 100%));border:.035em solid #c9ced8;box-shadow:inset 0 .06em .2em rgba(255,255,255,.12),inset 0 -.2em .4em rgba(0,0,0,.8),0 .1em .4em rgba(0,0,0,.6)}
+.du-dv_blackDiamond .du-box::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.12) 45%,transparent 55%) 0 0/300% 100%;pointer-events:none}
+.wd:not(.no-fx) .du-dv_blackDiamond .du-box::after{animation:dvShine calc(6s/var(--duSp,1)) linear infinite}
+.du-dv_blackDiamond .dv-dia{position:absolute;width:.22em;height:.22em;margin:-.11em;background:linear-gradient(135deg,#fff,#cfd6e6 50%,#7d879e);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);filter:drop-shadow(0 0 .05em #fff)}
+.wd:not(.no-fx) .du-dv_blackDiamond .dv-dia{animation:dvTw calc(3s/var(--duSp,1)) ease-in-out infinite}
+.du-dv_blackDiamond .du-ttl{color:var(--duTitle,#c9ced8);letter-spacing:.35em;font-weight:500;font-size:calc(.28em*var(--duTitleS,1))}
+.du-dv_blackDiamond .du-val{font-family:var(--duFont,"Orbitron","Readex Pro",sans-serif);font-weight:800;background:linear-gradient(180deg,#ffffff,#d9dee8 50%,#8e97ab);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 .04em 0 #000)}
+.du-dv_blackDiamond.has-c .du-val{-webkit-text-fill-color:currentColor;background:none}
+/* 24 Golden Underline — شفاف */
+.du-dv_goldenUnderline .du-box{background:var(--duBg,transparent);padding:.1em .3em}
+.du-dv_goldenUnderline .du-val{color:var(--duNum,#fff);font-weight:900;-webkit-text-stroke:.07em #000;paint-order:stroke fill;filter:drop-shadow(0 .05em .06em rgba(0,0,0,.6))}
+.du-dv_goldenUnderline .du-ttl{color:var(--duTitle,#fff);-webkit-text-stroke:.05em #000;paint-order:stroke fill}
+.du-dv_goldenUnderline .du-box .dv-ul{display:block;height:.07em;--duUlC:#f2c443;box-shadow:0 0 calc(.15em*var(--duGlow,.6)) #f2c443}
+.wd:not(.no-fx) .du-dv_goldenUnderline .dv-ul{animation:dvUl calc(3.2s/var(--duSp,1)) linear infinite}
+.du-dv_goldenUnderline .du-box::after{content:"";position:absolute;left:50%;bottom:.02em;width:.18em;height:.18em;margin-left:-.09em;background:linear-gradient(135deg,#fff3c4,#f2c443 50%,#8a5a06);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);z-index:2}
+/* 25 Crystal Text — شفاف */
+.du-dv_crystalText .du-box{background:var(--duBg,transparent);padding:.12em .3em}
+.du-dv_crystalText .du-val{font-weight:900;background:linear-gradient(120deg,#ffffff 0%,#c8ecff 18%,#8fd3ff 30%,#ffffff 42%,#e3d4ff 56%,#9ad8ff 70%,#ffffff 85%) 0 0/300% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;-webkit-text-stroke:.025em rgba(255,255,255,.9);filter:drop-shadow(0 0 .04em #fff) drop-shadow(0 .05em .08em rgba(10,40,80,.75))}
+.wd:not(.no-fx) .du-dv_crystalText .du-val{animation:dvShine calc(7s/var(--duSp,1)) linear infinite}
+.du-dv_crystalText .du-ttl{color:var(--duTitle,#e6f6ff);text-shadow:0 0 .2em #8fd3ff,0 .04em .08em #000}
+.du-dv_crystalText.has-c .du-val{-webkit-text-fill-color:currentColor;background:none}
+/* 26 Ghost Timer — شفاف بالكامل */
+.du-dv_ghostTimer .du-box{background:var(--duBg,rgba(255,255,255,.04));border:.025em solid rgba(255,255,255,.45);border-radius:.6em;padding:.26em .7em;box-shadow:inset 0 .05em .12em rgba(255,255,255,.25);overflow:hidden}
+.du-dv_ghostTimer .du-box{--dvTs:0 0 .3em rgba(255,255,255,.35),0 .04em .08em rgba(0,0,0,.65)}.du-dv_ghostTimer .du-val{color:var(--duNum,#fff);font-weight:800}
+.du-dv_ghostTimer .du-ttl{color:var(--duTitle,rgba(255,255,255,.85));font-weight:500;letter-spacing:.15em;text-shadow:0 .03em .06em #000}
+.du-dv_ghostTimer .dv-beam{position:absolute;top:30%;bottom:10%;width:40%;left:-45%;background:radial-gradient(ellipse at center,rgba(255,255,255,.35),transparent 70%);filter:blur(.08em)}
+.wd:not(.no-fx) .du-dv_ghostTimer .dv-beam{animation:dvBeam calc(5s/var(--duSp,1)) ease-in-out infinite}
+@keyframes dvBeam{0%{left:-45%;opacity:0}20%{opacity:1}80%{opacity:1}100%{left:105%;opacity:0}}
+/* 27 Liquid Gold — سينمائي */
+.du-dv_liquidGold .du-box{padding:.3em .8em .45em;border-radius:.3em;background:var(--duBg,radial-gradient(100% 120% at 50% 110%,#3a2606,#0b0703 65%));box-shadow:0 .12em .5em rgba(0,0,0,.6),inset 0 0 0 .03em rgba(242,196,67,.5)}
+.du-dv_liquidGold .du-val{font-weight:900;background:linear-gradient(180deg,#fff7d6 0%,#ffe08a 22%,#d29a1c 48%,#8a5a06 52%,#e8b740 70%,#fff3c4 100%) 0 0/100% 200%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;-webkit-box-reflect:below -.12em linear-gradient(transparent 55%,rgba(255,255,255,.25));filter:drop-shadow(0 0 calc(.12em*var(--duGlow,.6)) rgba(242,196,67,.6))}
+.wd:not(.no-fx) .du-dv_liquidGold .du-val{animation:dvLiquid calc(4.5s/var(--duSp,1)) ease-in-out infinite alternate}
+@keyframes dvLiquid{from{background-position:0 0}to{background-position:0 100%}}
+.du-dv_liquidGold .du-ttl{color:var(--duTitle,#ffe08a);letter-spacing:.2em}
+.du-dv_liquidGold .dv-pt{position:absolute;bottom:.1em;width:.06em;height:.06em;border-radius:50%;background:#ffe08a;box-shadow:0 0 .08em #f2c443;opacity:0}
+.wd:not(.no-fx) .du-dv_liquidGold .dv-pt{animation:dvRise calc(7.5s/var(--duSp,1)) linear infinite}
+@keyframes dvRise{0%{transform:translate(0,0);opacity:0}15%{opacity:.9}100%{transform:translate(var(--dx),-2.2em);opacity:0}}
+.du-dv_liquidGold.has-c .du-val{-webkit-text-fill-color:currentColor;background:none}
+/* 28 Metallic Reflection */
+.du-dv_metallic .du-box{padding:.32em .85em;border-radius:.22em;background:var(--duBg,repeating-linear-gradient(0deg,rgba(255,255,255,.035) 0 .02em,transparent .02em .05em),linear-gradient(180deg,#3a3f4a,#1a1d24 50%,#2b2f38));border:.05em solid transparent;background-clip:padding-box;box-shadow:0 0 0 .05em #aab2c2,inset 0 .05em 0 rgba(255,255,255,.25),0 .1em .45em rgba(0,0,0,.6);overflow:hidden}
+.du-dv_metallic .dv-spec{position:absolute;top:0;bottom:0;width:30%;left:-40%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.22) 45%,rgba(255,255,255,.4) 50%,rgba(255,255,255,.22) 55%,transparent);transform:skewX(-18deg)}
+.wd:not(.no-fx) .du-dv_metallic .dv-spec{animation:dvBeam calc(6.5s/var(--duSp,1)) cubic-bezier(.5,0,.5,1) infinite}
+.du-dv_metallic .du-val{font-weight:900;background:linear-gradient(180deg,#ffffff 0%,#e3e8f0 35%,#7c8597 50%,#cfd6e2 65%,#f7f9fc 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 .04em 0 #0c0e12) drop-shadow(0 -.02em 0 rgba(255,255,255,.3))}
+.du-dv_metallic .du-ttl{color:var(--duTitle,#cfd6e2);letter-spacing:.2em}
+.du-dv_metallic.has-c .du-val{-webkit-text-fill-color:currentColor;background:none}
+/* 29 Esports Elite */
+.du-dv_esports .du-box{padding:.3em .9em .3em 1em;border-radius:0;background:var(--duBg,linear-gradient(180deg,rgba(13,17,23,.95),rgba(7,9,12,.95)));clip-path:polygon(.45em 0,100% 0,100% calc(100% - .45em),calc(100% - .45em) 100%,0 100%,0 .45em);box-shadow:inset 0 -.06em 0 #00e5ff,inset .06em 0 0 #ff2e63}
+.du-dv_esports .du-box{--dvTs:0 0 calc(.2em*var(--duGlow,.6)) #00e5ff,0 .04em 0 #003a42}.du-dv_esports .du-val{font-style:italic;font-weight:900;color:var(--duNum,#fff)}
+.du-dv_esports .du-ttl{color:var(--duTitle,#00e5ff);font-style:italic;letter-spacing:.18em}
+.du-dv_esports .dv-live{position:absolute;top:.12em;left:.5em;font:800 .2em/1 "Poppins",sans-serif;font-style:normal;color:#fff;background:#ff2e63;padding:.25em .5em;border-radius:.2em;letter-spacing:.1em}
+.wd:not(.no-fx) .du-dv_esports .dv-live{animation:dvPulse calc(1.6s/var(--duSp,1)) ease-in-out infinite}
+@keyframes dvPulse{50%{opacity:.45}}
+.du-dv_esports .dv-br{position:absolute;width:.35em;height:.35em;border:.04em solid #00e5ff}
+.du-dv_esports .dv-br-tl{right:.12em;top:.12em;border-left:0;border-bottom:0}.du-dv_esports .dv-br-br{left:.12em;bottom:.12em;border-right:0;border-top:0;border-color:#ff2e63}
+.du-dv_esports .dv-scan{position:absolute;top:0;bottom:0;width:.4em;left:0;background:linear-gradient(90deg,transparent,rgba(0,229,255,.25),transparent)}
+.wd:not(.no-fx) .du-dv_esports .dv-scan{animation:dvScan calc(2.8s/var(--duSp,1)) linear infinite}
+@keyframes dvScan{from{left:-.4em}to{left:100%}}
+/* 30 Butterfly Crystal */
+.du-dv_butterfly .du-box{padding:.34em .9em;border-radius:.8em;background:var(--duBg,linear-gradient(135deg,rgba(60,24,72,.82),rgba(31,11,39,.82) 55%,rgba(90,40,100,.82)));box-shadow:inset 0 0 0 .04em rgba(255,214,236,.8),inset 0 0 .4em rgba(245,198,228,.3),0 .1em .45em rgba(0,0,0,.5);overflow:visible}
+.du-dv_butterfly .dv-silk{position:absolute;inset:0;border-radius:inherit;overflow:hidden;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.14) 45%,transparent 60%) 0 0/250% 100%}
+.wd:not(.no-fx) .du-dv_butterfly .dv-silk{animation:dvShine calc(6s/var(--duSp,1)) ease-in-out infinite}
+.du-dv_butterfly .du-box{--dvTs:0 0 calc(.2em*var(--duGlow,.6)) #f5c6e4,0 .04em .06em rgba(0,0,0,.5)}.du-dv_butterfly .du-val{color:var(--duNum,#fff);font-weight:800}
+.du-dv_butterfly .du-ttl{color:var(--duTitle,#ffd6ec);letter-spacing:.1em}
+.du-dv_butterfly .dv-bf{position:absolute;width:.36em;height:.26em;perspective:.6em;filter:drop-shadow(0 0 .05em rgba(255,182,220,.8))}
+.du-dv_butterfly .dv-bf i{position:absolute;top:0;width:50%;height:100%}.du-dv_butterfly .dv-bf svg{width:100%;height:100%;display:block}
+.du-dv_butterfly .dv-bfl{left:0;transform-origin:100% 50%}.du-dv_butterfly .dv-bfr{left:50%;transform-origin:0 50%}
+.wd:not(.no-fx) .du-dv_butterfly .dv-bfl{animation:dvWl .3s ease-in-out infinite alternate}.wd:not(.no-fx) .du-dv_butterfly .dv-bfr{animation:dvWr .3s ease-in-out infinite alternate}
+@keyframes dvWl{to{transform:rotateY(65deg)}}@keyframes dvWr{to{transform:rotateY(-65deg)}}
+.du-dv_butterfly .dv-bf-a{left:-.12em;top:-.16em;transform:rotate(-18deg)}.du-dv_butterfly .dv-bf-b{right:-.1em;bottom:-.12em;transform:rotate(160deg) scale(.8)}
+.wd:not(.no-fx) .du-dv_butterfly .dv-bf-a{animation:dvHover calc(4s/var(--duSp,1)) ease-in-out infinite}
+@keyframes dvHover{0%,100%{transform:rotate(-18deg) translateY(0)}50%{transform:rotate(-10deg) translateY(-.06em)}}
+/* احتفال المراحل */
+.dv-cel{position:absolute;left:50%;top:50%;width:max(160%,320px);aspect-ratio:2/1;transform:translate(-50%,-50%);container-type:size;pointer-events:none;z-index:20;display:flex;align-items:center;justify-content:center}
+.dv-cel .wow-card{gap:2cqh}.dv-cel .wow-badge{font-size:16cqh;line-height:1;filter:drop-shadow(0 0 2cqh var(--wc))}
+`;
+let dvCssOn = false;
+function ensureDvCSS() { if (dvCssOn || typeof document === "undefined") return; dvCssOn = true; const s = document.createElement("style"); s.id = "b6o6-dv11"; s.textContent = DV_CSS; document.head.appendChild(s); }
+
+Object.assign(View.prototype, {
+  /** يضيف طبقات V11 وخانة الأيام المستقلة والخط السفلي — لكل التصاميم (القديمة والجديدة) */
+  dvDecorate(w, d) {
+    ensureDvCSS(); const U = this.du, e = this.el, box = U.box;
+    const set = (k, v) => { if (v == null || v === "") e.style.removeProperty(k); else e.style.setProperty(k, v); };
+    e.classList.toggle("dv-nobg", !!w.duBgOff); e.classList.toggle("dv-noframe", !!w.duFrameOff); e.classList.toggle("dv-nodec", !!w.duDecOff);
+    set("--duSp", w.duSpd ? String(Math.max(0.2, Math.min(3, +w.duSpd))) : null); set("--duStk", +w.duStk > 0 ? (+w.duStk) * 0.02 + "em" : null); set("--duSh", w.duShadow != null && w.duShadow !== "" ? String(+w.duShadow) : null);
+    set("--duDayFont", w.duDayFont ? `"${String(w.duDayFont).replace(/["<>;]/g, "")}",sans-serif` : null); set("--duUlC", w.duUlC || null);
+    box.classList.toggle("dv-stk", +w.duStk > 0);
+    const pos = DV_DAYPOS.some(([k]) => k === w.duDayPos) ? w.duDayPos : "inline"; box.classList.add("dpos-" + pos);
+    if (w.duUl && w.duUl !== "none") box.classList.add("ul-" + w.duUl);
+    if (DV_DECOR[d.id]) box.insertAdjacentHTML("afterbegin", `<div class="dv-orn">${DV_DECOR[d.id]()}</div>`);
+    U.val.insertAdjacentHTML("beforebegin", `<div class="dv-days"></div>`); U.val.insertAdjacentHTML("afterend", `<i class="dv-ul"></i>`);
+    U.days11 = box.querySelector(".dv-days"); U.pos = pos;
+  },
+  /** أجزاء العرض بعد فصل الأيام (عند اختيار موضع مستقل للأيام) */
+  dvParts(ms, w) {
+    const o = durOpts(w), pos = this.du && this.du.pos;
+    if (!pos || pos === "inline") return { parts: duParts(ms, o), days: "" };
+    const S = durSplit(ms), days = durDaysText(ms, { lang: o.lang, tpl: w.duDayTpl });
+    if (pos === "only") return { parts: [], days };
+    // الساعات ضمن اليوم عند ظهور الأيام بشكل مستقل — بلا تصفير ولا ضياع وقت
+    const rest = S.d > 0 || o.daysAlways ? ms - S.d * 86400e3 : ms;
+    return { parts: duParts(rest, { ...o, mode: "hours", showD: false }), days: S.d > 0 || o.daysAlways || w.duDayTpl ? days : "" };
+  },
+  /** مراحل الاحتفال: تعمل فقط عند عبور المرحلة أثناء العرض — التحديث وإعادة الاتصال لا يكررانها */
+  dvMilestone(R, demo) {
+    const U = this.du, w = this.w; if (!U) return;
+    const prev = U.prevMs; U.prevMs = R.ms;
+    if (demo || prev == null || !R.running || R.ms <= prev || R.ms - prev > 6 * 3600e3) return;
+    const key = (h) => `b6du:${w.id}:${R.start || 0}:${h}`, done = (h) => { try { return localStorage.getItem(key(h)) === "1"; } catch (_) { return false; } }, mark = (h) => { try { localStorage.setItem(key(h), "1"); } catch (_) {} };
+    if (w.duMsOn) for (const m of dvMilestones(w)) { const T = +m.h * 3600e3; if (m.on && prev < T && R.ms >= T && !done(m.h)) { mark(m.h); this.dvCelebrate(m, +m.h); } }
+    if (w.duDayFx && Math.floor(prev / 86400e3) < Math.floor(R.ms / 86400e3)) { const dd = Math.floor(R.ms / 86400e3); if (!done("d" + dd)) { mark("d" + dd); this.dvCelebrate({ fx: "flare", snd: w.duDaySnd || "chime", sec: 5 }, dd * 24, true); } }
+  },
+  /** مؤثر احتفالي قصير داخل مكان العنصر (من مكتبة WOW) */
+  dvCelebrate(m, h, day) {
+    ensureWowCSS(); const U = this.du; if (!U) return; const box = this.el.querySelector(".du"); if (!box) return;
+    const en = this.w.duLang === "en", d = Math.floor(h / 24), hh = h % 24;
+    const title = day ? (en ? `🌙 Day ${d + 1} begins` : `🌙 بدأ اليوم ${d + 1} من البث`) : en ? "🎉 Stream milestone!" : "🎉 مرحلة جديدة في مدة البث!";
+    const val = d ? (en ? `${d} ${d === 1 ? "Day" : "Days"}${hh ? " " + hh + "h" : ""}` : `${d === 1 ? "يوم واحد" : d === 2 ? "يومان" : d + (d <= 10 ? " أيام" : " يوماً")}${hh ? " و" + hh + " ساعة" : ""}`) : (en ? `${h} Hours` : `${h} ساعة`);
+    const c = /^#[0-9a-f]{3,8}$/i.test(this.w.duMsC || "") ? this.w.duMsC : "#f2c443", sec = Math.max(2, Math.min(20, +m.sec || 6));
+    box.querySelectorAll(".dv-cel").forEach((x) => x.remove());
+    const el = document.createElement("div"); el.className = "dv-cel";
+    el.innerHTML = `<div class="wow-fx wow-${m.fx || "crown"}" style="--wc:${c};--wd:${sec}s">${(WOW_LAYERS[m.fx] || WOW_LAYERS.crown)()}<div class="wow-card"><span class="wow-badge">${day ? "🌙" : "🏆"}</span><b class="wow-t">${esc(title)}</b><b class="wow-n">${esc(val)}</b></div></div>`;
+    box.appendChild(el); setTimeout(() => el.remove(), sec * 1000 + 200);
+    if (this.opts.mute || this.opts.editor) return;
+    const s = m.snd || "chime";
+    if (String(s).startsWith("lib:")) { try { const a = new Audio(SND_LIB_BASE + String(s).slice(4).replace(/[^a-z0-9-]/gi, "") + ".mp3"); a.volume = Math.max(0, Math.min(1, +this.w.duMsVol || 0.8)); a.play().catch(() => {}); } catch (_) {} }
+    else wowSound(s, +this.w.duMsVol || 0.8);
+  },
+});
+
 /* ---- engine/durview.js ---- */
 // ====== طبقة «مدة البث» (Live Duration): 20 تصميماً + العرض المباشر من جلسة البث ======
 
 
 
-const DU_CATS={clear:"شفافة",panel:"بلوحات",fx:"متحركة ومؤثرات",big:"كبيرة"};
+
+const DU_CATS={v11:"✨ V11 الحصرية",clear:"شفافة",panel:"بلوحات",fx:"متحركة ومؤثرات",big:"كبيرة"};
 const DU_DESIGNS=[
  {id:"basicClear",n:1,name:"Basic Transparent",cat:"clear",desc:"أرقام بيضاء بظل ناعم بدون خلفية"},
  {id:"digitalClock",n:2,name:"Digital Clock",cat:"panel",desc:"شاشة LCD خضراء بخط رقمي وأرقام شبحية خلفها"},
@@ -8023,7 +8302,8 @@ const DU_DESIGNS=[
  {id:"flipCards",n:17,name:"Flip Cards",cat:"big",desc:"كل جزء في بطاقة مستقلة مثل الساعات القلّابة"},
  {id:"livePill",n:18,name:"Live Pill",cat:"clear",desc:"كبسولة حمراء صغيرة بنقطة LIVE نابضة"},
  {id:"terminal",n:19,name:"Retro Terminal",cat:"panel",desc:"شاشة أوامر خضراء بخطوط مسح ومؤشر وامض"},
- {id:"orbit",n:20,name:"Orbit Ring",cat:"big",desc:"حلقة دائرية حول الوقت ونقطة تدور حولها"}];
+ {id:"orbit",n:20,name:"Orbit Ring",cat:"big",desc:"حلقة دائرية حول الوقت ونقطة تدور حولها"},
+ ...DV_DESIGNS.map(d=>({...d,cat:"v11"}))];
 const DU_INS=[["none","بدون"],["fade","ظهور تدريجي"],["slideUp","صعود"],["zoom","تكبير"],["slideSide","انزلاق جانبي"],["flip","قلب"],["blur","وضوح من الضباب"]];
 const duDesignOf=id=>DU_DESIGNS.find(d=>d.id===id)||DU_DESIGNS.find(d=>d.id==="largeTimer");
 const FONT_MAP={changa:'"Changa","Readex Pro",sans-serif',readex:'"Readex Pro",sans-serif',mono:'ui-monospace,"SFMono-Regular",Menlo,monospace',serif:'"Amiri",Georgia,serif'};
@@ -8164,7 +8444,8 @@ Object.assign(View.prototype,{
   set("--duJ",w.duAlign==="start"?"flex-start":w.duAlign==="end"?"flex-end":"center");
   this.duBase=Math.min(Hh*.42,W*.16)*(+w.fontScale||1)*(+w.duNumS||1); this.duW=W; this.duH=Hh;
   e.innerHTML=`<div class="du"><div class="du-box ${w.duNeon!==false?"neon":"noneon"} ${w.duNumC?"has-c":""} in-${w.duIn||"fade"}" dir="${w.duLang==="en"?"ltr":"rtl"}"><i class="du-dec"></i><div class="du-ttl"></div><div class="du-val"></div></div></div>`;
-  this.du={box:e.querySelector(".du-box"),ttl:e.querySelector(".du-ttl"),val:e.querySelector(".du-val"),html:"",sig:"",days:false,out:false};
+  this.du={box:e.querySelector(".du-box"),ttl:e.querySelector(".du-ttl"),val:e.querySelector(".du-val"),html:"",sig:"",days:false,out:false,v11:!!d.v11};
+  if(d.v11) this.du.box.classList.add("dv11"); this.dvDecorate(w,d);
   this.du.box.style.setProperty("--dfs",this.duBase+"px");
   if(this.opts.data) this.refreshDur(this.opts.data(),true) },
  refreshDur(src){ const U=this.du, w=this.w; if(!U||!src) return;
@@ -8172,7 +8453,9 @@ Object.assign(View.prototype,{
   // المعاينة في المكتبة/المحرر بدون بث: قيمة نموذجية ثابتة للعرض فقط (لا تُستخدم في رابط البث)
   const demo=w.duDemoMs!=null&&(this.opts.editor||String(w.id).startsWith("pv_"));
   const R=demo?{ms:+w.duDemoMs,running:true,ended:false,idle:false}:durOf(src.C,now);
-  const o=durOpts(w), parts=duParts(R.ms,o), html=durHTML(parts,w.design==="flipCards");
+  this.dvMilestone(R,demo);
+  const o=durOpts(w), X=this.dvParts(R.ms,w), parts=X.parts, html=durHTML(parts,w.design==="flipCards");
+  if(U.days11&&U.days11.textContent!==X.days){ U.days11.textContent=X.days; U.sig="" }
   const title=w.duShowTitle===false?"":(w.duTitle||(o.lang==="en"?"LIVE TIME":"مدة البث"));
   if(U.ttl.textContent!==title||U.ttl.style.display!==(title?"":"none")){ U.ttl.textContent=title; U.ttl.style.display=title?"":"none"; U.sig="" }
   U.box.classList.toggle("du-idle",!!R.idle); U.box.classList.toggle("du-ended",!!R.ended);
@@ -8180,20 +8463,23 @@ Object.assign(View.prototype,{
   const hide=!!(w.duHideEnded&&R.ended&&!demo);
   if(hide!==U.out){ U.out=hide; U.box.classList.remove("in-"+(w.duIn||"fade")); U.box.classList.toggle("out-"+(w.duOut||"fade"),hide); if(!hide){ void U.box.offsetWidth; U.box.classList.add("in-"+(w.duIn||"fade")) } }
   if(html===U.html) return;
-  const prevFlip=w.design==="flipCards"?[...U.val.querySelectorAll(".du-n")].map(x=>x.textContent):null;
+  const prevFlip=(w.design==="flipCards"||(U.v11&&w.effects!==false))?[...U.val.querySelectorAll(".du-n")].map(x=>x.textContent):null;
   U.val.innerHTML=html; U.html=html; U.val.dataset.ghost=parts.map(p=>p.k==="n"?p.t.replace(/\d/g,"8"):p.t).join("");
-  if(prevFlip){ U.val.querySelectorAll(".du-n").forEach((x,i)=>{ if(prevFlip[i]!==undefined&&prevFlip[i]!==x.textContent) x.classList.add("tick") }) }
+  if(prevFlip){ const cls=U.v11?"dv-n-tick":"tick"; U.val.querySelectorAll(".du-n").forEach((x,i)=>{ if(prevFlip[i]!==undefined&&prevFlip[i]!==x.textContent) x.classList.add(cls) }) }
   const hasDays=parts.some(p=>p.c==="d"); if(hasDays&&!U.days&&U.sig) U.box.classList.add("du-day-in"); U.days=hasDays;
   // ملاءمة الحجم فقط عند تغيّر بنية العرض (ظهور الأيام، تغيّر عدد الخانات) — لا اهتزاز كل ثانية
-  const sig=title+"|"+parts.map(p=>p.k+(p.k==="n"?p.t.length:p.t)).join("");
+  const sig=title+"|"+X.days.length+"|"+parts.map(p=>p.k+(p.k==="n"?p.t.length:p.t)).join("");
   if(sig!==U.sig){ U.sig=sig; this.fitDur() } },
  fitDur(tries=0){ const U=this.du; if(!U) return;
   // العنصر لم يُعرض بعد (القياس = 0): نعيد المحاولة بعد الرسم
-  if(!U.box.isConnected||!U.box.scrollWidth){ if(tries<20&&typeof requestAnimationFrame==="function") requestAnimationFrame(()=>this.fitDur(tries+1)); return }
+  if(!U.box.isConnected||!U.box.offsetWidth){ if(tries<20&&typeof requestAnimationFrame==="function") requestAnimationFrame(()=>this.fitDur(tries+1)); return }
   let fs=this.duBase; U.box.style.transition="none"; U.box.style.setProperty("--dfs",fs+"px");
-  const W=this.duW*.97, H=this.duH*.97, bw=U.box.scrollWidth, bh=U.box.scrollHeight;
+  const W=this.duW*.97, H=this.duH*.97;
+  // القياس الطبيعي للمحتوى (بدون سقف العرض) — scrollWidth لا يحسب الفيضان لليسار في الاتجاه العربي ويحسب الزخارف المطلقة
+  const meas=()=>{ const st=U.box.style, mw=st.maxWidth, fl=st.flexShrink; st.maxWidth="none"; st.flexShrink="0"; const r=[U.box.offsetWidth,U.box.offsetHeight]; st.maxWidth=mw; st.flexShrink=fl; return r };
+  for(let k=0;k<3;k++){ const [bw,bh]=meas(); if(bw<=W&&bh<=H) break; fs=fs*Math.min(W/Math.max(1,bw),H/Math.max(1,bh))*(k?.98:1); U.box.style.setProperty("--dfs",Math.max(6,fs)+"px") }
   requestAnimationFrame&&requestAnimationFrame(()=>{ U.box.style.transition="" });
-  if(bw>W||bh>H){ fs=fs*Math.min(W/Math.max(1,bw),H/Math.max(1,bh)); U.box.style.setProperty("--dfs",Math.max(6,fs)+"px") } }
+  if(!U.fontsHooked&&typeof document!=="undefined"&&document.fonts&&document.fonts.ready){ U.fontsHooked=1; document.fonts.ready.then(()=>{ if(this.du===U) this.fitDur() }) } }
 });
 
 /* ---- engine/statsview.js ---- */
@@ -15457,6 +15743,12 @@ function duHTML(){ const l=L(), ws_=l.widgets.filter(w=>w.type==="duration"), w=
    ${Ls.durCarry?`<div class="du-kv"><span>المتراكم من البثوث السابقة</span><b>${esc(fmtD(D.acc))}</b></div><div class="du-kv"><span>هذا البث فقط</span><b data-live-dur-cur>${esc(fmtD(D.cur))}</b></div>`:""}
    <div class="du-kv"><span>الاتصال بالبث</span><div data-tkbox>${tkBox()}</div></div>
    <div class="row" style="margin-top:10px">${Ls.durMan?`<button class="btn sm" data-duop="durAuto">↺ العودة للتلقائي (من البث)</button>`:""}<button class="btn sm" data-duop="durStart">▶ بدء العداد يدوياً الآن</button>${D.running?`<button class="btn sm" data-duop="durStop">⏹ إيقاف العداد</button>`:""}</div>
+   <div class="row" style="margin-top:8px;gap:6px;align-items:center;flex-wrap:wrap"><span class="small">بدء من وقت مخصص:</span><input class="inp" type="datetime-local" data-dustartat style="width:auto"><button class="btn sm" data-dustartgo>▶ ابدأ من هذا الوقت</button></div>
+   <details class="du-how" style="margin-top:8px"><summary class="small">🧮 طرق الاحتساب الثلاث</summary><div class="mut small" style="line-height:1.9">
+    <b>1. مدة البث الحالي الفعلية</b> (الافتراضي): من بداية البث الحقيقية في TikTok حتى الآن، وتتجمّد عند انتهاء البث.<br>
+    <b>2. مدة تراكمية عبر عدة بثوث</b>: فعّل «استمرار احتساب المدة بين البثوث» — تُجمع مدد البثوث نفسها فقط، والفترات اللي بين بث وبث ما تنحسب.<br>
+    <b>3. من وقت مخصص</b>: تختار تاريخ ووقت البداية، والعداد يحسب كل الوقت من تلك اللحظة (يشمل أي توقف بينها) حتى ترجع للتلقائي.<br>
+    كل ذلك محفوظ على الخادم: تحديث الصفحة أو إغلاق OBS أو انقطاع الاتصال ما يصفّر العداد، وتغيير التصميم أو طريقة العرض ما يغيّر الوقت المسجل.</div></details>
    <p class="mut small" style="margin:8px 0 0">تلقائياً: يبدأ مع كل بث جديد من الصفر، ولا يتأثر بتحديث الصفحة أو إعادة فتح OBS أو انقطاع الاتصال، ويتوقف ويحفظ المدة عند انتهاء البث فعلياً. البدء اليدوي للحالات التي لا يتوفر فيها وقت بداية موثوق.</p></div>
   <div class="card"><h3>🔁 استمرار احتساب المدة بين البثوث</h3>
    <label class="ss-tg"><input type="checkbox" data-ducarry ${Ls.durCarry?"checked":""}><span><b>استمرار احتساب المدة بين البثوث</b><br><span class="mut small">مفعّل: تُضاف مدة كل بث للمتراكم ويكمل العداد في البث التالي بدون تصفير. معطّل (الافتراضي): كل بث يبدأ من الصفر.</span></span></label>
@@ -15469,8 +15761,11 @@ function duHTML(){ const l=L(), ws_=l.widgets.filter(w=>w.type==="duration"), w=
    <div class="row" style="margin-top:10px"><button class="btn pri" data-copylink="${w.id}">🔗 نسخ رابط Browser Source</button><button class="btn" data-edit="${w.id}">📐 الحجم والموقع في الاستوديو</button><button class="btn sm" data-add="duration">＋ عداد آخر</button></div>
    <p class="mut small" style="margin:8px 0 0">الرابط شفاف ويعمل في OBS وTikTok LIVE Studio — للبث العمودي والأفقي (الحجم والموقع من الاستوديو).</p></div>
   <div class="card">${duPropsHTML(w)}</div></div>
-  <div class="ttl">✨ التصاميم (${DU_DESIGNS.length})</div>
-  <div class="du-gal">${DU_DESIGNS.map(d=>`<button class="du-gc ${w.design===d.id?"on":""}" data-dupick="${d.id}"><div class="du-gpv" data-dupv="${d.id}"></div><b>${d.n}. ${esc(d.name)}</b><span>${esc(d.desc)}</span></button>`).join("")}</div>`
+  <div class="ttl">✨ مكتبة التصاميم (${DU_DESIGNS.length}) <span class="mut small">مرّر الماوس على التصميم لتشغيل حركته — المثال الأعلى بالساعات والأسفل بالأيام</span></div>
+  ${Object.entries(DU_CATS).map(([cat,lbl])=>{ const ds=DU_DESIGNS.filter(d=>d.cat===cat); if(!ds.length) return ""; const fav=S.settings.duFav||[];
+   return `<h4 class="du-gh">${esc(lbl)} <span class="tag">${ds.length}</span></h4><div class="du-gal du-gal2">${ds.map(d=>`<div class="du-gc2 ${w.design===d.id?"on":""}"><div class="du-gpv2 dpv" data-dupv="${d.id}" data-ms="h"></div><div class="du-gpv2 dpv" data-dupv="${d.id}" data-ms="d"></div>
+    <div class="du-gm"><b>${d.n}. ${esc(d.name)}</b><span class="mut small">${esc(d.desc)}</span></div>
+    <div class="row du-ga"><button class="btn xs pri" data-dupick="${d.id}">${w.design===d.id?"✓ مستخدم":"استخدام"}</button><button class="btn xs" data-dupick="${d.id}" data-dufocus>🎛️ تخصيص</button><button class="btn xs" data-dufav="${d.id}">${fav.includes(d.id)?"★":"☆"}</button><button class="btn xs" data-copylink="${w.id}">🔗 نسخ رابط التراكب</button></div></div>`).join("")}</div>` }).join("")}`
  :`<div class="card" style="margin-top:14px;text-align:center"><p>لا توجد طبقة «مدة البث» في «${esc(l.name)}».</p><button class="btn pri" data-add="duration">＋ إضافة للمشهد</button></div>`}`+testBar() }
 function duPropsHTML(w){ const id=w.id;
  const sel=(f,l,opts,val)=>`<div class="fld"><label>${l}</label><select class="inp" data-wf="${f}" data-wid="${id}">${opts.map(o=>`<option value="${o[0]}" ${String(val)===String(o[0])?"selected":""}>${o[1]}</option>`).join("")}</select></div>`;
@@ -15480,7 +15775,21 @@ function duPropsHTML(w){ const id=w.id;
  const col=(f,l,def)=>`<div class="fld du-colf"><label>${l}</label><div class="row" style="gap:4px;flex-wrap:nowrap"><input type="color" data-wf="${f}" data-wid="${id}" value="${esc(w[f]||def)}">${w[f]?`<button class="btn xs" data-ducol="${f}" title="لون التصميم الافتراضي">↺</button>`:`<span class="mut small">افتراضي</span>`}</div></div>`;
  const txt=(f,l,ph)=>`<div class="fld"><label>${l}</label><input class="inp" data-wf="${f}" data-wid="${id}" value="${esc(w[f]??"")}" placeholder="${esc(ph)}"></div>`;
  const pct=v=>Math.round(v*100)+"%";
- return `<h3>⚙️ طريقة عرض مدة البث</h3>
+ const ms=dvMilestones(w), fxo=Object.entries(WOW_FX);
+ const preset=`<div class="row" style="gap:4px;flex-wrap:wrap;margin-bottom:8px">${Object.entries(DV_PRESETS).map(([k,[n,t]])=>`<button class="btn xs ${w.duPreset===k?"pri":""}" data-dupreset="${k}" data-wid="${id}" title="${t}">${n}</button>`).join("")}</div>`;
+ const extra=`<h4>📅 عرض الأيام</h4><div class="grid g2" style="gap:8px">${sel("duDayPos","موضع الأيام",DV_DAYPOS,w.duDayPos||"inline")}${txt("duDayTpl","عنوان مخصص للأيام",w.duLang==="en"?"Day {cur}":"مستمرين لليوم {ord}")}${sel("duDayFont","خط الأيام",[["","نفس خط الوقت"],["Readex Pro","Readex Pro"],["Changa","Changa"],["Amiri","Amiri"],["Alexandria","Alexandria"],["Orbitron","Orbitron"]],w.duDayFont||"")}${w.duMode==="decimal"?sel("duDec","الخانات العشرية",[["0","0"],["1","1"],["2","2"],["3","3"]],w.duDec??2):""}</div>
+  <p class="mut small" style="margin:4px 0 8px">في العنوان: <code>{n}</code> عدد الأيام المكتملة · <code>{ord}</code> ترتيبها (السابع) · <code>{cur}</code> اليوم الجاري (الثامن) · <code>{unit}</code> العدد مع الكلمة.</p>
+  <h4>🎨 الإطار والخامات</h4><div class="grid g3" style="gap:8px">${sel("duFrameOff","الإطار",[["0","ظاهر"],["1","مخفي"]],w.duFrameOff?"1":"0")}${sel("duBgOff","الخلفية",[["0","ظاهرة"],["1","مخفية"]],w.duBgOff?"1":"0")}${sel("duDecOff","الزخارف",[["0","ظاهرة"],["1","مخفية"]],w.duDecOff?"1":"0")}${sel("duUl","خط أسفل الوقت",[["none","بدون"],["one","خط واحد متحرك"],["two","خطان"],["dots","نقاط"]],w.duUl||"none")}${col("duUlC","لون الخط السفلي","#f2c443")}</div>
+  <div class="grid g3" style="gap:8px">${rng("duStk","سماكة حدود الكتابة",0,6,.5,+w.duStk||0,v=>v)}${rng("duShadow","الظل والعمق",0,2,.1,w.duShadow==null||w.duShadow===""?0:+w.duShadow,v=>(+v).toFixed(1))}${rng("duSpd","سرعة الحركة",.3,2.5,.05,+w.duSpd||1,v=>"×"+(+v).toFixed(2))}</div>
+  <h4>🏆 مراحل مدة البث (Milestones)</h4><div class="grid g3" style="gap:8px">${on("duMsOn","الاحتفال بالمراحل",false)}${on("duDayFx","مؤثر عند بداية كل يوم جديد",false)}${col("duMsC","لون الاحتفال","#f2c443")}${rng("duMsVol","مستوى الصوت",0,1,.05,w.duMsVol==null?.8:+w.duMsVol,pct)}${sel("duDaySnd","صوت اليوم الجديد",DV_SOUNDS,w.duDaySnd||"chime")}</div>
+  <div class="du-msl">${ms.map((m,i)=>`<div class="du-msr ${m.on?"":"off"}"><button class="btn xs ${m.on?"pri":""}" data-dums="${i}:on" data-wid="${id}">${m.on?"✓":"○"}</button><b>${esc(durText(m.h*3600e3,{mode:"days_hours"})||m.h+" ساعة")}</b>
+   <select class="inp" data-dumsf="${i}:fx" data-wid="${id}">${fxo.map(([k,n])=>`<option value="${k}" ${m.fx===k?"selected":""}>${n}</option>`).join("")}</select>
+   <select class="inp" data-dumsf="${i}:snd" data-wid="${id}">${DV_SOUNDS.map(([k,n])=>`<option value="${k}" ${m.snd===k?"selected":""}>${esc(n)}</option>`).join("")}</select>
+   <input class="inp" type="number" min="2" max="20" value="${m.sec||6}" data-dumsf="${i}:sec" data-wid="${id}" title="المدة بالثواني" style="width:64px">
+   <button class="btn xs" data-dums="${i}:test" data-wid="${id}">▶</button><button class="btn xs" data-dums="${i}:del" data-wid="${id}">✕</button></div>`).join("")}
+   <div class="row" style="gap:6px;margin-top:6px"><input class="inp" type="number" min="1" step=".5" placeholder="عدد الساعات (مثل 100)" data-dumsh style="width:180px"><button class="btn xs" data-dums="0:add" data-wid="${id}">＋ مرحلة مخصصة</button><button class="btn xs" data-dudaytest data-wid="${id}">▶ جرّب مؤثر اليوم الجديد</button></div>
+   <p class="mut small">الاحتفال يشتغل مرة واحدة لما يعبر العداد المرحلة أثناء البث — تحديث الصفحة أو إعادة فتح OBS أو إعادة الاتصال ما يكرره.</p></div>`;
+ return `<div data-duprops></div><h3>⚙️ طريقة عرض مدة البث</h3><h4 style="margin-top:0">الأوضاع الجاهزة</h4>${preset}
   ${sel("duMode","طريقة العرض",DU_MODES,w.duMode||"auto")}
   <div class="grid g3" style="gap:8px">${sel("duLang","اللغة",[["ar","العربية"],["en","English"]],w.duLang||"ar")}${on("duDaysAlways","الأيام ظاهرة دائماً (حتى لو صفر)")}${(w.duMode==="hms_days")?on("duDayDetail","الأيام بالتفصيل (يومان و5 ساعات)"):(w.duMode==="custom")?on("duTotalH","الساعات إجمالية"):""}</div>
   <div class="du-sample">مثال الآن: <b>${esc(durText(53*3600e3+20*60e3+15e3,durOpts(w)))}</b> · <b>${esc(durText(19*3600e3+22*60e3+18e3,durOpts(w)))}</b></div>
@@ -15490,14 +15799,16 @@ function duPropsHTML(w){ const id=w.id;
   ${rng("duBgA","شفافية الخلفية",0,1,.05,(+w.duBgA>=0?+w.duBgA:1),pct)}
   <h4>الخط والأحجام</h4><div class="grid g2" style="gap:8px">${sel("font","نوع الخط",FONTS,w.font||"default")}${sel("duAlign","المحاذاة",[["center","وسط"],["start","بداية"],["end","نهاية"]],w.duAlign||"center")}</div>
   <div class="grid g2" style="gap:8px">${rng("fontScale","حجم الخط",.5,2,.05,+w.fontScale||1,pct)}${rng("duNumS","حجم الأرقام",.6,1.6,.05,+w.duNumS||1,pct)}${rng("duTitleS","حجم العنوان",.5,2,.05,+w.duTitleS||1,pct)}${rng("duDayS","حجم الأيام",.5,1.8,.05,+w.duDayS||1,pct)}${rng("duGap","المسافة بين الأرقام",-.05,.4,.01,+w.duGap||0,v=>(+v).toFixed(2)+"em")}${rng("opacity","شفافية الطبقة",.2,1,.05,w.opacity==null?1:+w.opacity,pct)}</div>
-  <h4>النيون والحركة</h4><div class="grid g3" style="gap:8px">${on("duNeon","النيون",true)}${rng("duGlow","شدة التوهج",0,2,.05,w.duGlow??.6,pct)}${sel("effects","الحركات",[["1","مفعّلة"],["0","متوقفة"]],w.effects?"1":"0")}${sel("duIn","حركة الدخول",DU_INS,w.duIn||"fade")}${sel("duOut","حركة الخروج",DU_INS,w.duOut||"fade")}</div>` }
+  <h4>النيون والحركة</h4><div class="grid g3" style="gap:8px">${on("duNeon","النيون",true)}${rng("duGlow","شدة التوهج",0,2,.05,w.duGlow??.6,pct)}${sel("effects","الحركات",[["1","مفعّلة"],["0","متوقفة"]],w.effects?"1":"0")}${sel("duIn","حركة الدخول",DU_INS,w.duIn||"fade")}${sel("duOut","حركة الخروج",DU_INS,w.duOut||"fade")}</div>${extra}` }
 /** المعاينات: الطبقة المختارة (حية من جلسة البث) + بطاقات التصاميم (قيمة نموذجية 2 يوم و5 ساعات) */
 function duMount(){ const box=document.getElementById("du-pv"); const l=L();
  if(box){ const w=l.widgets.find(x=>x.id===box.dataset.wid); if(w){ box.innerHTML=""; const cv={w:1000,h:Math.round(1000*box.clientHeight/Math.max(1,box.clientWidth))}; const stg=document.createElement("div"); stg.className="stage"; stg.style.background="none"; stg.style.width=cv.w+"px"; stg.style.height=cv.h+"px"; stg.style.transform=`scale(${box.clientWidth/cv.w})`; box.appendChild(stg);
   const pw={...w,id:"pvl_"+w.id,x:.03,y:.06,w:.94,h:.88,locked:true,visible:true}; const v=new View(pw,cv,{data:SRC,globalFx:S.settings.fx,mute:true}); stg.appendChild(v.el); liveViews.add(v); S.duPvView=v } }
  const tgt=l.widgets.find(x=>x.type==="duration"&&x.id===S.duW)||l.widgets.find(x=>x.type==="duration");
- document.querySelectorAll("[data-dupv]").forEach(b=>{ const cv={w:600,h:220}; const stg=document.createElement("div"); stg.className="stage"; stg.style.background="none"; stg.style.width=cv.w+"px"; stg.style.height=cv.h+"px"; stg.style.transform=`scale(${b.clientWidth/cv.w})`; b.appendChild(stg);
-  const pw=newWidget("duration",{...(tgt?{duMode:tgt.duMode,duLang:tgt.duLang}:{}),id:"pv_du_"+b.dataset.dupv,design:b.dataset.dupv,x:.04,y:.06,w:.92,h:.88,duDemoMs:(2*86400+5*3600+30*60+45)*1000,locked:true,visible:true}); const v=new View(pw,cv,{data:SRC,globalFx:S.settings.fx,mute:true}); stg.appendChild(v.el) }) }
+ dpvObserve("dulib","[data-dupv]",b=>{ const cv={w:600,h:220}; const stg=document.createElement("div"); stg.className="stage"; stg.style.cssText=`background:none;width:${cv.w}px;height:${cv.h}px;position:absolute;left:0;top:0;transform-origin:0 0`; b.innerHTML=""; b.appendChild(stg); dpvFit(b,stg,cv.w,cv.h);
+  const days=b.dataset.ms==="d", keep=tgt?{duLang:tgt.duLang,duDayPos:tgt.duDayPos,duDayTpl:tgt.duDayTpl,duUl:tgt.duUl}:{};
+  const pw=newWidget("duration",{...keep,duMode:days?(tgt&&tgt.duMode&&tgt.duMode!=="hours"?tgt.duMode:"days_dash"):"hours",id:"pv_du_"+b.dataset.dupv+"_"+b.dataset.ms,design:b.dataset.dupv,x:.04,y:.06,w:.92,h:.88,duDemoMs:days?(181*3600+20*60+38)*1000:(19*3600+22*60+18)*1000,locked:true,visible:true,duMsOn:false});
+  const v=new View(pw,cv,{data:SRC,globalFx:S.settings.fx,mute:true}); stg.appendChild(v.el); b.__v=v; if(!v.du) throw new Error("design "+b.dataset.dupv) },b=>{ const v=b.__v; if(v) v.el.remove(); b.__v=null; b.innerHTML="" },{hover:true}) }
 /* ---- «💬 إعدادات الشات»: عرض الرسائل + إحصائيات البث (Live Statistics) + الروابط ---- */
 /* ================= مراقبة أداء البث (Live Performance Monitor) — أرقام حقيقية من الخادم ================= */
 const PM_TYPES={like:"تكبيس",gift:"هدايا",comment:"تعليقات",follow:"متابعات",share:"مشاركات",join:"دخول",subscribe:"اشتراكات",donation:"دونيشن",superchat:"Super Chat",cheer:"Bits",member:"عضويات"};
@@ -16322,7 +16633,12 @@ function onClick(e){
  if(d.ccsplit){ const l=L(), w=l.widgets.find(x=>x.id===d.ccsplit); if(!w) return; const sb=Object.fromEntries(Object.entries(w).filter(([k])=>/^sb/.test(k)));
   const nw=newWidget("chatstats",{...sb,sbOn:true,sbPos:"top",x:w.x,y:Math.max(0,(+w.y||0)-.07),w:w.w,h:.06}); l.widgets.push(nw); w.sbPos="none"; save(); pushLayout(); refreshView(w); renderPage(true); toast("🧩 صارت الإحصائيات طبقة مستقلة — انقلها لأي مكان من الاستوديو، وانسخ رابطها لـ OBS"); return }
  if(d.duop) return d.duop==="durAccReset"?ask("تصفير المدة المتراكمة من البثوث السابقة؟").then(ok=>{ if(ok) send({t:"session-op",op:"durAccReset"}) }):send({t:"session-op",op:d.duop});
- if(d.dupick){ const w=L().widgets.find(x=>x.type==="duration"&&x.id===S.duW)||L().widgets.find(x=>x.type==="duration"); if(w){ w.design=d.dupick; save(); pushLayout(); renderPage(true); toast("✨ "+duDesignOf(d.dupick).name) } return }
+ if(d.dupick){ const w=L().widgets.find(x=>x.type==="duration"&&x.id===S.duW)||L().widgets.find(x=>x.type==="duration"); if(w){ w.design=d.dupick; save(); pushLayout(); renderPage(true); toast("✨ "+duDesignOf(d.dupick).name+" — الوقت ما تغيّر"); if(d.dufocus!==undefined) setTimeout(()=>{ const c=document.querySelector("[data-duprops]"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}) },80) } return }
+ if(d.dufav){ const f=S.settings.duFav=S.settings.duFav||[]; const i=f.indexOf(d.dufav); if(i>=0) f.splice(i,1); else f.push(d.dufav); save(); return renderPage(true) }
+ if(t.closest&&t.closest("[data-dustartgo]")){ const i=document.querySelector("[data-dustartat]"); const at=i&&i.value?new Date(i.value).getTime():NaN; if(!(at>0)||at>Date.now()+60e3) return toast("اختر وقتاً في الماضي"); return ask("يبدأ عداد مدة البث من "+new Date(at).toLocaleString("ar-SA")+"؟ (تقدر ترجع للتلقائي بأي وقت)").then(ok=>{ if(ok){ send({t:"session-op",op:"durStartAt",at}); toast("✓ يبدأ العداد من الوقت المخصص") } }) }
+ if(d.dupreset){ const w=findW(d.wid); if(!w) return; Object.assign(w,DV_PRESETS[d.dupreset][2],{duPreset:d.dupreset}); save(); pushLayout(); refreshView(w); return renderPage(true) }
+ if(d.dums){ const w=findW(d.wid); if(!w) return; const [i,f]=d.dums.split(":"); const L2=w.duMs=dvMilestones(w).map(x=>({...x})); if(f==="del"){ L2.splice(+i,1) } else if(f==="add"){ const h=+(document.querySelector("[data-dumsh]")||{}).value; if(!(h>0)) return toast("اكتب عدد الساعات"); L2.push({h:Math.round(h*100)/100,on:true,fx:"crown",snd:"chime",sec:6}); L2.sort((a,b)=>a.h-b.h) } else if(f==="on"){ L2[+i].on=!L2[+i].on } else if(f==="test"){ const v=S.duPvView; if(v&&v.dvCelebrate) v.dvCelebrate(L2[+i],L2[+i].h); return } save(); pushLayout(); refreshView(w); return renderPage(true) }
+ if(d.dudaytest!==undefined){ const v=S.duPvView, w=findW(d.wid); if(v&&v.dvCelebrate) v.dvCelebrate({fx:"flare",snd:(w&&w.duDaySnd)||"chime",sec:5},48,true); return }
  if(d.ducol){ const w=L().widgets.find(x=>x.type==="duration"&&x.id===S.duW)||L().widgets.find(x=>x.type==="duration"); if(w){ w[d.ducol]=""; save(); pushLayout(); renderPage(true) } return }
  if(t.hasAttribute&&t.hasAttribute("data-sessreset")) return ask("تصفير التكبيس الآن؟ يبدأ عدد التكبيس وترتيب المكبسين من الصفر (التصاميم والإعدادات لا تتأثر).").then(ok=>{ if(ok) send({t:"session-op",op:"resetNow"}) });
  if(t.hasAttribute&&t.hasAttribute("data-sessnew")) return ask("بدء جلسة بث جديدة؟ تُحفظ إحصائيات الجلسة الحالية ويبدأ التكبيس من الصفر.").then(ok=>{ if(ok) send({t:"session-op",op:"newSession"}) });
@@ -16478,6 +16794,7 @@ function onInput(e){
  if(d.rc!==undefined&&d.wid){ const w=findW(d.wid); if(!w) return; if(!w.rankColors) w.rankColors=[...lbDesignOf(w.design).colors]; w.rankColors[+d.rc]=t.value; save(); pushLayout(); if(S.page==="studio") refreshView(w); return }
  if(d.act==="lbq"){ S.lbQ=t.value; const q=t.value.trim().toLowerCase(); document.querySelectorAll("#lib .libc").forEach(c=>c.style.display=!q||c.dataset.name.includes(q)?"":"none"); return }
  if(d.act==="lbPreset"&&e.type==="change"&&t.value!==""){ const pr=S.settings.lbPresets[+t.value]; const l=L(); const tgt=l.widgets.find(w=>w.id===S.libTarget&&w.type==="lb")||l.widgets.find(w=>w.type==="lb"); if(!tgt) return toast("أضف قائمة Pro أولاً"); const {name,...rest}=pr; Object.assign(tgt,JSON.parse(JSON.stringify(rest))); save(); pushLayout(); toast(`طُبّق «${name}» على ${tgt.name}`); return renderPage(true) }
+ if(d.dumsf&&(e.type==="change")){ const w=findW(d.wid); if(!w) return; const [i,f]=d.dumsf.split(":"); const L2=w.duMs=dvMilestones(w).map(x=>({...x})); if(L2[+i]){ L2[+i][f]=f==="sec"?Math.max(2,Math.min(20,+t.value||6)):t.value; save(); pushLayout(); refreshView(w) } return }
  if(d.wf){ const w=findW(d.wid); if(!w) return; const f=d.wf; let v=t.type==="checkbox"?t.checked:t.value;
   if(["w","h","fontScale","avatarScale","gap","opacity","topN","target","base","goal","goalStep","goalStart","glow","textScale","dur","avScale","ptN","shineEvery","rot","fs","titleScale","nameScale","amtScale","symScale","gapEm","glowStr","fxN","firstScale","rotSec","numScale","rowOpacity","interval","speed","maxRules","iconScale","animSpeed","enterMs","exitMs","delayMs","speed","cols","logoScale","showSec","gapSec"].includes(f)) v=+v;
   if(["showTitle","showAmb","effects","showSub","sound","repeat","showLogo","showPlatform","showUser","hideAnon","showMessage","useAccStyle","lowPerf","showPct","showHead","showAvatar","showName","showLogo","showNew","showUnit","goalOn","goalAuto","goalRemain","showMsg","showEmblem","showAv","fxHalo","fxKind","showBy","medals","showIcon","showRank","crown1","fx1","shine","showDeco","shadow","glowOn","showLast","showTop","showCount","showWhat","showTime","showImg","animOn","msgRandom","reduceFx"].includes(f)&&t.type!=="checkbox") v=v==="1";
@@ -16486,7 +16803,7 @@ function onInput(e){
   if(f==="tkBgA"&&!w.tkBg) w.tkBg="#0b0f17";
   if(/^(lc|l5)[A-Z]/.test(f)){ if(t.type==="range"||t.type==="number") v=+v; else if(t.tagName==="SELECT"&&(v==="1"||v==="0")) v=v==="1" }
   if(/^(sb|uc)[A-Z]/.test(f)){ if(t.type==="range"||t.type==="number") v=+v; else if(t.tagName==="SELECT"&&(v==="1"||v==="0")&&!["sbPos","sbDesign","sbUnavail","sbSupport","sbFont","ucExit"].includes(f)) v=v==="1" }
-  if(/^du[A-Z]/.test(f)){ if(t.type==="range"||t.type==="number") v=+v; else if(t.tagName==="SELECT"&&(v==="1"||v==="0")&&!["duMode","duLang","duAlign","duIn","duOut","duSep","duTitle"].includes(f)) v=v==="1" }
+  if(/^du[A-Z]/.test(f)){ if(t.type==="range"||t.type==="number") v=+v; else if(t.tagName==="SELECT"&&(v==="1"||v==="0")&&!["duMode","duLang","duAlign","duIn","duOut","duSep","duTitle","duDayPos","duUl","duDayFont","duDec","duDaySnd"].includes(f)) v=v==="1" }
   if(w.type==="duration"&&f==="effects"&&t.tagName==="SELECT") v=v==="1";
   if(/^st[A-Z]/.test(f)&&f!=="stStages"&&f!=="stTiers"){ if(t.type==="range"||t.type==="number") v=+v; else if(t.tagName==="SELECT"&&(v==="1"||v==="0")) v=v==="1" }
   if(f==="idle"){ v=[v,...((findW(d.wid)||{}).idle||[]).slice(1)].filter(Boolean) }

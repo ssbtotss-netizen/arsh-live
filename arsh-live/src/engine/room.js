@@ -273,6 +273,7 @@ export function roomSessionOp(R,m,now){ const L=liveState(R.C);
  const pub=()=>({out:[{t:"session",S:sessPublic(L)}],logs:[]});
  if(m.op==="durCarry"){ L.durCarry=!!m.on; if(!L.durCarry){ L.durAcc=0; L.durAdded=0 } return pub() }
  if(m.op==="durStart"){ L.durMan={sid:L.sid||null,at:now,stop:null}; return pub() }
+ if(m.op==="durStartAt"){ const at=Math.round(+m.at); if(!(at>0)||at>now+60e3||at<now-400*86400e3) return {out:[],logs:[]}; L.durMan={sid:null,at:Math.min(at,now),stop:null}; return pub() }
  if(m.op==="durStop"){ const st=(L.durMan&&L.durMan.at&&(L.durMan.sid==null||L.durMan.sid===L.sid))?L.durMan.at:(L.sid?(L.streamStart||L.startedAt):null); if(!st) return {out:[],logs:[]}; L.durMan={sid:L.sid||null,at:st,stop:now}; return pub() }
  if(m.op==="durAuto"){ L.durMan=null; return pub() }
  if(m.op==="durAccReset"){ L.durAcc=0; L.durAdded=0; return pub() }

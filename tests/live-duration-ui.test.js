@@ -35,7 +35,8 @@ let pass=0,fail=0; const ok=(c,m)=>{ c?pass++:(fail++,console.log('FAIL',m)) };
  await p.selectOption('select[data-wf="duShowTitle"]','1'); await p.waitForTimeout(300);
  // التصميم والألوان والحجم
  await p.click('[data-dupick="royalGold"]'); await p.waitForTimeout(500); ok((await w()).design==="royalGold"&&await p.$('#du-pv .wd.du-royalGold'),'pick design from gallery');
- ok(await p.$$eval('[data-dupv] .du-val',e=>e.filter(x=>/05:30:45/.test(x.textContent)).length)===20,'20 design previews rendered');
+ { const n=await p.$$eval('[data-dupv]',e=>e.length); for(let i=0;i<n;i+=4){ await p.evaluate(i=>document.querySelectorAll('[data-dupv]')[i].scrollIntoView({block:'center'}),i); await p.waitForTimeout(120) } await p.waitForTimeout(1500);
+ ok(await p.$$eval('[data-dupv] .du-val',e=>e.filter(x=>/19:22:18|13:20:38/.test(x.textContent)).length)===60,'60 design previews rendered (30 designs × hours + days)') }
  await p.evaluate(()=>{ const c=document.querySelector('input[data-wf="duNumC"]'); c.value="#ff0055"; c.dispatchEvent(new Event('input',{bubbles:true})); c.dispatchEvent(new Event('change',{bubbles:true})) }); await p.waitForTimeout(500);
  ok((await w()).duNumC==="#ff0055"&&await p.$eval('#du-pv .wd',e=>e.style.getPropertyValue("--duNum")==="#ff0055"),'digits colour applied');
  await p.evaluate(()=>{ const r=document.querySelector('input[data-wf="duGlow"]'); r.value="1.5"; r.dispatchEvent(new Event('input',{bubbles:true})) }); await p.waitForTimeout(300); ok((await w()).duGlow===1.5,'glow intensity saved');

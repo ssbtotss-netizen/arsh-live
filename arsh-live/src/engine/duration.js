@@ -16,14 +16,21 @@ export function durSplit(ms){ const s=Math.floor(Math.max(0,+ms||0)/1000); retur
 
 export const DU_MODES=[
  ["auto","تلقائي — 19:22:18 ثم «1 يوم | 02:15:30» بعد 24 ساعة"],
- ["hours","الساعات فقط — 48:35:20"],
+ ["hours","إجمالي الساعات — 181:20:38"],
+ ["dhms","الأيام والساعات والدقائق والثواني — 07:13:20:38"],
+ ["days_only","الأيام فقط — 7 أيام"],
+ ["days_hours","الأيام والساعات — 7 أيام و13 ساعة"],
+ ["detail","عرض تفصيلي — 7 أيام و13 ساعة و20 دقيقة و38 ثانية"],
+ ["minimal","عرض مختصر — 7D : 13H : 20M : 38S"],
+ ["days_dash","الأيام والساعات بشكل مستقل — 7 DAYS — 13:20:38"],
+ ["dual","عرض مزدوج — 181:20:38 — 7 أيام"],
+ ["decimal","عرض عشري للأيام — 7.56 يوم"],
+ ["custom","عرض مخصص — تختار الوحدات الظاهرة"],
  ["hours_days","الساعات مع الأيام — 48 ساعة | يومان"],
  ["hours_days_detail","الساعات والأيام بالتفصيل — 53 ساعة | يومان و5 ساعات"],
  ["hms_days","الوقت الإجمالي مع الأيام — 48:35:20 | يومان"],
  ["days_time","الأيام مع الوقت — يومان | 05:20:15"],
- ["full","التفاصيل الكاملة — يومان | 5 ساعات | 30 دقيقة | 45 ثانية"],
- ["minimal","مختصر — 2D : 05H : 30M : 45S"],
- ["custom","عرض مخصص — تختار العناصر الظاهرة"]];
+ ["full","التفاصيل الكاملة — يومان | 5 ساعات | 30 دقيقة | 45 ثانية"]];
 
 const p2=n=>String(n).padStart(2,"0");
 /** صيغ العدد العربية: 1 مفرد، 2 مثنى، 3–10 جمع، 11+ مفرد */
@@ -78,6 +85,16 @@ export function duParts(ms,o={}){
    if(showM) add(tag(durWord(showH?S.m:S.tm,"m",lang),"m")); if(showS) add(tag(durWord(S.sec,"s",lang),"s")); return parts }
   case "minimal": { const L=lang==="en"?{d:"D",h:"H",m:"M",s:"S"}:{d:"ي",h:"س",m:"د",s:"ث"}, parts=[]; const add=(n,k)=>{ if(parts.length) parts.push({k:":",t:" : ",c:k}); parts.push({k:"n",t:n,c:k},{k:"u",t:L[k],c:k}) };
    if(daysOn) add(String(S.d),"d"); if(showH) add(p2(daysOn?S.h:S.th),"h"); if(showM) add(p2(showH?S.m:S.tm),"m"); if(showS) add(p2(S.sec),"s"); return parts }
+  case "dhms": { const out=[]; const add=(t,k)=>{ if(out.length) out.push({k:":",t:":",c:k}); out.push({k:"n",t,c:k}) };
+   if(showD) add(p2(S.d),"d"); if(showH) add(p2(showD?S.h:S.th),"h"); if(showM) add(p2(showH?S.m:(showD?S.tm-S.d*1440:S.tm)),"m"); if(showS) add(p2(S.sec),"s"); return out }
+  case "days_only": return dLong();
+  case "days_hours": return showH?daysDetail(S.d,S.h,lang,{unitD,unitH}):dLong();
+  case "detail": { const out=[]; const add=a=>{ if(out.length) out.push({k:"x",t:lang==="en"?" ":" و",c:a[0].c}); out.push(...a) };
+   if(showD&&S.d>0||o.daysAlways) add(tag(durWord(S.d,"d",lang,{long:true,unit:unitD}),"d")); if(showH) add(tag(durWord(daysOn?S.h:S.th,"h",lang,{unit:unitH}),"h"));
+   if(showM) add(tag(durWord(S.m,"m",lang),"m")); if(showS) add(tag(durWord(S.sec,"s",lang),"s")); return out.length?out:[{k:"n",t:"0",c:"s"}] }
+  case "days_dash": { const dw=lang==="en"?[{k:"n",t:String(S.d),c:"d"},{k:"u",t:" "+(S.d===1?"DAY":"DAYS"),c:"d"}]:dShort(); return [...(showD?[...dw,{k:"|",t:" — ",c:"d"}]:[]),...clock(!showD)] }
+  case "dual": return [...clock(true),{k:"|",t:" — ",c:"d"},...dLong()];
+  case "decimal": { const v=(S.s/86400).toFixed(+o.decimals>=0?Math.min(3,+o.decimals):2); return [{k:"n",t:v,c:"d"},{k:"u",t:" "+(lang==="en"?(v==="1.00"?"Day":"Days"):"يوم"),c:"d"}] }
   case "custom": { const tot=!!o.totalH||!daysOn; return [...(daysOn?[...dShort(),...SEP]:[]),...clock(tot)] }
   default: // auto: أقل من يوم «19:22:18»، ومن 24 ساعة «1 يوم | 02:15:30» — الساعات لا تُصفّر دون زيادة الأيام
    return daysOn?[...dShort(),...SEP,...clock(false)]:clock(true) }
@@ -85,4 +102,17 @@ export function duParts(ms,o={}){
 /** النص الكامل (للسجل والاختبارات وقارئ الشاشة) */
 export const durText=(ms,o)=>duParts(ms,o).map(p=>p.t).join("");
 /** خيارات العرض من إعدادات العنصر */
-export const durOpts=w=>({mode:w.duMode||"auto",lang:w.duLang==="en"?"en":"ar",daysAlways:!!w.duDaysAlways,showD:w.duShowD!==false,showH:w.duShowH!==false,showM:w.duShowM!==false,showS:w.duShowS!==false,unitD:w.duUnitD!==false,unitH:w.duUnitH!==false,sep:w.duSep??"|",dayDetail:!!w.duDayDetail,totalH:!!w.duTotalH});
+export const durOpts=w=>({decimals:w.duDec,mode:w.duMode||"auto",lang:w.duLang==="en"?"en":"ar",daysAlways:!!w.duDaysAlways,showD:w.duShowD!==false,showH:w.duShowH!==false,showM:w.duShowM!==false,showS:w.duShowS!==false,unitD:w.duUnitD!==false,unitH:w.duUnitH!==false,sep:w.duSep??"|",dayDetail:!!w.duDayDetail,totalH:!!w.duTotalH});
+
+/** الترتيب العربي للأيام: «اليوم السابع» */
+const AR_ORD=["","الأول","الثاني","الثالث","الرابع","الخامس","السادس","السابع","الثامن","التاسع","العاشر","الحادي عشر","الثاني عشر","الثالث عشر","الرابع عشر","الخامس عشر","السادس عشر","السابع عشر","الثامن عشر","التاسع عشر","العشرين"];
+const EN_ORD=n=>n+(n%100>=11&&n%100<=13?"th":["th","st","nd","rd"][n%10]||"th");
+/** نص الأيام المخصص — {n} عدد الأيام المكتملة، {ord} ترتيبها (السابع)، {cur} ترتيب اليوم الجاري (الثامن)، {next} رقم اليوم الجاري، {unit} العدد مع الكلمة */
+export function durDaysText(ms,o={}){ const S=durSplit(ms), lang=o.lang==="en"?"en":"ar", n=S.d, cur=n+1;
+ const unitW=durWord(n,"d",lang,{long:false,unit:true}).map(x=>x.t).join("");
+ const tpl=String(o.tpl||"").trim();
+ if(!tpl) return unitW;
+ const on=Math.max(1,n), ORD=k=>lang==="en"?EN_ORD(k):(AR_ORD[k]||String(k));
+ return tpl.replace(/\{n\}/g,String(n)).replace(/\{next\}/g,String(cur)).replace(/\{ord\}/g,ORD(on)).replace(/\{cur\}/g,ORD(cur)).replace(/\{unit\}/g,unitW).slice(0,60) }
+/** مراحل الاحتفال الافتراضية (بالساعات) */
+export const DU_MILESTONES=[[12,"12 ساعة"],[24,"24 ساعة"],[48,"يومين"],[72,"3 أيام"],[120,"5 أيام"],[168,"7 أيام"],[240,"10 أيام"],[360,"15 يوماً"],[720,"30 يوماً"]];

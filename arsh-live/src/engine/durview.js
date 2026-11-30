@@ -2,8 +2,9 @@
 import { View } from "./view.js";
 import { esc } from "./defs.js";
 import { durOf, duParts, durOpts } from "./duration.js";
+import { DV_DESIGNS } from "./duration11.js";
 
-export const DU_CATS={clear:"شفافة",panel:"بلوحات",fx:"متحركة ومؤثرات",big:"كبيرة"};
+export const DU_CATS={v11:"✨ V11 الحصرية",clear:"شفافة",panel:"بلوحات",fx:"متحركة ومؤثرات",big:"كبيرة"};
 export const DU_DESIGNS=[
  {id:"basicClear",n:1,name:"Basic Transparent",cat:"clear",desc:"أرقام بيضاء بظل ناعم بدون خلفية"},
  {id:"digitalClock",n:2,name:"Digital Clock",cat:"panel",desc:"شاشة LCD خضراء بخط رقمي وأرقام شبحية خلفها"},
@@ -24,7 +25,8 @@ export const DU_DESIGNS=[
  {id:"flipCards",n:17,name:"Flip Cards",cat:"big",desc:"كل جزء في بطاقة مستقلة مثل الساعات القلّابة"},
  {id:"livePill",n:18,name:"Live Pill",cat:"clear",desc:"كبسولة حمراء صغيرة بنقطة LIVE نابضة"},
  {id:"terminal",n:19,name:"Retro Terminal",cat:"panel",desc:"شاشة أوامر خضراء بخطوط مسح ومؤشر وامض"},
- {id:"orbit",n:20,name:"Orbit Ring",cat:"big",desc:"حلقة دائرية حول الوقت ونقطة تدور حولها"}];
+ {id:"orbit",n:20,name:"Orbit Ring",cat:"big",desc:"حلقة دائرية حول الوقت ونقطة تدور حولها"},
+ ...DV_DESIGNS.map(d=>({...d,cat:"v11"}))];
 export const DU_INS=[["none","بدون"],["fade","ظهور تدريجي"],["slideUp","صعود"],["zoom","تكبير"],["slideSide","انزلاق جانبي"],["flip","قلب"],["blur","وضوح من الضباب"]];
 export const duDesignOf=id=>DU_DESIGNS.find(d=>d.id===id)||DU_DESIGNS.find(d=>d.id==="largeTimer");
 const FONT_MAP={changa:'"Changa","Readex Pro",sans-serif',readex:'"Readex Pro",sans-serif',mono:'ui-monospace,"SFMono-Regular",Menlo,monospace',serif:'"Amiri",Georgia,serif'};
@@ -165,7 +167,8 @@ Object.assign(View.prototype,{
   set("--duJ",w.duAlign==="start"?"flex-start":w.duAlign==="end"?"flex-end":"center");
   this.duBase=Math.min(Hh*.42,W*.16)*(+w.fontScale||1)*(+w.duNumS||1); this.duW=W; this.duH=Hh;
   e.innerHTML=`<div class="du"><div class="du-box ${w.duNeon!==false?"neon":"noneon"} ${w.duNumC?"has-c":""} in-${w.duIn||"fade"}" dir="${w.duLang==="en"?"ltr":"rtl"}"><i class="du-dec"></i><div class="du-ttl"></div><div class="du-val"></div></div></div>`;
-  this.du={box:e.querySelector(".du-box"),ttl:e.querySelector(".du-ttl"),val:e.querySelector(".du-val"),html:"",sig:"",days:false,out:false};
+  this.du={box:e.querySelector(".du-box"),ttl:e.querySelector(".du-ttl"),val:e.querySelector(".du-val"),html:"",sig:"",days:false,out:false,v11:!!d.v11};
+  if(d.v11) this.du.box.classList.add("dv11"); this.dvDecorate(w,d);
   this.du.box.style.setProperty("--dfs",this.duBase+"px");
   if(this.opts.data) this.refreshDur(this.opts.data(),true) },
  refreshDur(src){ const U=this.du, w=this.w; if(!U||!src) return;
@@ -173,7 +176,9 @@ Object.assign(View.prototype,{
   // المعاينة في المكتبة/المحرر بدون بث: قيمة نموذجية ثابتة للعرض فقط (لا تُستخدم في رابط البث)
   const demo=w.duDemoMs!=null&&(this.opts.editor||String(w.id).startsWith("pv_"));
   const R=demo?{ms:+w.duDemoMs,running:true,ended:false,idle:false}:durOf(src.C,now);
-  const o=durOpts(w), parts=duParts(R.ms,o), html=durHTML(parts,w.design==="flipCards");
+  this.dvMilestone(R,demo);
+  const o=durOpts(w), X=this.dvParts(R.ms,w), parts=X.parts, html=durHTML(parts,w.design==="flipCards");
+  if(U.days11&&U.days11.textContent!==X.days){ U.days11.textContent=X.days; U.sig="" }
   const title=w.duShowTitle===false?"":(w.duTitle||(o.lang==="en"?"LIVE TIME":"مدة البث"));
   if(U.ttl.textContent!==title||U.ttl.style.display!==(title?"":"none")){ U.ttl.textContent=title; U.ttl.style.display=title?"":"none"; U.sig="" }
   U.box.classList.toggle("du-idle",!!R.idle); U.box.classList.toggle("du-ended",!!R.ended);
@@ -181,18 +186,21 @@ Object.assign(View.prototype,{
   const hide=!!(w.duHideEnded&&R.ended&&!demo);
   if(hide!==U.out){ U.out=hide; U.box.classList.remove("in-"+(w.duIn||"fade")); U.box.classList.toggle("out-"+(w.duOut||"fade"),hide); if(!hide){ void U.box.offsetWidth; U.box.classList.add("in-"+(w.duIn||"fade")) } }
   if(html===U.html) return;
-  const prevFlip=w.design==="flipCards"?[...U.val.querySelectorAll(".du-n")].map(x=>x.textContent):null;
+  const prevFlip=(w.design==="flipCards"||(U.v11&&w.effects!==false))?[...U.val.querySelectorAll(".du-n")].map(x=>x.textContent):null;
   U.val.innerHTML=html; U.html=html; U.val.dataset.ghost=parts.map(p=>p.k==="n"?p.t.replace(/\d/g,"8"):p.t).join("");
-  if(prevFlip){ U.val.querySelectorAll(".du-n").forEach((x,i)=>{ if(prevFlip[i]!==undefined&&prevFlip[i]!==x.textContent) x.classList.add("tick") }) }
+  if(prevFlip){ const cls=U.v11?"dv-n-tick":"tick"; U.val.querySelectorAll(".du-n").forEach((x,i)=>{ if(prevFlip[i]!==undefined&&prevFlip[i]!==x.textContent) x.classList.add(cls) }) }
   const hasDays=parts.some(p=>p.c==="d"); if(hasDays&&!U.days&&U.sig) U.box.classList.add("du-day-in"); U.days=hasDays;
   // ملاءمة الحجم فقط عند تغيّر بنية العرض (ظهور الأيام، تغيّر عدد الخانات) — لا اهتزاز كل ثانية
-  const sig=title+"|"+parts.map(p=>p.k+(p.k==="n"?p.t.length:p.t)).join("");
+  const sig=title+"|"+X.days.length+"|"+parts.map(p=>p.k+(p.k==="n"?p.t.length:p.t)).join("");
   if(sig!==U.sig){ U.sig=sig; this.fitDur() } },
  fitDur(tries=0){ const U=this.du; if(!U) return;
   // العنصر لم يُعرض بعد (القياس = 0): نعيد المحاولة بعد الرسم
-  if(!U.box.isConnected||!U.box.scrollWidth){ if(tries<20&&typeof requestAnimationFrame==="function") requestAnimationFrame(()=>this.fitDur(tries+1)); return }
+  if(!U.box.isConnected||!U.box.offsetWidth){ if(tries<20&&typeof requestAnimationFrame==="function") requestAnimationFrame(()=>this.fitDur(tries+1)); return }
   let fs=this.duBase; U.box.style.transition="none"; U.box.style.setProperty("--dfs",fs+"px");
-  const W=this.duW*.97, H=this.duH*.97, bw=U.box.scrollWidth, bh=U.box.scrollHeight;
+  const W=this.duW*.97, H=this.duH*.97;
+  // القياس الطبيعي للمحتوى (بدون سقف العرض) — scrollWidth لا يحسب الفيضان لليسار في الاتجاه العربي ويحسب الزخارف المطلقة
+  const meas=()=>{ const st=U.box.style, mw=st.maxWidth, fl=st.flexShrink; st.maxWidth="none"; st.flexShrink="0"; const r=[U.box.offsetWidth,U.box.offsetHeight]; st.maxWidth=mw; st.flexShrink=fl; return r };
+  for(let k=0;k<3;k++){ const [bw,bh]=meas(); if(bw<=W&&bh<=H) break; fs=fs*Math.min(W/Math.max(1,bw),H/Math.max(1,bh))*(k?.98:1); U.box.style.setProperty("--dfs",Math.max(6,fs)+"px") }
   requestAnimationFrame&&requestAnimationFrame(()=>{ U.box.style.transition="" });
-  if(bw>W||bh>H){ fs=fs*Math.min(W/Math.max(1,bw),H/Math.max(1,bh)); U.box.style.setProperty("--dfs",Math.max(6,fs)+"px") } }
+  if(!U.fontsHooked&&typeof document!=="undefined"&&document.fonts&&document.fonts.ready){ U.fontsHooked=1; document.fonts.ready.then(()=>{ if(this.du===U) this.fitDur() }) } }
 });

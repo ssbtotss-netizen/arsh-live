@@ -22,7 +22,7 @@ const wowFmt = (n) => { n = +n || 0; return n >= 1e6 ? (n / 1e6).toFixed(1).repl
 
 let wowAC = null;
 /** أصوات مركّبة داخل المتصفح (بدون ملفات خارجية) */
-function wowSound(kind, vol) {
+export function wowSound(kind, vol) {
   if (!kind || kind === "none" || typeof window === "undefined") return;
   try {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
@@ -37,7 +37,7 @@ function wowFeathers(cls) {
   let s = ""; for (let k = 0; k < 7; k++) { const a = ((-168 + k * 13) * Math.PI) / 180, L = 54 - k * 4.2, w = 6.2 - k * 0.35, rx = 58, ry = 44; const tx = rx + Math.cos(a) * L, ty = ry + Math.sin(a) * L, nx = -Math.sin(a) * w, ny = Math.cos(a) * w, mx = rx + Math.cos(a) * L * 0.55, my = ry + Math.sin(a) * L * 0.55; s += `<path d="M${rx} ${ry}Q${(mx + nx).toFixed(1)} ${(my + ny).toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)}Q${(mx - nx).toFixed(1)} ${(my - ny).toFixed(1)} ${rx} ${ry}z" fill="url(#wowwg)" stroke="#6b4708" stroke-width=".4"/>`; }
   return `<svg class="${cls}" viewBox="0 0 60 50"><defs><linearGradient id="wowwg" x1="1" x2="0" y1="1" y2="0"><stop offset="0" stop-color="#fff3c4"/><stop offset=".45" stop-color="var(--wc)"/><stop offset="1" stop-color="#8a5a06"/></linearGradient></defs>${cls.includes("-r") ? `<g transform="translate(60 0) scale(-1 1)">${s}</g>` : s}</svg>`;
 }
-const WOW_LAYERS = {
+export const WOW_LAYERS = {
   crown: () => `<i class="wow-rays"></i><svg class="wow-crown" viewBox="0 0 40 28"><path d="M4 22L2 7l9 7 9-12 9 12 9-7-2 15z" fill="var(--wc)" stroke="#5a3b05" stroke-width=".8"/><rect x="4" y="21" width="32" height="4.5" rx="1.5" fill="var(--wc)" stroke="#5a3b05" stroke-width=".7"/><circle cx="20" cy="14" r="2.4" fill="#e11d48"/></svg>${Array.from({ length: 18 }, (_, k) => `<i class="wow-pt" style="--a:${k * 20}deg;--d:${(k % 6) * 0.05}s"></i>`).join("")}`,
   diamonds: () => Array.from({ length: 22 }, (_, k) => `<i class="wow-dm" style="--a:${k * 16.4}deg;--r:${90 + (k % 4) * 30}px;--d:${(k % 5) * 0.04}s"></i>`).join("") + `<i class="wow-glow"></i>`,
   flare: () => `<i class="wow-flare"></i><i class="wow-flare wow-flare2"></i><i class="wow-glow"></i>`,
@@ -82,7 +82,7 @@ const WOW_CSS = `
 @keyframes wowCard{from{transform:translateY(6cqh) scale(.85);opacity:0}to{transform:none;opacity:1}}
 `;
 let wowCssOn = false;
-function ensureWowCSS() { if (wowCssOn || typeof document === "undefined") return; wowCssOn = true; const s = document.createElement("style"); s.id = "b6o6-wow"; s.textContent = WOW_CSS; document.head.appendChild(s); }
+export function ensureWowCSS() { if (wowCssOn || typeof document === "undefined") return; wowCssOn = true; const s = document.createElement("style"); s.id = "b6o6-wow"; s.textContent = WOW_CSS; document.head.appendChild(s); }
 
 Object.assign(View.prototype, {
   wowInit(o) { ensureWowCSS(); this.el.classList.toggle("wow-full", !!o.wowFull); this.el.insertAdjacentHTML("afterbegin", `<div class="wow-st"></div>`); this.kit.W = { q: [], busy: false, likes: 0, don: 0, top: {} }; },
