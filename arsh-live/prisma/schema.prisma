@@ -66,6 +66,7 @@ model Layout {
   name      String
   canvas    String   @default("vertical")
   widgets   Json // : [{id,type,design,x,y,w,h,z,...}] — إحداثيات نسبية 0..1 من مقاس شاشة البث
+  scene     Json? // V14: مشهد المعاينة في المحرر فقط (مناطق الكاميرا/اللعبة والمنصة) — لا يُرسل لرابط OBS
   sort      Int      @default(0)
   updatedAt DateTime @updatedAt
 

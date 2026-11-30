@@ -97,10 +97,10 @@ let saveRT, saveFirst=0; function saveRoom(){ const now=Date.now(); if(!saveRT) 
 addEventListener("pagehide",()=>{ if(!CFG) ls("arsh.app",{layouts:S.layouts,active:S.active,settings:S.settings,profile:S.profile,socials:S.socials,donCfg:S.donCfg,bots:S.bots}); saveRoomNow()});
 function toast(t){const e=document.getElementById("toast");e.textContent=t;e.classList.add("show");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("show"),1600)}
 function flash(t){const e=document.getElementById("savedot");if(e){e.textContent="✓ "+t;e.style.opacity=1;clearTimeout(e._t);e._t=setTimeout(()=>e.style.opacity=.5,900)}}
-function pushLayout(){ if(typeof rotSyncAll==="function") rotSyncAll(); const l={...L(),socials:S.socials,donCfg:S.donCfg,bots:S.bots}; if(bus) bus.postMessage({t:"layout",layout:l}); if(wsReady) ws.send(JSON.stringify({t:"layout",room:S.settings.room,layout:l})) }
+function pushLayout(){ if(typeof s14Track==="function") s14Track(); if(typeof rotSyncAll==="function") rotSyncAll(); const l={...L(),socials:S.socials,donCfg:S.donCfg,bots:S.bots}; if(bus) bus.postMessage({t:"layout",layout:l}); if(wsReady) ws.send(JSON.stringify({t:"layout",room:S.settings.room,layout:l})) }
 
 const views=new Map(), liveViews=new Set();
-const allViews=()=>[...views.values(),...liveViews];
+const allViews=()=>[...(typeof S14!=="undefined"&&S14.sb&&S.page==="studio"?[]:views.values()),...liveViews];
 /** كل أمر يمر من هنا: للخادم إن كان متصلاً، وإلا يُنفَّذ محلياً بنفس محرك الخادم */
 /** إعدادات البوت الافتراضية مع دمج المحفوظ (لا تضيع المفاتيح الجديدة) */
 function mergeBots(saved){ const d=defaultBots(); if(!saved) return d; const o={...d,...saved}; for(const k of ["output","status","thanks","follows","welcome","periodic","reader","mod","queue","voice","ai"]) o[k]={...d[k],...(saved[k]||{})}; return o }
@@ -1377,7 +1377,8 @@ function socInput(t,d,e){
  if(t.id==="pvSpeed"&&e.type==="change"){ S.pvSpeed=+t.value; S.pvRot=null; renderPage(true); return true }
  return false }
 /* ---- الاستوديو ---- */
-function studioHTML(){ const l=L();
+function studioHTML(){ return s14HTML() }
+function studioHTMLOld(){ const l=L();
  return head("استوديو البث","اسحب أي عنصر لمكانه — المحاذاة الذكية تظهر تلقائياً، وتعديل عنصر لا يحرّك غيره",`<button class="btn sm" data-lyimp>📥 استيراد تصميم</button><button class="btn sm pri" data-lyshare>📤 مشاركة التصميم</button>${LYS().undo?`<button class="btn sm" data-lyundo>↩ تراجع عن الاستيراد</button>`:""}<button class="btn sm" data-go="layouts">🎨 مكتبة التصاميم</button><button class="btn sm" data-go="obs">🔗 روابط OBS</button>`)+
  `<div class="st-bar">${layoutPicker()}<button class="btn sm" data-lay="new">+ مشهد جديد</button><button class="btn sm" data-lay="dup">نسخ</button><button class="btn sm" data-lay="ren">إعادة تسمية</button><button class="btn sm dng" data-lay="del">حذف</button>
  <span style="width:12px"></span>${Object.entries(CANVASES).map(([k,c])=>`<button class="btn sm ${l.canvas===k?"on":""}" data-canvas="${k}">${c.label}</button>`).join("")}<button class="btn sm ${String(l.canvas).startsWith("custom")?"on":""}" data-canvas="custom">${String(l.canvas).startsWith("custom")?canvasOf(l).label:"مقاس مخصص…"}</button>
@@ -1390,14 +1391,15 @@ function mountStudio(){
  const stage=document.getElementById("stage"), cv=CV();
  stage.style.width=cv.w+"px"; stage.style.height=cv.h+"px";
  views.clear();
- for(const w of L().widgets){ const v=new View(w,cv,{refW:cv.w,editor:true,sel:S.sel,globalFx:S.settings.fx,data:SRC}); views.set(w.id,v); stage.appendChild(v.el) }
- fitStage(); renderLayers(); renderProps();
+ for(const w of L().widgets){ const v=new View(w,cv,{refW:cv.w,editor:true,sel:S.sel,globalFx:S.settings.fx,data:s14Src}); views.set(w.id,v); stage.appendChild(v.el) }
+ if(S14.sb) deliver([...views.values()],{t:"snapshot"},s14SbSrc());
+ fitStage(); renderLayers(); renderProps(); s14Mount(); s14Track();
  stage.addEventListener("pointerdown",onStageDown);
 }
 function fitStage(){
  const wrap=document.getElementById("stagewrap"), outer=document.getElementById("stageouter"), stage=document.getElementById("stage"); if(!wrap) return;
  const cv=CV(); const aw=wrap.clientWidth||600, ah=Math.max(380,innerHeight-260);
- stageScale=Math.min(aw/cv.w,ah/cv.h); stage.style.transform=`scale(${stageScale})`;
+ stageScale=Math.min(aw/cv.w,ah/cv.h); if(typeof S14!=="undefined"&&S14.zoom) stageScale=S14.zoom; stage.style.transform=`scale(${stageScale})`;
  outer.style.width=cv.w*stageScale+"px"; outer.style.height=cv.h*stageScale+"px";
 }
 addEventListener("resize",()=>{ if(S.page==="studio") fitStage() });
@@ -1407,6 +1409,7 @@ function renderLayers(){
  const el=document.getElementById("layers"); if(!el) return;
  const ws_=[...L().widgets].sort((a,b)=>b.z-a.z);
  el.innerHTML=`<h3>الطبقات</h3>`+ws_.map(w=>`<div class="ly ${S.sel===w.id?"sel":""}" data-selw="${w.id}"><span>${TYPES[w.type].icon}</span><span class="nm">${esc(w.name)}${w.group?` <span class="tag">${esc(w.group)}</span>`:""}</span><button class="ib ${w.visible?"":"off"}" data-tog="visible" data-wid="${w.id}" title="إظهار/إخفاء">👁</button><button class="ib ${w.locked?"":"off"}" data-tog="locked" data-wid="${w.id}" title="قفل">🔒</button></div>`).join("")||'<div class="mut small">لا عناصر</div>';
+ if(S.page==="studio"&&typeof s14Warn==="function") s14Warn(true);
 }
 function renderProps(){
  const el=document.getElementById("props"); if(!el) return;
@@ -1441,7 +1444,7 @@ function renderProps(){
   ${rng("logoScale","حجم الشعار",.5,1.6,.05,w.logoScale,v=>Math.round(v*100)+"%")}${sel("font","الخط",FONTS,w.font)}
   <div class="row" style="margin-bottom:10px"><button class="btn sm" data-tpl-save>💾 حفظ كقالب</button>${(S.socials.templates||[]).length?`<select class="inp" data-act="tplApply" style="width:auto"><option value="">تطبيق قالب…</option>${S.socials.templates.map((x,i)=>`<option value="${i}">${esc(x.name)}</option>`).join("")}</select>`:""}</div>`:""}
  ${w.type==="goal"?`<div class="fld"><label>الهدف (إعجابات)</label><input class="inp" type="number" min="1" data-wf="target" data-wid="${w.id}" value="${w.target}"></div>`:""}
- <div class="fld"><label>الموقع</label><div class="posgrid">${POS.map(p=>`<button data-pos="${p[0]}" class="${w.pos===p[0]?"on":""}">${p[1]}</button>`).join("")}</div></div>
+ ${s14PxHTML(w,cv)}<div class="fld"><label>الموقع</label><div class="posgrid">${POS.map(p=>`<button data-pos="${p[0]}" class="${w.pos===p[0]?"on":""}">${p[1]}</button>`).join("")}</div></div>
  ${rng("w","العرض",.05,1,.005,w.w,v=>Math.round(v*cv.w)+"px")}${rng("h","الارتفاع",.02,1,.005,w.h,v=>Math.round(v*cv.h)+"px")}
  ${t.dc||t.d5?"":rng("fontScale","حجم النصوص",.5,1.8,.05,w.fontScale,v=>Math.round(v*100)+"%")}${t.board||w.type==="lb"?rng("avatarScale","حجم الصور",.4,1.5,.05,w.avatarScale,v=>Math.round(v*100)+"%"):""}
  ${t.dc||t.d5?"":rng("gap","المسافات",0,40,1,w.gap)}${rng("opacity","الشفافية",.1,1,.05,w.opacity,v=>Math.round(v*100)+"%")}${rng("rot","التدوير",-180,180,1,w.rot||0,v=>v+"°")}<div class="fld"><label>التجميع (تتحرك العناصر معاً)</label><select class="inp" data-wgroup="${w.id}"><option value="">بدون مجموعة</option>${[...new Set(L().widgets.map(x=>x.group).filter(Boolean))].map(g=>`<option value="${esc(g)}" ${w.group===g?"selected":""}>${esc(g)} (${L().widgets.filter(x=>x.group===g).length})</option>`).join("")}<option value="@new">+ مجموعة جديدة…</option></select></div>
@@ -1468,19 +1471,20 @@ function showGuides(g){ const stage=document.getElementById("stage"); stage.quer
 function onStageDown(e){
  const wdEl=e.target.closest(".wd"); if(!wdEl){ if(S.sel) select(null); return }
  const w=L().widgets.find(x=>x.id===wdEl.dataset.id); if(!w) return;
+ if(s14PickMulti(e,w)) return;
  if(S.sel!==w.id) select(w.id);
  if(w.locked) return;
  e.preventDefault();
  const resize=e.target.classList.contains("rh");
  const d={sx:e.clientX,sy:e.clientY,ox:w.x,oy:w.y,ow:w.w,oh:w.h};
- const grp=!resize&&w.group?L().widgets.filter(x=>x!==w&&x.group===w.group&&!x.locked).map(x=>({x,ox:x.x,oy:x.y})):[];
+ const mates=resize?[]:s14MultiMates(w); const grp=!resize&&(w.group||mates.length)?[...new Set([...(w.group?L().widgets.filter(x=>x!==w&&x.group===w.group&&!x.locked):[]),...mates])].map(x=>({x,ox:x.x,oy:x.y})):[];
  const move=ev=>{ const cv=CV(); const dx=(ev.clientX-d.sx)/stageScale/cv.w, dy=(ev.clientY-d.sy)/stageScale/cv.h;
   const s=v=>Math.round(v*1000)/1000;
   if(resize){ w.w=s(clamp(d.ow+dx,.05,1-w.x)); w.h=s(clamp(d.oh+dy,.02,1-w.y)) }
   else { w.x=s(clamp(d.ox+dx,0,1-w.w)); w.y=s(clamp(d.oy+dy,0,1-w.h)); w.pos="custom"; showGuides(S.settings.snap!==false&&!ev.altKey&&!grp.length?snapMove(w,cv):null);
    const rx=w.x-d.ox, ry=w.y-d.oy; for(const g of grp){ g.x.x=s(clamp(g.ox+rx,0,1-g.x.w)); g.x.y=s(clamp(g.oy+ry,0,1-g.x.h)); g.x.pos="custom"; refreshView(g.x) } }
-  refreshView(w) };
- const up=()=>{ removeEventListener("pointermove",move); removeEventListener("pointerup",up); showGuides(null); save(); pushLayout(); renderProps() };
+  refreshView(w); s14Read(w) };
+ const up=()=>{ removeEventListener("pointermove",move); removeEventListener("pointerup",up); showGuides(null); s14Read(null); save(); pushLayout(); renderProps(); s14Warn() };
  addEventListener("pointermove",move); addEventListener("pointerup",up);
 }
 addEventListener("keydown",e=>{ if(S.page!=="studio"||!S.sel||/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;

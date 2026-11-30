@@ -15,7 +15,7 @@ export async function GET() {
   return NextResponse.json({
     user: { sub: subStatus(u, await getBilling()), isAdmin: isAdmin(u), name: u.name, email: u.email, overlayToken: u.overlayToken, editKey: u.editKey, settings: u.settings, socials: u.socials, donCfg: u.donCfg, bots: u.bots, bio: (u as any).bio, donateSlug: u.donateSlug, providers: Object.fromEntries(providers.map(p => [p.kind, { enabled: p.enabled, connected: p.status === "connected", status: p.status }])) },
     activeLayoutId: u.activeLayoutId,
-    layouts: layouts.map(l => ({ id: l.id, name: l.name, canvas: l.canvas, widgets: l.widgets })),
+    layouts: layouts.map(l => ({ id: l.id, name: l.name, canvas: l.canvas, widgets: l.widgets, ...((l as any).scene ? { scene: (l as any).scene } : {}) })),
   });
 }
 
@@ -49,7 +49,8 @@ export async function PUT(req: Request) {
     body.layouts.forEach((l: any, i: number) => {
       if (typeof l?.id !== "string" || !Array.isArray(l.widgets) || l.widgets.length > 60 || JSON.stringify(l.widgets).length > 6_000_000) return;
       ids.push(l.id);
-      const data = { name: String(l.name || "تخطيط").slice(0, 80), canvas: canvasValid(l.canvas) ? l.canvas : "vertical", widgets: l.widgets, sort: i };
+      const data: any = { name: String(l.name || "تخطيط").slice(0, 80), canvas: canvasValid(l.canvas) ? l.canvas : "vertical", widgets: l.widgets, sort: i };
+      const sc = cleanScene(l.scene); if (sc !== undefined) data.scene = sc;
       ops.push(prisma.layout.upsert({ where: { id: l.id }, create: { id: l.id, userId: u.id, ...data }, update: data }));
     });
     // لا نعدّل تخطيطات مستخدم آخر بالخطأ: upsert بنفس id لمستخدم مختلف يُرفض
@@ -76,4 +77,13 @@ export async function PUT(req: Request) {
   if (Object.keys(userData).length) ops.push(prisma.user.update({ where: { id: u.id }, data: userData }));
   await prisma.$transaction(ops);
   return NextResponse.json({ ok: true });
+}
+
+/** V14: مشهد المعاينة — مفاتيح محددة وأرقام 0..1 فقط (لا صور ولا نصوص حرة) */
+function cleanScene(s: any): any {
+  if (s === undefined) return undefined;
+  if (!s || typeof s !== "object") return null;
+  const rect = (r: any) => (r && typeof r === "object" && ["x", "y", "w", "h"].every(k => Number.isFinite(+r[k]) && +r[k] >= 0 && +r[k] <= 1)) ? { x: +(+r.x).toFixed(4), y: +(+r.y).toFixed(4), w: +(+r.w).toFixed(4), h: +(+r.h).toFixed(4) } : null;
+  const id = (v: any) => (typeof v === "string" && /^[a-z0-9_]{1,30}$/i.test(v) ? v : undefined);
+  return { tpl: id(s.tpl), plat: id(s.plat), cam: rect(s.cam), cam2: rect(s.cam2), game: rect(s.game), mock: s.mock !== false, safe: s.safe !== false, swap: !!s.swap };
 }
