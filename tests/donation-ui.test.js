@@ -29,7 +29,7 @@ const { chromium } = require('/opt/npm-tools/node_modules/playwright');
  ok((await p.$$('.dn-step.done')).length===1,'step 3 waits until every enabled level has a clip');
  await p.fill('[data-dntname]','بطوط'); await p.dispatchEvent('[data-dntname]','input');
  await p.fill('[data-dntcustom]','17'); await p.dispatchEvent('[data-dntcustom]','input'); await p.click('[data-dntest]'); await p.waitForTimeout(900);
- let txt=await p.evaluate(()=>[...document.querySelectorAll('#dn-pv .ab-tx,#dn-pv [class*=fa-]')].map(e=>e.textContent).join('|'));
+ let txt=await p.evaluate(()=>[...document.querySelectorAll('#dn-pv .ab-tx,#dn-pv .ab-dn-t,#dn-pv [class*=fa-]')].map(e=>e.textContent).join('|'));
  ok(/بطوط/.test(txt)&&/17/.test(txt),'test $17 plays the medium clip with name & amount: '+txt.slice(0,80));
  ok(await p.evaluate(()=>R.DN.list.length===0),'test not counted in donation stats');
  await p.waitForTimeout(6500);
@@ -47,7 +47,7 @@ const { chromium } = require('/opt/npm-tools/node_modules/playwright');
  const o=await ctx.newPage(); await o.goto(url); await o.waitForTimeout(600);
  ok(await o.evaluate(()=>getComputedStyle(document.body).backgroundColor==="rgba(0, 0, 0, 0)"),'OBS link transparent');
  await p.evaluate(()=>{ syncBots(); const r=roomEvent(R,{type:"donation",verified:true,id:"streamlabs:x1",provider:"streamlabs",amount:60,currency:"USD",name:"سارة"},Date.now()); for(const m of r.out){ receive(m,true); bus&&bus.postMessage(m) } });
- await o.waitForTimeout(1200); const ot=await o.evaluate(()=>{ const r=document.querySelector('.ab-root'); return {tx:[...document.querySelectorAll('.ab-tx')].map(e=>e.textContent).join('|'),vid:!!document.querySelector('video'),left:r&&r.style.left} });
+ await o.waitForTimeout(1200); const ot=await o.evaluate(()=>{ const r=document.querySelector('.ab-root'); return {tx:[...document.querySelectorAll('.ab-tx,.ab-dn-t')].map(e=>e.textContent).join('|'),vid:!!document.querySelector('video'),left:r&&r.style.left} });
  ok(/سارة/.test(ot.tx)&&/60/.test(ot.tx)&&ot.vid&&ot.left==="25%",'real $60 donation shows the legendary clip on the OBS box: '+JSON.stringify(ot));
  // الجوال
  const m=await (await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true})).newPage(); await m.goto('file:///home/claude/najd/demo/index.html'); await m.evaluate(()=>{ S.page="donalerts"; renderPage() }); await m.waitForTimeout(400);

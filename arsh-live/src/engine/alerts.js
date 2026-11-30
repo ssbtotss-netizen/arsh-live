@@ -299,13 +299,13 @@ export function alClip(c){ c=c&&typeof c==="object"?c:{}; const pick=(v,list,d)=
  return {id:alLvlKey(c.id)||"c"+Math.random().toString(36).slice(2,9),alertId:alS(c.alertId,60),enabled:c.enabled!==false,volume:Math.max(0,Math.min(1,alN(c.volume,.8))),size:Math.max(10,Math.min(100,alN(c.size,100))),x:Math.max(0,Math.min(100,alN(c.x,50))),y:Math.max(0,Math.min(100,alN(c.y,50))),enter:pick(c.enter,AL_IN,"popIn"),exit:pick(c.exit,AL_OUT,"fadeOut")} }
 /** مستوى: تفعيل، مقاطع (أكثر من مقطع ← عشوائي أو بالترتيب)، وما يظهر على الإشعار */
 export function alLevel(l){ l=l&&typeof l==="object"?l:{}; const sh=l.show&&typeof l.show==="object"?l.show:{};
- return {enabled:l.enabled!==false,order:l.order==="seq"?"seq":"random",clips:(Array.isArray(l.clips)?l.clips:[]).slice(0,20).map(alClip),show:{name:sh.name!==false,gift:sh.gift!==false,amount:sh.amount!==false,avatar:sh.avatar!==false},textDelay:Math.max(0,Math.min(60,Math.round((+l.textDelay||0)*10)/10)),textDur:Math.max(0,Math.min(120,Math.round((+l.textDur||0)*10)/10)),textShift:Math.max(-48,Math.min(48,Math.round(+l.textShift||0))),textScale:Math.max(40,Math.min(250,Math.round(+l.textScale||100)))} }
+ return {enabled:l.enabled!==false,order:l.order==="seq"?"seq":"random",clips:(Array.isArray(l.clips)?l.clips:[]).slice(0,20).map(alClip),show:{name:sh.name!==false,gift:sh.gift!==false,amount:sh.amount!==false,avatar:sh.avatar!==false,message:sh.message!==false},textDelay:Math.max(0,Math.min(60,Math.round((+l.textDelay||0)*10)/10)),textDur:Math.max(0,Math.min(120,Math.round((+l.textDur||0)*10)/10)),textShift:Math.max(-48,Math.min(48,Math.round(+l.textShift||0))),textScale:Math.max(40,Math.min(250,Math.round(+l.textScale||100)))} }
 export function alLib(raw){ raw=raw&&typeof raw==="object"?raw:{}; const lv=raw.love||{}, tp=raw.taps||{}, dn=raw.don||{}, gf=raw.gifts||{};
  const love={...alLevel(lv),match:{ids:(Array.isArray(lv.match&&lv.match.ids)?lv.match.ids:[]).map(x=>String(x).slice(0,20)).filter(Boolean).slice(0,10),names:(Array.isArray(lv.match&&lv.match.names)?lv.match.names:[]).map(x=>alS(x,40).trim().toLowerCase()).filter(Boolean).slice(0,10)}};
  const taps={levels:{}}; for(const n of AL_TAP_LEVELS) taps.levels[n]=alLevel(tp.levels&&tp.levels[n]);
  const dl=Array.isArray(dn.levels)&&dn.levels.length?dn.levels:AL_DON_DEFAULT;
  const don={currency:/^[A-Z]{3}$/.test(dn.currency||"")?dn.currency:"USD",levels:dl.slice(0,AL_DON_MAX_LEVELS).map((x,i)=>({...alLevel(x),id:alLvlKey(x.id)||"d"+i,label:alS(x.label,40).trim()||"مستوى "+(i+1),min:Math.max(0,alN(x.min,0)),max:Math.max(0,alN(x.max,0)),
-  cur:/^[A-Z]{3}$/.test(x.cur||"")?x.cur:"" /* عملة المستوى (فارغ = عملة القسم) */,color:/^#[0-9a-f]{6}$/i.test(x.color||"")?x.color:"",fx:AL_FX.some(f=>f[0]===x.fx)?x.fx:"",sound:alS(x.sound,60)}))};
+  cur:/^[A-Z]{3}$/.test(x.cur||"")?x.cur:"" /* عملة المستوى (فارغ = عملة القسم) */,color:/^#[0-9a-f]{6}$/i.test(x.color||"")?x.color:"",fx:AL_FX.some(f=>f[0]===x.fx)?x.fx:"",sound:alS(x.sound,60)})),txt:alDonTxt(dn.txt)};
  const gifts={items:(Array.isArray(gf.items)?gf.items:[]).slice(0,60).map((x,i)=>({...alLevel(x),id:alLvlKey(x.id)||"g"+i,kind:x.kind==="value"?"value":"gift",giftId:x.giftId==null||x.giftId===""?"":String(x.giftId).slice(0,20),name:alS(x.name,60).trim(),image:/^https:\/\//.test(x.image||"")?alS(x.image,400):"",label:alS(x.label,40).trim(),min:Math.max(0,alN(x.min,0)),max:Math.max(0,alN(x.max,0))}))};
  return {v:1,love,taps,don,gifts} }
 /** هل الهدية هي «أحبني»؟ بالاسم الرسمي أو بمعرّف أضافه صانع المحتوى من قائمة هدايا بثه */
@@ -327,14 +327,14 @@ export function alDonLevel(lib,amt,rates,opts={}){ const base=lib.don.currency; 
 function alPickClip(L,st,key){ const cl=L.clips.filter(c=>c.enabled&&c.alertId); if(!cl.length) return null; if(cl.length===1) return cl[0];
  if(L.order==="seq"){ st.seq=st.seq||{}; const i=(st.seq[key]||0)%cl.length; st.seq[key]=i+1; return cl[i] } return cl[Math.floor(Math.random()*cl.length)] }
 /** عنصر الطابور لمقطع: النصوص الظاهرة حسب اختيار صانع المحتوى (الاسم / الهدية / القيمة) */
-export function alLibItem(sec,key,L,clip,vars,base,now){ const sh=L.show;
+export function alLibItem(sec,key,L,clip,vars,base,now,lib){ const sh=L.show, dn=sec==="don";
  const sub=sec==="don"?(sh.amount?"{currency_symbol}{amount}":""):sec==="taps"?(sh.amount?"{total_likes} تكبيسة":""):(sh.gift?"{gift_count} × {gift_name}":"");
  const cfg={volume:clip.volume,enter:clip.enter,exit:clip.exit,title:{show:sec==="taps"?false:sh.name,...(L.color?{color:L.color}:{})},sub:{show:!!sub,text:sub,...(L.color?{color:L.color}:{})},...(L.fx?{fx:L.fx}:{})};
- return {id:(base.id||"e"+now)+":"+sec+":"+key,ruleId:"lib:"+sec+":"+key,alertId:clip.alertId,event:AL_LIB_SECS[sec].event,sec,level:String(key),vars,over:{volume:clip.volume,sub,cfg,place:{x:clip.x,y:clip.y,size:clip.size},...(L.sound?{sound:L.sound}:{}),...(sh.avatar===false?{hideAv:true}:{}),...(L.textDelay>0?{textDelay:L.textDelay}:{}),...(L.textDur>0?{textDur:L.textDur}:{}),...(L.textShift?{textShift:L.textShift}:{}),...(L.textScale&&L.textScale!==100?{textScale:L.textScale}:{})},priority:10,at:now,test:!!base.test} }
+ return {id:(base.id||"e"+now)+":"+sec+":"+key,ruleId:"lib:"+sec+":"+key,alertId:clip.alertId,event:AL_LIB_SECS[sec].event,sec,level:String(key),vars,over:{volume:clip.volume,sub,cfg,place:{x:clip.x,y:clip.y,size:clip.size},...(L.sound?{sound:L.sound}:{}),...(sh.avatar===false||dn?{hideAv:true}:{}),...(dn?{dtx:alDonTxt(lib&&lib.don&&lib.don.txt),dshow:{name:sh.name!==false,amount:sh.amount!==false,msg:sh.message!==false},...(L.color?{dcolor:L.color}:{})}:{}),...(L.textDelay>0?{textDelay:L.textDelay}:{}),...(L.textDur>0?{textDur:L.textDur}:{}),...(L.textShift?{textShift:L.textShift}:{}),...(L.textScale&&L.textScale!==100?{textScale:L.textScale}:{})},priority:10,at:now,test:!!base.test} }
 /** المحرك: حدث حقيقي واحد ← قسم واحد ← مستوى واحد ← مقطع واحد (التكبيس: كل مستوى يُعبَر في الدفعة) */
 export function alLibOnEvent(cfg,st,ev,now,ctx){ const lib=cfg.lib, out=[]; st.libIds=st.libIds||{}; st.taps=st.taps||{};
  if(ev.id){ if(st.libIds[ev.id]) return []; st.libIds[ev.id]=1; const ks=Object.keys(st.libIds); if(ks.length>4000) for(const k of ks.slice(0,1000)) delete st.libIds[k] } /* منع تكرار نفس الحدث */
- const push=(sec,key,L,vars)=>{ if(!L||!L.enabled) return; const c=alPickClip(L,st,sec+":"+key); if(c) out.push(alLibItem(sec,key,L,c,vars,{id:ev.id,test:ev.test},now)) };
+ const push=(sec,key,L,vars)=>{ if(!L||!L.enabled) return; const c=alPickClip(L,st,sec+":"+key); if(c) out.push(alLibItem(sec,key,L,c,vars,{id:ev.id,test:ev.test},now,lib)) };
  if(ev.type==="gift"){ if(alIsLove(lib,ev)) push("love","love",lib.love,alVars(ev)); /* أحبني لا تمر على قسم الهدايا */
   else { const g=alGiftItem(lib,ev); if(g) push("gifts",g.id,g,alVars(ev)) } }
  else if(ev.type==="like"){ const n=Math.max(0,+ev.count||0); if(!n) return out; const total=ctx&&+ctx.totalLikes>0?+ctx.totalLikes:(st.tl||0)+n, prev=Math.max(0,total-n); st.tl=total;
@@ -348,9 +348,9 @@ export function alLibTest(cfg,st,sec,key,now,tv){ const lib=cfg&&cfg.lib; if(!li
  const L=sec==="love"?lib.love:sec==="taps"?lib.taps.levels[key]:sec==="don"?lib.don.levels.find(x=>x.id===key):lib.gifts.items.find(x=>x.id===key); if(!L) return [];
  const c=alPickClip({...L,enabled:true},st,"test:"+sec+":"+key); if(!c) return [];
  const sym=AL_CUR_SYM[lib.don.currency]||lib.don.currency;
- const v=sec==="taps"?{total_likes:Number(key).toLocaleString("en-US"),goal:String(key)}:sec==="don"?{display_name:"داعم تجريبي",amount:String(L.min||5),currency:L.cur||lib.don.currency,currency_symbol:AL_CUR_SYM[L.cur||lib.don.currency]||L.cur||sym,service:"تجربة",platform:"تجربة"}:{display_name:"مشاهد تجريبي",username:"test_user",platform:"TikTok",gift_name:sec==="love"?"أحبني":(L.name||L.label||"هدية"),gift_count:"1"};
+ const v=sec==="taps"?{total_likes:Number(key).toLocaleString("en-US"),goal:String(key)}:sec==="don"?{display_name:"داعم تجريبي",message:"شكراً على البث الرائع 🌟 استمر يا بطل!",amount:String(L.min||5),currency:L.cur||lib.don.currency,currency_symbol:AL_CUR_SYM[L.cur||lib.don.currency]||L.cur||sym,service:"تجربة",platform:"تجربة"}:{display_name:"مشاهد تجريبي",username:"test_user",platform:"TikTok",gift_name:sec==="love"?"أحبني":(L.name||L.label||"هدية"),gift_count:"1"};
  for(const [k,x] of Object.entries(tv||{})) if(typeof x==="string"&&x&&x.length<200&&AL_VARS.includes(k)) v[k]=x;
- return [alLibItem(sec,key,L,c,v,{id:"test:"+now,test:true},now)] }
+ return [alLibItem(sec,key,L,c,v,{id:"test:"+now,test:true},now,lib)] }
 /** ترحيل القواعد القديمة لمكتبة الأقسام (مرة واحدة): هدايا/دونيشن/تكبيس فقط — القواعد نفسها تبقى محفوظة كما هي */
 export function alLibFromRules(rules){ const lib=alLib({}); const R=(rules||[]).map(alRule).filter(r=>r.alertId);
  const clip=r=>alClip({alertId:r.alertId,volume:r.over.volume!=null?r.over.volume:.8});
@@ -362,3 +362,18 @@ export function alLibFromRules(rules){ const lib=alLib({}); const R=(rules||[]).
  return alLib(lib) }
 /** معرّفات الآيرتات المستخدمة في المكتبة (لصندوق OBS) */
 export function alLibAlertIds(lib){ if(!lib) return []; const L=[lib.love,...Object.values(lib.taps.levels),...lib.don.levels,...lib.gifts.items]; return [...new Set(L.flatMap(x=>x.enabled?[...x.clips.filter(c=>c.enabled&&c.alertId).map(c=>c.alertId),...(x.sound?[x.sound]:[])]:[]))] }
+
+/* ====== Donation Alert — Text Only: اسم الداعم + المبلغ + الرسالة فقط (بدون صورة) ======
+   إعدادات مستقلة لكل عنصر: اللون والخط والحجم والموقع والحدود والظل والحركة ومدة الظهور، وإخفاء أي عنصر. */
+export const AL_DTX_FONTS=[["alex","Alexandria — فاخر عريض"],["readex","Readex Pro — عصري"],["plex","IBM Plex Arabic — واضح"],["changa","Changa — رياضي"],["amiri","Amiri — عربي كلاسيكي"],["cinzel","Cinzel — ملكي إنجليزي"],["oswald","Oswald — سينمائي"]];
+const DTX_EMO=",system-ui,'Segoe UI',Tahoma,Arial,sans-serif,'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji'";
+export const AL_DTX_FONT_CSS={alex:"'Alexandria','Readex Pro'"+DTX_EMO,readex:"'Readex Pro','Alexandria'"+DTX_EMO,plex:"'IBM Plex Sans Arabic','Readex Pro'"+DTX_EMO,changa:"'Changa','Readex Pro'"+DTX_EMO,amiri:"'Amiri','IBM Plex Sans Arabic'"+DTX_EMO,cinzel:"'Cinzel','Amiri'"+DTX_EMO,oswald:"'Oswald','Changa'"+DTX_EMO};
+export const AL_DTX_DEF={x:50,y:66,gap:1.4,maxW:88,
+ name:{show:true,color:"#ffffff",font:"alex",size:7.5,weight:800,stroke:0,strokeC:"#000000",shadow:1,anim:"rise",delay:0,dur:0,dx:0,dy:0},
+ amount:{show:true,color:"#f2c443",font:"readex",size:9,weight:900,stroke:0,strokeC:"#3a2604",shadow:1.2,anim:"popIn",delay:.18,dur:0,dx:0,dy:0},
+ msg:{show:true,color:"#ffffff",font:"plex",size:4.6,weight:700,stroke:2,strokeC:"#000000",shadow:.8,anim:"fadeIn",delay:.36,dur:0,dx:0,dy:0}};
+export function alDonTxt(t){ t=t&&typeof t==="object"?t:{}; const D=AL_DTX_DEF, n=(v,d,a,b)=>Math.max(a,Math.min(b,Number.isFinite(+v)&&v!==""&&v!=null?+v:d)), col=(v,d)=>/^#[0-9a-f]{6}$/i.test(v||"")?v:d;
+ const el=k=>{ const o=t[k]&&typeof t[k]==="object"?t[k]:{}, d=D[k]; return {show:o.show!==undefined?!!o.show:d.show,color:col(o.color,d.color),font:AL_DTX_FONTS.some(f=>f[0]===o.font)?o.font:d.font,size:n(o.size,d.size,1.5,30),weight:[400,500,600,700,800,900].includes(+o.weight)?+o.weight:d.weight,stroke:n(o.stroke,d.stroke,0,12),strokeC:col(o.strokeC,d.strokeC),shadow:n(o.shadow,d.shadow,0,3),anim:AL_IN.some(a=>a[0]===o.anim)?o.anim:d.anim,delay:n(o.delay,d.delay,0,30),dur:n(o.dur,d.dur,0,120),dx:n(o.dx,0,-50,50),dy:n(o.dy,0,-50,50)} };
+ return {x:n(t.x,D.x,0,100),y:n(t.y,D.y,0,100),gap:n(t.gap,D.gap,0,15),maxW:n(t.maxW,D.maxW,30,100),name:el("name"),amount:el("amount"),msg:el("msg")} }
+/** نص المبلغ: الرمز قبل الرقم للعملات اللاتينية وبعده للعربية */
+export function alDonAmountText(V){ if(!V||V.amount==null||V.amount==="") return ""; const sym=String(V.currency_symbol||""), cur=String(V.currency||""); if(!sym) return `${V.amount} ${cur}`.trim(); return /[\u0600-\u06FF]/.test(sym)?`${V.amount} ${sym}`:`${sym}${V.amount}` }

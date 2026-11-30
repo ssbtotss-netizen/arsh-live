@@ -1,7 +1,7 @@
 // صندوق الآيرتات الشامل (Universal Alert Box): رابط OBS واحد يعرض كل آيرتات المستخدم بالترتيب وبخلفية شفافة 100%
 import { View } from "./view.js";
 import { newWidget } from "./defs.js";
-import { alQueue, alQueuePush, alQueueNext, alFill, alConfig, alMergeCfg, AL_FX, AL_FONT_CSS } from "./alerts.js";
+import { alQueue, alQueuePush, alQueueNext, alFill, alConfig, alMergeCfg, AL_FX, AL_FONT_CSS, alDonTxt, alDonAmountText, AL_DTX_FONT_CSS } from "./alerts.js";
 
 /** تعريفات الآيرتات المتاحة لهذا الرابط: {id:{id,name,kind,durationSec,mediaUrl,mediaMime,audioUrl,config}} — يملؤها رابط OBS من الخادم (روابط موقّعة) أو اللوحة */
 export const AB_DEFS={};
@@ -23,6 +23,9 @@ function abEnsureCSS(){ if(abCss||typeof document==="undefined") return; abCss=t
 export const AB_CSS=`.t-abox{background:transparent!important;overflow:hidden;pointer-events:none}
 .ab-root{position:absolute;inset:0}.ab-media{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.ab-media.cover{object-fit:cover}
 .ab-av{position:absolute;transform:translate(-50%,-50%);aspect-ratio:1;border-radius:50%;background:center/cover no-repeat;box-sizing:border-box}.ab-root .ab-tx,.ab-root .fa-tx{translate:0 var(--txs,0px);scale:var(--txz,1)}.ab-hideav .ab-av,.ab-hideav .fa-av{display:none!important}.ab-txwait .ab-tx,.ab-txwait .ab-av,.ab-txwait .fa-tx,.ab-txwait .fa-av,.ab-txwait .fa-card{visibility:hidden!important}.ab-txin .ab-tx,.ab-txin .ab-av,.ab-txin .fa-tx,.ab-txin .fa-av,.ab-txin .fa-card{animation:abTxIn .45s ease-out}@keyframes abTxIn{from{opacity:0}to{opacity:1}}.ab-txgone .ab-tx,.ab-txgone .ab-av,.ab-txgone .fa-tx,.ab-txgone .fa-av,.ab-txgone .fa-card{opacity:0!important;transition:opacity .45s}
+.ab-dn{position:absolute;z-index:30;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;text-align:center;pointer-events:none}.ab-root .ab-dn{translate:0 var(--txs,0px);scale:var(--txz,1)}
+.ab-dn-t{line-height:1.25;max-width:100%;paint-order:stroke fill;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}.ab-dn-name,.ab-dn-amount{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ab-dn-amount{direction:ltr;letter-spacing:.02em}
+.ab-dnmode .fa-av,.ab-dnmode .fa-tx,.ab-dnmode .fa-card .fa-av{display:none!important}.ab-txwait .ab-dn{visibility:hidden!important}.ab-txin .ab-dn{animation:abTxIn .45s ease-out}.ab-txgone .ab-dn{opacity:0!important;transition:opacity .45s}
 .ab-tx{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font-weight:900;text-align:center;text-shadow:0 2px 6px #000a,0 0 2px #000;max-width:96%;overflow:hidden;text-overflow:ellipsis}
 .ab-ph{position:absolute;inset:8%;border:2px dashed #fff5;border-radius:14px;display:flex;align-items:center;justify-content:center;color:#fffa;font:700 14px system-ui;text-align:center}
 .abf-none{border:0}.abf-circle{border:.25em solid #fff}.abf-ring{border:.3em solid #fff;box-shadow:0 0 0 .2em #0006}.abf-gold{border:.35em solid #f5c542;box-shadow:0 0 1em #f5c54299}.abf-silver{border:.35em solid #d9dde3;box-shadow:0 0 .8em #fff8}
@@ -82,9 +85,10 @@ Object.assign(View.prototype,{
    else if(d.kind==="video"){ const v=document.createElement("video"); v.className="ab-media"+(c.fit==="cover"?" cover":""); v.src=d.mediaUrl; v.playsInline=true; vid=v; v.muted=!!(ed||this.opts.mute||!c.videoSound); v.volume=c.volume; v.crossOrigin="anonymous";
     if(c.chroma.on){ media=this.aboxChroma(v,c); r.appendChild(media) } else { media=v; r.appendChild(v) } v.play().catch(()=>{ v.muted=true; v.play().catch(()=>{}) }) }
    else { const im=document.createElement("img"); im.className="ab-media"+(c.fit==="cover"?" cover":""); im.src=d.mediaUrl; im.alt=""; media=im; r.appendChild(im) } }
-  const V=it.vars||{};
-  if(c.avatar.show&&(V.avatar||V.display_name||V.username)){ /* بدون صورة من المصدر: صورة افتراضية واضحة (لا نختلق صورة شخص) */ const a=document.createElement("div"); a.className="ab-av abf-"+c.avatar.frame+(c.frameAnim?"":" ab-noanim"); if(c.layerOrder==="behind") a.style.zIndex="-1"; const sz=c.avatar.size/100*H; Object.assign(a.style,{left:c.avatar.x+"%",top:c.avatar.y+"%",width:sz+"px",fontSize:sz/10+"px",backgroundImage:`url("${String(V.avatar||AB_DEFAULT_AV).replace(/"/g,"")}")`}); r.appendChild(a) }
-  const texts=[]; for(const k of ["title","sub","msg"]){ const L=c[k]; if(!L.show) continue; const tpl=(it.over&&it.over[k])||L.text; const txt=alFill(tpl,V); if(!txt) continue; const t=document.createElement("div"); t.className="ab-tx ab-tx-"+k; t.textContent=txt; Object.assign(t.style,{left:L.x+"%",top:L.y+"%",fontSize:L.size/100*H+"px",color:L.color,fontFamily:AL_FONT_CSS[c.font]||"inherit"}); if(k==="msg") Object.assign(t.style,{whiteSpace:"normal",width:"86%",fontWeight:"700"}); r.appendChild(t); texts.push(t) }
+  const V=it.vars||{}, isDon=it.event==="donation";
+  if(isDon) this.aboxDonText(r,it,c,H);
+  if(!isDon&&c.avatar.show&&(V.avatar||V.display_name||V.username)){ /* بدون صورة من المصدر: صورة افتراضية واضحة (لا نختلق صورة شخص) */ const a=document.createElement("div"); a.className="ab-av abf-"+c.avatar.frame+(c.frameAnim?"":" ab-noanim"); if(c.layerOrder==="behind") a.style.zIndex="-1"; const sz=c.avatar.size/100*H; Object.assign(a.style,{left:c.avatar.x+"%",top:c.avatar.y+"%",width:sz+"px",fontSize:sz/10+"px",backgroundImage:`url("${String(V.avatar||AB_DEFAULT_AV).replace(/"/g,"")}")`}); r.appendChild(a) }
+  const texts=[]; for(const k of isDon?[]:["title","sub","msg"]){ const L=c[k]; if(!L.show) continue; const tpl=(it.over&&it.over[k])||L.text; const txt=alFill(tpl,V); if(!txt) continue; const t=document.createElement("div"); t.className="ab-tx ab-tx-"+k; t.textContent=txt; Object.assign(t.style,{left:L.x+"%",top:L.y+"%",fontSize:L.size/100*H+"px",color:L.color,fontFamily:AL_FONT_CSS[c.font]||"inherit"}); if(k==="msg") Object.assign(t.style,{whiteSpace:"normal",width:"86%",fontWeight:"700"}); r.appendChild(t); texts.push(t) }
   if(c.fx!=="none"&&!(this.opts.lowPerf)) this.aboxFx(r,c.fx,dur);
   if(it.test&&ed) r.insertAdjacentHTML("beforeend",`<div class="ab-test">تجربة</div>`);
   if(d.audioUrl&&!ed&&!this.opts.mute){ try{ const a=new Audio(d.audioUrl); a.volume=it.over&&it.over.volume!=null?it.over.volume:c.volume; cur.audio=a; setTimeout(()=>{ if(!cur.skip) a.play().catch(()=>{}) },c.audioDelay) }catch(e){} }
@@ -101,9 +105,21 @@ Object.assign(View.prototype,{
  /** القوالب الرسمية: تصاميم تنبيهات المتابعين الجاهزة داخل الصندوق */
  async aboxTemplate(d,c,it,r,dur,cur){ const V=it.vars||{}; const sub=new View(newWidget("falert",{id:"abt",design:c.template||"duck_classic",x:0,y:0,w:1,h:1,z:1,holdMs:Math.max(1200,dur-1800),sound:"",...(it.event==="donation"?{msgs:"💸 شكراً يا {username} على دعمك",sub:""}:{})}),{w:this.abW||400,h:this.abH||300},{mute:true,refW:this.abW});
   r.appendChild(sub.el); sub.el.style.left="0"; sub.el.style.top="0"; const name=V.display_name||V.username||"";
-  // في الدونيشن: القالب يعرض الاسم، ونضيف فوقه سطر المبلغ ورسالة الداعم
-  if(it.event==="donation"){ const H=this.abH||300; for(const k of ["sub","msg"]){ const L=c[k]; if(!L.show) continue; const txt=alFill((it.over&&it.over[k])||L.text,V); if(!txt) continue; const t=document.createElement("div"); t.className="ab-tx ab-tx-"+k; t.textContent=txt; Object.assign(t.style,{left:L.x+"%",top:L.y+"%",fontSize:L.size/100*H+"px",color:L.color,fontFamily:AL_FONT_CSS[c.font]||"inherit",zIndex:5}); if(k==="msg") Object.assign(t.style,{whiteSpace:"normal",width:"86%"}); r.appendChild(t) } }
+  // الدونيشن: كتابة فقط — نخفي صورة القالب ونصه، ونعرض الاسم والمبلغ والرسالة فوق مؤثراته المتحركة
+  if(it.event==="donation"){ r.classList.add("ab-dnmode"); this.aboxDonText(r,it,c,this.abH||300) }
   try{ await sub.faPlay({id:it.id,name,av:V.avatar||"",test:!!it.test}) }catch(e){} r.remove(); if(this.opts.editor) this.applyAbox(this.w,this.abW,this.abH) },
+ /** أليرت الدونيشن — كتابة فقط: الاسم + المبلغ والعملة + رسالة الداعم، فوق الفيديو والمؤثرات، بدون أي صورة */
+ aboxDonText(r,it,c,H){ const V=it.vars||{}, o=it.over||{}, T=alDonTxt(o.dtx), sh=o.dshow||{}, sp=(c&&c.speed)||1;
+  const box=document.createElement("div"); box.className="ab-dn"; Object.assign(box.style,{left:T.x+"%",top:T.y+"%",width:T.maxW+"%",gap:(T.gap/100*H)+"px"});
+  const parts=[["name",V.display_name||V.username||""],["amount",alDonAmountText(V)],["msg",V.message||""]]; let i=0;
+  for(const [k,txt] of parts){ const E=T[k]; if(!E.show||sh[k]===false||!txt) continue; const t=document.createElement("div"); t.className="ab-dn-t ab-dn-"+k; t.textContent=txt;
+   const shrink=k==="msg"&&txt.length>70?Math.max(.55,Math.sqrt(70/txt.length)):1, fs=E.size/100*H*shrink, col=k==="amount"&&o.dcolor&&!(o.dtx&&o.dtx.amount&&o.dtx.amount.color)?o.dcolor:E.color;
+   Object.assign(t.style,{fontFamily:AL_DTX_FONT_CSS[E.font],fontSize:fs+"px",fontWeight:String(E.weight),color:col,translate:`${E.dx/100*H}px ${E.dy/100*H}px`,
+    webkitTextStroke:E.stroke>0?`${(E.stroke*H/600).toFixed(2)}px ${E.strokeC}`:"",textShadow:E.shadow>0?`0 ${(E.shadow*H/180).toFixed(1)}px ${(E.shadow*H/60).toFixed(1)}px rgba(0,0,0,.55),0 0 ${(E.shadow*H/200).toFixed(1)}px rgba(0,0,0,.7)`:"none"});
+   box.appendChild(t); const dl=(E.delay||i*.16)*1000/sp; i++;
+   try{ t.animate(AB_IN_KF[E.anim]||AB_IN_KF.rise,{duration:650/sp,delay:dl,easing:"cubic-bezier(.2,.9,.3,1)",fill:"backwards"}) }catch(e){}
+   if(E.dur>0) setTimeout(()=>{ try{ t.animate([{opacity:1},{opacity:0,transform:"translateY(-12%)"}],{duration:450,fill:"forwards",easing:"ease-in"}) }catch(e){ t.style.opacity="0" } },dl+E.dur*1000) }
+  r.appendChild(box); return box },
  /** إزالة لون الخلفية (Chroma/Green screen) على canvas — شفافية حقيقية في OBS */
  aboxChroma(v,c){ const cv=document.createElement("canvas"); cv.className="ab-media"; const g=cv.getContext("2d",{willReadFrequently:true}); const hex=c.chroma.color, kr=parseInt(hex.slice(1,3),16), kg=parseInt(hex.slice(3,5),16), kb=parseInt(hex.slice(5,7),16), tol=c.chroma.tol, luma=c.chroma.mode==="luma"; // luma: إزالة الخلفية السوداء حسب الإضاءة
   const step=()=>{ if(!cv.isConnected&&v.currentTime>0) return; if(v.readyState>=2){ if(cv.width!==v.videoWidth){ cv.width=v.videoWidth; cv.height=v.videoHeight } try{ g.drawImage(v,0,0); const f=g.getImageData(0,0,cv.width,cv.height), p=f.data; for(let i=0;i<p.length;i+=4){ const dd=luma?(p[i]*.299+p[i+1]*.587+p[i+2]*.114)*1.6:Math.sqrt((p[i]-kr)**2+(p[i+1]-kg)**2+(p[i+2]-kb)**2); if(dd<tol) p[i+3]=0; else if(dd<tol*1.4) p[i+3]=Math.round(255*(dd-tol)/(tol*.4)) } g.putImageData(f,0,0) }catch(e){} }
