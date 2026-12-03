@@ -397,6 +397,7 @@ function defaultRuleList(){ return [
 /** ترقية إعدادات قديمة (جدول الهدايا + الإعجابات + المتابعة + الاشتراك) إلى قائمة قواعد دون تغيير سلوكها */
 function migrateRules(s){
  const R=s.rules=s.rules||{}; s.rstate=s.rstate||{acc:{},last:{},user:{},win:{}};
+ if(!s.usdV&&Array.isArray(R.list)){ for(const r of R.list) if(r&&r.kind==="donation"&&r.currency==="SAR") r.currency="USD"; s.usdV=1 } // العملة الرسمية: الدولار (مرة واحدة)
  if(R.auto===undefined) R.auto=true;
  if(Array.isArray(R.list)) return s;
  const L=[];
@@ -9395,11 +9396,11 @@ function alLib(raw){ raw=raw&&typeof raw==="object"?raw:{}; const lv=raw.love||{
  const love={...alLevel(lv),match:{ids:(Array.isArray(lv.match&&lv.match.ids)?lv.match.ids:[]).map(x=>String(x).slice(0,20)).filter(Boolean).slice(0,10),names:(Array.isArray(lv.match&&lv.match.names)?lv.match.names:[]).map(x=>alS(x,40).trim().toLowerCase()).filter(Boolean).slice(0,10)}};
  const taps={levels:{}}; for(const n of AL_TAP_LEVELS) taps.levels[n]=alLevel(tp.levels&&tp.levels[n]);
  const dl=Array.isArray(dn.levels)&&dn.levels.length?dn.levels:AL_DON_DEFAULT;
- const don={currency:/^[A-Z]{3}$/.test(dn.currency||"")?dn.currency:"USD",levels:dl.slice(0,AL_DON_MAX_LEVELS).map((x,i)=>({...alLevel(x),id:alLvlKey(x.id)||"d"+i,label:alS(x.label,40).trim()||"مستوى "+(i+1),min:Math.max(0,alN(x.min,0)),max:Math.max(0,alN(x.max,0)),
+ const don={currency:/^[A-Z]{3}$/.test(dn.currency||"")&&!(dn.currency==="SAR"&&!raw.usd)?dn.currency:"USD",levels:dl.slice(0,AL_DON_MAX_LEVELS).map((x,i)=>({...alLevel(x),id:alLvlKey(x.id)||"d"+i,label:alS(x.label,40).trim()||"مستوى "+(i+1),min:Math.max(0,alN(x.min,0)),max:Math.max(0,alN(x.max,0)),
   cur:/^[A-Z]{3}$/.test(x.cur||"")?x.cur:"" /* عملة المستوى (فارغ = عملة القسم) */,color:/^#[0-9a-f]{6}$/i.test(x.color||"")?x.color:"",fx:AL_FX.some(f=>f[0]===x.fx)?x.fx:"",sound:alS(x.sound,60)})),txt:alDonTxt(dn.txt)};
  const gifts={items:(Array.isArray(gf.items)?gf.items:[]).slice(0,60).map((x,i)=>({...alLevel(x),id:alLvlKey(x.id)||"g"+i,kind:x.kind==="value"?"value":"gift",giftId:x.giftId==null||x.giftId===""?"":String(x.giftId).slice(0,20),name:alS(x.name,60).trim(),image:/^https:\/\//.test(x.image||"")?alS(x.image,400):"",label:alS(x.label,40).trim(),min:Math.max(0,alN(x.min,0)),max:Math.max(0,alN(x.max,0))}))};
  const trig=(Array.isArray(raw.trig)?raw.trig:[]).slice(0,300).map(alTrig), pr=raw.prio&&typeof raw.prio==="object"?raw.prio:{};
- return {v:1,love,taps,don,gifts,trig,prio:{gvc:AL_GVC.some(x=>x[0]===pr.gvc)?pr.gvc:"gift"}} }
+ return {v:1,usd:1,love,taps,don,gifts,trig,prio:{gvc:AL_GVC.some(x=>x[0]===pr.gvc)?pr.gvc:"gift"}} }
 /** هل الهدية هي «أحبني»؟ بالاسم الرسمي أو بمعرّف أضافه صانع المحتوى من قائمة هدايا بثه */
 function alIsLove(lib,ev){ if(!ev||ev.type!=="gift") return false; const n=lc(ev.gift).trim(), id=ev.giftId==null?"":String(ev.giftId);
  const L=lib&&lib.love&&lib.love.match||{ids:[],names:[]}; return AL_LOVE_NAMES.includes(n)||L.names.includes(n)||!!id&&L.ids.includes(id) }
@@ -20949,6 +20950,15 @@ function rrSaCard(){ const ws=L().widgets.filter(w=>w.type==="srules"&&w.mode===
 (function(){ const st=document.createElement("style"); st.textContent=`.rrp{border:1px solid var(--line,#2a2f45);border-radius:12px;padding:10px;margin:8px 0;display:flex;flex-direction:column;gap:8px}.rrp-h{display:flex;flex-direction:column;gap:2px}
 .rrp-list{display:flex;flex-direction:column;gap:4px;max-height:280px;overflow:auto}.rrp-it{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;background:var(--card2,#151a2a);cursor:grab}.rrp-it.off{opacity:.5}.rrp-it.drag{outline:1px dashed #7c5cff}.rrp-drag{opacity:.6;font-size:16px}
 .rr-pvh{height:110px}`; document.head.appendChild(st) })();
+/* ====== العملة الرسمية: الدولار — ترحيل لمرة واحدة لكل حساب (SAR → USD) ======
+   يغيّر وحدة العملة المحفوظة فقط (الأرقام كما هي)، ويترك علامة usdV حتى لا يتكرر. اختيار أي عملة أخرى بعده يبقى كما يختاره المستخدم. */
+function usdMigrate(){ try{ if(!S.settings||S.settings.usdV) return false; let n=0; const fx=o=>{ if(o&&o.currency==="SAR"){ o.currency="USD"; n++ } };
+ const DC=S.donCfg; if(DC){ fx(DC); (DC.goals||[]).forEach(fx) }
+ for(const l of S.layouts||[]) for(const w of l.widgets||[]) fx(w);
+ const lib=S.bots&&S.bots.alerts&&S.bots.alerts.lib; if(lib&&lib.don){ fx(lib.don); (lib.don.levels||[]).forEach(L=>{ if(L.cur==="SAR"){ L.cur="USD"; n++ } }); (lib.trig||[]).forEach(fx) }
+ try{ const list=R.C.subathon.rules.list||[]; if(list.some(r=>r.kind==="donation"&&r.currency==="SAR")){ const nl=list.map(r=>r.kind==="donation"&&r.currency==="SAR"?(n++,{...r,currency:"USD"}):r); saConfig({rules:{list:cleanRuleList(nl)}}) } }catch(e){}
+ S.settings.usdV=1; save(); if(n) console.info("[usd] migrated",n); return true }catch(e){ console.warn("[usd]",e); return false } }
+(function usdBoot(){ let tries=0; const t=setInterval(()=>{ tries++; const ready=S&&S.settings&&S.layouts&&R&&R.C&&R.C.subathon&&(!CFG||typeof wsReady==="undefined"||wsReady); if(ready||tries>40){ clearInterval(t); if(ready) usdMigrate() } },1500) })();
 
 
 })();

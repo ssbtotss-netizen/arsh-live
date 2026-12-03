@@ -304,11 +304,11 @@ export function alLib(raw){ raw=raw&&typeof raw==="object"?raw:{}; const lv=raw.
  const love={...alLevel(lv),match:{ids:(Array.isArray(lv.match&&lv.match.ids)?lv.match.ids:[]).map(x=>String(x).slice(0,20)).filter(Boolean).slice(0,10),names:(Array.isArray(lv.match&&lv.match.names)?lv.match.names:[]).map(x=>alS(x,40).trim().toLowerCase()).filter(Boolean).slice(0,10)}};
  const taps={levels:{}}; for(const n of AL_TAP_LEVELS) taps.levels[n]=alLevel(tp.levels&&tp.levels[n]);
  const dl=Array.isArray(dn.levels)&&dn.levels.length?dn.levels:AL_DON_DEFAULT;
- const don={currency:/^[A-Z]{3}$/.test(dn.currency||"")?dn.currency:"USD",levels:dl.slice(0,AL_DON_MAX_LEVELS).map((x,i)=>({...alLevel(x),id:alLvlKey(x.id)||"d"+i,label:alS(x.label,40).trim()||"مستوى "+(i+1),min:Math.max(0,alN(x.min,0)),max:Math.max(0,alN(x.max,0)),
+ const don={currency:/^[A-Z]{3}$/.test(dn.currency||"")&&!(dn.currency==="SAR"&&!raw.usd)?dn.currency:"USD",levels:dl.slice(0,AL_DON_MAX_LEVELS).map((x,i)=>({...alLevel(x),id:alLvlKey(x.id)||"d"+i,label:alS(x.label,40).trim()||"مستوى "+(i+1),min:Math.max(0,alN(x.min,0)),max:Math.max(0,alN(x.max,0)),
   cur:/^[A-Z]{3}$/.test(x.cur||"")?x.cur:"" /* عملة المستوى (فارغ = عملة القسم) */,color:/^#[0-9a-f]{6}$/i.test(x.color||"")?x.color:"",fx:AL_FX.some(f=>f[0]===x.fx)?x.fx:"",sound:alS(x.sound,60)})),txt:alDonTxt(dn.txt)};
  const gifts={items:(Array.isArray(gf.items)?gf.items:[]).slice(0,60).map((x,i)=>({...alLevel(x),id:alLvlKey(x.id)||"g"+i,kind:x.kind==="value"?"value":"gift",giftId:x.giftId==null||x.giftId===""?"":String(x.giftId).slice(0,20),name:alS(x.name,60).trim(),image:/^https:\/\//.test(x.image||"")?alS(x.image,400):"",label:alS(x.label,40).trim(),min:Math.max(0,alN(x.min,0)),max:Math.max(0,alN(x.max,0))}))};
  const trig=(Array.isArray(raw.trig)?raw.trig:[]).slice(0,300).map(alTrig), pr=raw.prio&&typeof raw.prio==="object"?raw.prio:{};
- return {v:1,love,taps,don,gifts,trig,prio:{gvc:AL_GVC.some(x=>x[0]===pr.gvc)?pr.gvc:"gift"}} }
+ return {v:1,usd:1,love,taps,don,gifts,trig,prio:{gvc:AL_GVC.some(x=>x[0]===pr.gvc)?pr.gvc:"gift"}} }
 /** هل الهدية هي «أحبني»؟ بالاسم الرسمي أو بمعرّف أضافه صانع المحتوى من قائمة هدايا بثه */
 export function alIsLove(lib,ev){ if(!ev||ev.type!=="gift") return false; const n=lc(ev.gift).trim(), id=ev.giftId==null?"":String(ev.giftId);
  const L=lib&&lib.love&&lib.love.match||{ids:[],names:[]}; return AL_LOVE_NAMES.includes(n)||L.names.includes(n)||!!id&&L.ids.includes(id) }

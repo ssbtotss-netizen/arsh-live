@@ -71,3 +71,12 @@ function rrSaCard(){ const ws=L().widgets.filter(w=>w.type==="srules"&&w.mode===
 (function(){ const st=document.createElement("style"); st.textContent=`.rrp{border:1px solid var(--line,#2a2f45);border-radius:12px;padding:10px;margin:8px 0;display:flex;flex-direction:column;gap:8px}.rrp-h{display:flex;flex-direction:column;gap:2px}
 .rrp-list{display:flex;flex-direction:column;gap:4px;max-height:280px;overflow:auto}.rrp-it{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;background:var(--card2,#151a2a);cursor:grab}.rrp-it.off{opacity:.5}.rrp-it.drag{outline:1px dashed #7c5cff}.rrp-drag{opacity:.6;font-size:16px}
 .rr-pvh{height:110px}`; document.head.appendChild(st) })();
+/* ====== العملة الرسمية: الدولار — ترحيل لمرة واحدة لكل حساب (SAR → USD) ======
+   يغيّر وحدة العملة المحفوظة فقط (الأرقام كما هي)، ويترك علامة usdV حتى لا يتكرر. اختيار أي عملة أخرى بعده يبقى كما يختاره المستخدم. */
+function usdMigrate(){ try{ if(!S.settings||S.settings.usdV) return false; let n=0; const fx=o=>{ if(o&&o.currency==="SAR"){ o.currency="USD"; n++ } };
+ const DC=S.donCfg; if(DC){ fx(DC); (DC.goals||[]).forEach(fx) }
+ for(const l of S.layouts||[]) for(const w of l.widgets||[]) fx(w);
+ const lib=S.bots&&S.bots.alerts&&S.bots.alerts.lib; if(lib&&lib.don){ fx(lib.don); (lib.don.levels||[]).forEach(L=>{ if(L.cur==="SAR"){ L.cur="USD"; n++ } }); (lib.trig||[]).forEach(fx) }
+ try{ const list=R.C.subathon.rules.list||[]; if(list.some(r=>r.kind==="donation"&&r.currency==="SAR")){ const nl=list.map(r=>r.kind==="donation"&&r.currency==="SAR"?(n++,{...r,currency:"USD"}):r); saConfig({rules:{list:cleanRuleList(nl)}}) } }catch(e){}
+ S.settings.usdV=1; save(); if(n) console.info("[usd] migrated",n); return true }catch(e){ console.warn("[usd]",e); return false } }
+(function usdBoot(){ let tries=0; const t=setInterval(()=>{ tries++; const ready=S&&S.settings&&S.layouts&&R&&R.C&&R.C.subathon&&(!CFG||typeof wsReady==="undefined"||wsReady); if(ready||tries>40){ clearInterval(t); if(ready) usdMigrate() } },1500) })();

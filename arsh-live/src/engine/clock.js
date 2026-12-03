@@ -144,6 +144,7 @@ export function defaultRuleList(){ return [
 /** ترقية إعدادات قديمة (جدول الهدايا + الإعجابات + المتابعة + الاشتراك) إلى قائمة قواعد دون تغيير سلوكها */
 export function migrateRules(s){
  const R=s.rules=s.rules||{}; s.rstate=s.rstate||{acc:{},last:{},user:{},win:{}};
+ if(!s.usdV&&Array.isArray(R.list)){ for(const r of R.list) if(r&&r.kind==="donation"&&r.currency==="SAR") r.currency="USD"; s.usdV=1 } // العملة الرسمية: الدولار (مرة واحدة)
  if(R.auto===undefined) R.auto=true;
  if(Array.isArray(R.list)) return s;
  const L=[];
