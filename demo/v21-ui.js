@@ -2,7 +2,7 @@
    كل شيء من صفحة واحدة: اختيار الأليرت ← نوع الحدث والقيمة ← حفظ وتفعيل. القواعد تُحفظ في إعدادات الآيرتات (lib.trig) ويشغّلها محرك الغرفة. */
 const V21_SECS=[["all","الكل","✨"],["donation","أليرتات الدونيشن","💵"],["coins","دعم الكوينز","🪙"],["gifts","هدايا تيك توك","🎁"],["strong","الدعم القوي","👑"],["taps","التكبيس","👆"],["follow","الفولو","➕"],["subs","الاشتراكات","⭐"],["join","دخول البث","👋"],["love","أحبني","❤️"],["mine","أليرتاتي الخاصة","🗂️"],["favs","المفضلة","🔖"]];
 const V21_KINDLBL={video:"فيديو",gif:"GIF",image:"صورة",lottie:"Lottie",audio:"صوت",template:"قالب"};
-const V21_CURS=["USD","SAR","AED","KWD","QAR","BHD","OMR","EGP","EUR","GBP","TRY"];
+const V21_CURS=["USD","AED","KWD","QAR","BHD","OMR","EGP","EUR","GBP","TRY"];
 function V21(){ return S.v21||(S.v21={tab:"lib",sec:"all",q:"",kind:"",dur:"",cat:"",muted:false,paused:false,sim:{type:"donation",name:"",message:"",amount:"10",currency:"USD",coins:"5000",gift:"",count:"1",likes:"10000",text:""}}) }
 function v21Favs(){ try{ return new Set(JSON.parse(localStorage.getItem("b6o6.v21favs")||"[]")) }catch(e){ return new Set() } }
 function v21FavSet(id,on){ const s=v21Favs(); on?s.add(id):s.delete(id); try{ localStorage.setItem("b6o6.v21favs",JSON.stringify([...s])) }catch(e){} }
