@@ -972,7 +972,7 @@ function saDesignHTML(sw,l){ const w=sw.find(x=>x.id===S.saW)||sw[0];
    <div class="fld" style="margin:0"><label>الخط</label><select class="inp" data-wf="font" data-wid="${w.id}">${FONTS.map(f=>`<option value="${f[0]}" ${(w.font||"default")===f[0]?"selected":""}>${f[1]}</option>`).join("")}</select></div>
    ${rng("fontScale","الحجم",.5,2,.05,+w.fontScale||1)}${rng("opacity","الشفافية",.2,1,.05,w.opacity==null?1:+w.opacity)}
    <label class="sa2-tg"><input type="checkbox" data-wf="effects" data-wid="${w.id}" ${w.effects?"checked":""}><span>✨ المؤثرات الحركية</span></label>
-   <label class="sa2-tg"><input type="checkbox" data-wf="sound" data-wid="${w.id}" ${w.sound?"checked":""}><span>🔔 صوت عند إضافة الوقت</span></label></div></div></div></section>` }
+   <label class="sa2-tg" title="مفتاح عام: إيقافه يطفي كل أصوات تغيير الوقت — رنّة المؤقت وصوت كل قانون وأصوات مكتبة الأصوات للسابثون"><input type="checkbox" data-samute="${w.id}" ${w.sound&&!(R.C.subathon&&R.C.subathon.soundsOff)?"checked":""}><span>🔔 صوت عند إضافة الوقت <small class="mut">(كل الأصوات)</small></span></label></div></div></div></section>` }
 function saMoreHTML(s,l){ const r=s.rules, chk=(path,on)=>`<label class="row small" style="gap:6px;cursor:pointer"><input type="checkbox" data-sa="${path}" ${on?"checked":""}> مفعّل</label>`;
  const num=(path,val,lab,step=1,attrs="")=>`<div class="fld" style="margin:0"><label>${lab}</label><input class="inp" type="number" step="${step}" data-sa="${path}" value="${val}" ${attrs}></div>`;
  return `<section class="sa2-sec" id="sa-s6"><div class="sa2-h"><h2>⚙️ إعدادات إضافية</h2><span class="mut small">إعداد السبثون، قواعد التفاعل الأخرى، الهدف، لوحة القوانين، سجل العمليات</span></div>

@@ -381,16 +381,16 @@ export class View{
   const sig=top?top.n+"|"+top.ms:""; if(sig===this.rsSig) return; this.rsSig=sig; q.rs.hidden=!top; if(!top) return;
   q.rs.querySelector(".rs-nm").textContent=top.n; q.rs.querySelector(".rs-v").textContent=fmtDelta(top.ms);
   const av=q.rs.querySelector(".rs-av"); av.style.backgroundImage=top.av?`url("${String(top.av).replace(/"/g,"")}")`:""; av.textContent=top.av?"":(top.n||"?").slice(0,1) }
- timeFx(log){
-  if(this.tt){ if(this.w.sound&&log.deltaMs>0&&!this.opts.editor&&!this.opts.mute&&!this.opts.stPreview) chime(); return this.ttDelta(log) }
-  if(this.st){ if(this.w.sound&&log.deltaMs>0&&!this.opts.editor&&!this.opts.mute&&!this.opts.stPreview) chime(); return this.stDeltaFx(log) }
+ timeFx(log,src){ const snd=this.w.sound&&!(src&&src.C&&src.C.subathon&&src.C.subathon.soundsOff); // «تشغيل السابثون بدون صوت» يطفي رنّة المؤقت أيضاً
+  if(this.tt){ if(snd&&log.deltaMs>0&&!this.opts.editor&&!this.opts.mute&&!this.opts.stPreview) chime(); return this.ttDelta(log) }
+  if(this.st){ if(snd&&log.deltaMs>0&&!this.opts.editor&&!this.opts.mute&&!this.opts.stPreview) chime(); return this.stDeltaFx(log) }
   if(!this.q||!log.deltaMs) return;
   const fx=!this.el.classList.contains("no-fx");
   if(fx){ const b=document.createElement("div"); b.className="tfx"+(log.deltaMs<0?" neg":""); b.textContent=fmtDelta(log.deltaMs);
    if(log.deltaMs>=5*60000){ let p=""; for(let i=0;i<14;i++){const a=i/14*Math.PI*2,r=60+Math.random()*90; p+=`<i style="--c:${["#fff1c1","#e8c46a","#f472b6","#22d3ee"][i%4]};--dx:${Math.cos(a)*r}px;--dy:${Math.sin(a)*r}px"></i>`} b.innerHTML+=p }
    this.q.fx.appendChild(b); setTimeout(()=>b.remove(),2300);
    this.el.classList.remove("pulse"); void this.el.offsetWidth; this.el.classList.add("pulse") }
-  if(this.w.sound&&log.deltaMs>0&&!this.opts.editor&&!this.opts.mute) chime();
+  if(snd&&log.deltaMs>0&&!this.opts.editor&&!this.opts.mute) chime();
  }
  burst(ev){
   if(this.el.classList.contains("no-fx")) return;
@@ -421,7 +421,7 @@ export function deliver(views,msg,src){
  if(msg.t==="kitdemo"&&msg.ev){ for(const v of views){ if(msg.wid&&msg.wid!==v.w.id) continue; if(v.kit) v.kitPush(msg.ev,true); else if((v.rk||v.r6||v.l7)&&msg.ev.type==="rankdemo") v.rkDemo(12000) } return }
  if(msg.t==="event"){ const ev=msg.ev; for(const v of views){ if(TYPES[v.w.type]?.fa){ v.faPush(ev); continue } if(TYPES[v.w.type]?.kit){ v.kitPush(ev); if(v.kit&&(v.kit.k==="jar"||v.kit.k==="wow")) v.refreshKit(src); continue } if(TYPES[v.w.type]?.rank){ queueRefresh(v,src); continue } if(TYPES[v.w.type]?.le){ if(LE_KINDS[v.w.kind]?.derived) v.refreshLe(src,false); else v.lePush(ev); continue } if(TYPES[v.w.type]?.chat){ v.chatPush(ev); continue } if(!affects(v.w,ev)) continue; if(v.w.type==="donAlert"){ if(ev.type==="donation") v.alertPush(ev,src); continue } if(v.vg) v.refreshVG(src,false,ev); else queueRefresh(v,src); if(ev.type==="gift"&&ev.big&&v.w.type==="gifts") v.burst(ev) } }
  else if(msg.t==="clock"&&msg.cm){ for(const v of views) if(v.ucRoot&&v.ucRender){ v.ucRender(false); v.ucPinRender&&v.ucPinRender() } return } // إدارة الشات: إخفاء فوري + بطاقة التثبيت
- else if(msg.t==="clock"){ for(const v of views){ if(TYPES[v.w.type]?.fc||TYPES[v.w.type]?.np||TYPES[v.w.type]?.bt||(TYPES[v.w.type]?.le&&LE_KINDS[v.w.kind]?.derived)){ v.refresh(src); continue } if(TYPES[v.w.type]?.rules){ v.refresh(src); for(const l of msg.logs||[]) v.ruleHit(l); continue } if(!TYPES[v.w.type]?.clock) continue; v.refresh(src); if(v.w.type==="subathon") for(const l of msg.logs||[]){ if(l.deltaMs) v.timeFx(l); else if(v.st&&l.sa) v.stLog(l) } } }
+ else if(msg.t==="clock"){ for(const v of views){ if(TYPES[v.w.type]?.fc||TYPES[v.w.type]?.np||TYPES[v.w.type]?.bt||(TYPES[v.w.type]?.le&&LE_KINDS[v.w.kind]?.derived)){ v.refresh(src); continue } if(TYPES[v.w.type]?.rules){ v.refresh(src); for(const l of msg.logs||[]) v.ruleHit(l); continue } if(!TYPES[v.w.type]?.clock) continue; v.refresh(src); if(v.w.type==="subathon") for(const l of msg.logs||[]){ if(l.deltaMs) v.timeFx(l,src); else if(v.st&&l.sa) v.stLog(l) } } }
  else if(msg.t==="snapshot"){ for(const v of views){ if(TYPES[v.w.type]?.chat){ // سجل الشات: من اللقطة أو من سجل الصفحة — ولا نفرّغ الطبقة إذا لم يُرسل سجل (كان تحديث التخطيط يمسح رسائل OBS)
    const list=Array.isArray(msg.CH)?msg.CH:(src&&(src.CHAT||src.CH)); if(Array.isArray(list)) v.chatLoad(list); else v.ucRender&&v.ucRender(false); continue } v.refresh(src,true) } }
  else if(msg.t==="alert"&&Array.isArray(msg.items)){ for(const v of views) if(TYPES[v.w.type]?.abox) v.aboxPush(msg.items) }

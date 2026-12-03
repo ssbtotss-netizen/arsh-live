@@ -80,3 +80,7 @@ function usdMigrate(){ try{ if(!S.settings||S.settings.usdV) return false; let n
  try{ const list=R.C.subathon.rules.list||[]; if(list.some(r=>r.kind==="donation"&&r.currency==="SAR")){ const nl=list.map(r=>r.kind==="donation"&&r.currency==="SAR"?(n++,{...r,currency:"USD"}):r); saConfig({rules:{list:cleanRuleList(nl)}}) } }catch(e){}
  S.settings.usdV=1; save(); if(n) console.info("[usd] migrated",n); return true }catch(e){ console.warn("[usd]",e); return false } }
 (function usdBoot(){ let tries=0; const t=setInterval(()=>{ tries++; const ready=S&&S.settings&&S.layouts&&R&&R.C&&R.C.subathon&&(!CFG||typeof wsReady==="undefined"||wsReady); if(ready||tries>40){ clearInterval(t); if(ready) usdMigrate() } },1500) })();
+/* مفتاح «🔔 صوت عند إضافة الوقت» = مفتاح عام: الإيقاف يطفي رنّة كل مؤقتات السابثون في كل المشاهد + صوت القوانين + أصوات مكتبة الأصوات للسابثون */
+document.addEventListener("change",e=>{ const t=e.target; if(!t.dataset||!t.dataset.samute) return; e.stopImmediatePropagation(); const on=t.checked;
+ for(const l of S.layouts||[]) for(const w of l.widgets||[]) if(w.type==="subathon"&&(!on||w.id===t.dataset.samute)) w.sound=on;
+ saConfig({soundsOff:!on}); save(); pushLayout(); toast(on?"🔔 رجعت أصوات إضافة الوقت":"🔇 أُطفئت كل أصوات إضافة الوقت — في كل المشاهد وروابط OBS"); setTimeout(()=>renderPage(true),300) },true);
