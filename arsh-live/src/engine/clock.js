@@ -1,3 +1,4 @@
+import { alConvert } from "./alerts.js";
 // ====== محرك المؤقتات والسبثون ======
 // دوال نقية: كل عملية تأخذ "now" من الخادم، والحالة تُخزَّن كـ endsAt (وقت انتهاء مطلق) أثناء التشغيل
 // أو remainingMs أثناء الإيقاف. لذلك لا يضيع الوقت عند تحديث الصفحة أو إغلاق المتصفح أو إعادة تشغيل الخادم.
@@ -109,7 +110,7 @@ const rid=()=>"r_"+Math.random().toString(36).slice(2,9);
 export function newRule(kind="gift",o={}){
  return Object.assign({id:rid(),kind,enabled:true,dir:1,ms:60000,every:1,giftId:null,giftName:"",emoji:"",img:"",minDiamonds:0,perDiamondMs:0,
   keyword:"",cooldownMs:0,userCooldownMs:0,perMin:0,maxMs:0,sound:true,show:true,label:"",coins:100,mode:"rate",
-  currency:"SAR",unit:1,addMs:120000,subMs:60000,addWords:"زيد,زود,+",subWords:"نقص,انقص,-",defaultAction:"add",minAmount:0,
+  currency:"USD",unit:1,addMs:120000,subMs:60000,addWords:"زيد,زود,+",subWords:"نقص,انقص,-",defaultAction:"add",minAmount:0,
   color:"",timeColor:"",fs:0,anim:"",soundId:"",soundVol:1},o);
 }
 const legacyKey=x=>x.giftId!=null&&x.giftId!==""?String(x.giftId):"n:"+String(x.giftName||"").trim().toLowerCase();
@@ -136,7 +137,7 @@ export function defaultRuleList(){ return [
  newRule("gift",{giftId:5655,giftName:"وردة",emoji:"🌹",ms:5000}),
  newRule("gift",{giftId:6369,giftName:"أسد",emoji:"🦁",ms:30*60000}),
  newRule("gift",{giftId:7312,giftName:"يونيفرس",emoji:"🌌",ms:60*60000,dir:-1}),
- newRule("donation",{currency:"SAR",unit:1,addMs:2*60000,subMs:60000,emoji:"💰"}),
+ newRule("donation",{currency:"USD",unit:1,addMs:2*60000,subMs:60000,emoji:"💰"}),
  newRule("comment",{keyword:"زيد",ms:10000,userCooldownMs:60000,perMin:10,emoji:"💬",enabled:false}),
  newRule("comment",{keyword:"نقص",ms:10000,dir:-1,userCooldownMs:60000,perMin:10,emoji:"💬",enabled:false}),
 ]}
@@ -273,13 +274,13 @@ export function subathonOnDonation(s,ev,now){
  if(s.rules.auto===false||ev.type!=="donation") return [];
  const out=[];
  for(const r of s.rules.list.filter(x=>x.kind==="donation"&&x.enabled)){
-  if(r.currency&&ev.currency&&r.currency!==ev.currency) continue;
-  const amt=Math.max(0,+ev.amount||0); if(amt<(+r.minAmount||0)||!amt) continue;
+  const raw=Math.max(0,+ev.amount||0), cv=r.currency&&ev.currency&&r.currency!==ev.currency?alConvert(raw,ev.currency,r.currency):raw; if(cv==null) continue; // عملة مختلفة ← تحويل لعملة القانون (بدل تجاهل الدونيشن)
+  const amt=Math.max(0,+cv||0); if(amt<(+r.minAmount||0)||!amt) continue;
   const act=donationAction(r,ev); if(act==="none") continue;
   const per=act==="sub"?r.subMs:r.addMs; if(!per) continue;
   if(!gate(s,r,now)) continue; mark(s,r,now);
   const ms=Math.round(amt/Math.max(0.01,+r.unit||1)*per)*(act==="sub"?-1:1);
-  out.push(...apply(s,r,ms,now,ev,`دونيشن ${amt} ${ev.currency||r.currency} ${act==="sub"?"«نقص»":"«زيد»"} من ${ev.anonymous?"مجهول":(ev.name||"")}`,{donation:amt,currency:ev.currency,action:act}));
+  out.push(...apply(s,r,ms,now,ev,`دونيشن ${raw} ${ev.currency||r.currency}${amt!==raw?` (≈ ${amt} ${r.currency})`:""} ${act==="sub"?"«نقص»":"«زيد»"} من ${ev.anonymous?"مجهول":(ev.name||"")}`,{donation:amt,currency:ev.currency,action:act}));
   break;
  }
  return out;

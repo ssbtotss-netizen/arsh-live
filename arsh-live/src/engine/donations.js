@@ -15,11 +15,11 @@ export const PROVIDERS={
 export const PERIODS=[["session","البث الحالي"],["day","اليوم"],["week","الأسبوع"],["month","الشهر"],["all","جميع الأوقات"]];
 export const WEEKDAYS=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
 
-export function fmtMoney(v,cur="SAR"){ const c=CURRENCIES[cur]||{sym:cur,dec:2}; const n=Number(v)||0;
+export function fmtMoney(v,cur="USD"){ const c=CURRENCIES[cur]||{sym:cur,dec:2}; const n=Number(v)||0;
  const s=n.toLocaleString("en-US",{minimumFractionDigits:n%1?Math.min(2,c.dec):0,maximumFractionDigits:c.dec}); return `${s} ${c.sym}` }
-export function newGoal(o={}){ return Object.assign({id:"dg_"+Math.random().toString(36).slice(2,9),name:"هدف تطوير معدات البث",target:1000,currency:"SAR",base:0,auto:true,startAt:null,endAt:null,paused:false,celebrate:true},o) }
+export function newGoal(o={}){ return Object.assign({id:"dg_"+Math.random().toString(36).slice(2,9),name:"هدف تطوير معدات البث",target:1000,currency:"USD",base:0,auto:true,startAt:null,endAt:null,paused:false,celebrate:true},o) }
 export function defaultDonCfg(){ return {
- currency:"SAR",tz:"Asia/Riyadh",weekStart:0,hideAnon:false,anonName:"داعم مجهول",
+ currency:"USD",tz:"Asia/Riyadh",weekStart:0,hideAnon:false,anonName:"داعم مجهول",
  goals:[newGoal()],
  alert:{minAmount:1,durationSec:6,showMessage:true,template:"{name} دعم البث بـ {amount}!",sound:true},
  tiers:[{min:0,emoji:"💚",fx:"basic",name:"عادي"},{min:50,emoji:"🔥",fx:"fire",name:"قوي"},{min:200,emoji:"👑",fx:"royal",name:"ملكي"},{min:1000,emoji:"💎",fx:"legend",name:"أسطوري"}],
@@ -34,7 +34,7 @@ export function applyDonation(DN,ev){
   if(!ev.id||DN.list.some(d=>d.id===ev.id)) return false; // منع التكرار بمعرّف العملية
   if(ev.status&&ev.status!=="confirmed") return false; // المعلّق لا يُحتسب
   const amount=Math.round((+ev.amount||0)*1000)/1000; if(!(amount>0)) return false;
-  DN.list.push({id:ev.id,provider:ev.provider||"test",name:String(ev.name||"").slice(0,60),anonymous:!!ev.anonymous,avatar:ev.avatar||"",amount,currency:String(ev.currency||"SAR").toUpperCase(),message:String(ev.message||"").slice(0,300),status:"confirmed",refunded:0,test:!!ev.test,t:ev.t||Date.now()});
+  DN.list.push({id:ev.id,provider:ev.provider||"test",name:String(ev.name||"").slice(0,60),anonymous:!!ev.anonymous,avatar:ev.avatar||"",amount,currency:String(ev.currency||"USD").toUpperCase(),message:String(ev.message||"").slice(0,300),status:"confirmed",refunded:0,test:!!ev.test,t:ev.t||Date.now()});
   if(DN.list.length>20000) DN.list.splice(0,DN.list.length-20000);
   return true }
  if(ev.type==="donation_refund"){ const d=DN.list.find(x=>x.id===ev.id); if(!d) return false;

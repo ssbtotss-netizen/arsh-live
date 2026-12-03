@@ -31,7 +31,7 @@ export function leEntry(ev,now){ const k=leKindOf(ev); if(!k) return null;
  if(k==="like") e.count=Math.max(0,+ev.count||0);
  if(k==="comment") e.text=String(ev.text||"").slice(0,120);
  if(k==="gift"){ e.count=Math.max(1,+ev.count||1); e.gift=String(ev.gift||"هدية").slice(0,40); e.value=+ev.value||0 }
- if(don){ e.amount=Math.round((+ev.amount||0)*100)/100; e.currency=String(ev.currency||"SAR").toUpperCase(); e.message=String(ev.message||"").slice(0,120) }
+ if(don){ e.amount=Math.round((+ev.amount||0)*100)/100; e.currency=String(ev.currency||"USD").toUpperCase(); e.message=String(ev.message||"").slice(0,120) }
  return e }
 
 /** تحديث آخر حدث حقيقي (الغرفة) — اللايكات من نفس المستخدم خلال 15 ثانية تُجمع في نفس السجل */

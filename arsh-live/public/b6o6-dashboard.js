@@ -251,6 +251,7 @@ function entries(w,D,H){
 }
 
 /* ---- engine/clock.js ---- */
+
 // ====== محرك المؤقتات والسبثون ======
 // دوال نقية: كل عملية تأخذ "now" من الخادم، والحالة تُخزَّن كـ endsAt (وقت انتهاء مطلق) أثناء التشغيل
 // أو remainingMs أثناء الإيقاف. لذلك لا يضيع الوقت عند تحديث الصفحة أو إغلاق المتصفح أو إعادة تشغيل الخادم.
@@ -362,7 +363,7 @@ const rid=()=>"r_"+Math.random().toString(36).slice(2,9);
 function newRule(kind="gift",o={}){
  return Object.assign({id:rid(),kind,enabled:true,dir:1,ms:60000,every:1,giftId:null,giftName:"",emoji:"",img:"",minDiamonds:0,perDiamondMs:0,
   keyword:"",cooldownMs:0,userCooldownMs:0,perMin:0,maxMs:0,sound:true,show:true,label:"",coins:100,mode:"rate",
-  currency:"SAR",unit:1,addMs:120000,subMs:60000,addWords:"زيد,زود,+",subWords:"نقص,انقص,-",defaultAction:"add",minAmount:0,
+  currency:"USD",unit:1,addMs:120000,subMs:60000,addWords:"زيد,زود,+",subWords:"نقص,انقص,-",defaultAction:"add",minAmount:0,
   color:"",timeColor:"",fs:0,anim:"",soundId:"",soundVol:1},o);
 }
 const legacyKey=x=>x.giftId!=null&&x.giftId!==""?String(x.giftId):"n:"+String(x.giftName||"").trim().toLowerCase();
@@ -389,7 +390,7 @@ function defaultRuleList(){ return [
  newRule("gift",{giftId:5655,giftName:"وردة",emoji:"🌹",ms:5000}),
  newRule("gift",{giftId:6369,giftName:"أسد",emoji:"🦁",ms:30*60000}),
  newRule("gift",{giftId:7312,giftName:"يونيفرس",emoji:"🌌",ms:60*60000,dir:-1}),
- newRule("donation",{currency:"SAR",unit:1,addMs:2*60000,subMs:60000,emoji:"💰"}),
+ newRule("donation",{currency:"USD",unit:1,addMs:2*60000,subMs:60000,emoji:"💰"}),
  newRule("comment",{keyword:"زيد",ms:10000,userCooldownMs:60000,perMin:10,emoji:"💬",enabled:false}),
  newRule("comment",{keyword:"نقص",ms:10000,dir:-1,userCooldownMs:60000,perMin:10,emoji:"💬",enabled:false}),
 ]}
@@ -526,13 +527,13 @@ function subathonOnDonation(s,ev,now){
  if(s.rules.auto===false||ev.type!=="donation") return [];
  const out=[];
  for(const r of s.rules.list.filter(x=>x.kind==="donation"&&x.enabled)){
-  if(r.currency&&ev.currency&&r.currency!==ev.currency) continue;
-  const amt=Math.max(0,+ev.amount||0); if(amt<(+r.minAmount||0)||!amt) continue;
+  const raw=Math.max(0,+ev.amount||0), cv=r.currency&&ev.currency&&r.currency!==ev.currency?alConvert(raw,ev.currency,r.currency):raw; if(cv==null) continue; // عملة مختلفة ← تحويل لعملة القانون (بدل تجاهل الدونيشن)
+  const amt=Math.max(0,+cv||0); if(amt<(+r.minAmount||0)||!amt) continue;
   const act=donationAction(r,ev); if(act==="none") continue;
   const per=act==="sub"?r.subMs:r.addMs; if(!per) continue;
   if(!gate(s,r,now)) continue; mark(s,r,now);
   const ms=Math.round(amt/Math.max(0.01,+r.unit||1)*per)*(act==="sub"?-1:1);
-  out.push(...apply(s,r,ms,now,ev,`دونيشن ${amt} ${ev.currency||r.currency} ${act==="sub"?"«نقص»":"«زيد»"} من ${ev.anonymous?"مجهول":(ev.name||"")}`,{donation:amt,currency:ev.currency,action:act}));
+  out.push(...apply(s,r,ms,now,ev,`دونيشن ${raw} ${ev.currency||r.currency}${amt!==raw?` (≈ ${amt} ${r.currency})`:""} ${act==="sub"?"«نقص»":"«زيد»"} من ${ev.anonymous?"مجهول":(ev.name||"")}`,{donation:amt,currency:ev.currency,action:act}));
   break;
  }
  return out;
@@ -609,11 +610,11 @@ const PROVIDERS={
 const PERIODS=[["session","البث الحالي"],["day","اليوم"],["week","الأسبوع"],["month","الشهر"],["all","جميع الأوقات"]];
 const WEEKDAYS=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
 
-function fmtMoney(v,cur="SAR"){ const c=CURRENCIES[cur]||{sym:cur,dec:2}; const n=Number(v)||0;
+function fmtMoney(v,cur="USD"){ const c=CURRENCIES[cur]||{sym:cur,dec:2}; const n=Number(v)||0;
  const s=n.toLocaleString("en-US",{minimumFractionDigits:n%1?Math.min(2,c.dec):0,maximumFractionDigits:c.dec}); return `${s} ${c.sym}` }
-function newGoal(o={}){ return Object.assign({id:"dg_"+Math.random().toString(36).slice(2,9),name:"هدف تطوير معدات البث",target:1000,currency:"SAR",base:0,auto:true,startAt:null,endAt:null,paused:false,celebrate:true},o) }
+function newGoal(o={}){ return Object.assign({id:"dg_"+Math.random().toString(36).slice(2,9),name:"هدف تطوير معدات البث",target:1000,currency:"USD",base:0,auto:true,startAt:null,endAt:null,paused:false,celebrate:true},o) }
 function defaultDonCfg(){ return {
- currency:"SAR",tz:"Asia/Riyadh",weekStart:0,hideAnon:false,anonName:"داعم مجهول",
+ currency:"USD",tz:"Asia/Riyadh",weekStart:0,hideAnon:false,anonName:"داعم مجهول",
  goals:[newGoal()],
  alert:{minAmount:1,durationSec:6,showMessage:true,template:"{name} دعم البث بـ {amount}!",sound:true},
  tiers:[{min:0,emoji:"💚",fx:"basic",name:"عادي"},{min:50,emoji:"🔥",fx:"fire",name:"قوي"},{min:200,emoji:"👑",fx:"royal",name:"ملكي"},{min:1000,emoji:"💎",fx:"legend",name:"أسطوري"}],
@@ -628,7 +629,7 @@ function applyDonation(DN,ev){
   if(!ev.id||DN.list.some(d=>d.id===ev.id)) return false; // منع التكرار بمعرّف العملية
   if(ev.status&&ev.status!=="confirmed") return false; // المعلّق لا يُحتسب
   const amount=Math.round((+ev.amount||0)*1000)/1000; if(!(amount>0)) return false;
-  DN.list.push({id:ev.id,provider:ev.provider||"test",name:String(ev.name||"").slice(0,60),anonymous:!!ev.anonymous,avatar:ev.avatar||"",amount,currency:String(ev.currency||"SAR").toUpperCase(),message:String(ev.message||"").slice(0,300),status:"confirmed",refunded:0,test:!!ev.test,t:ev.t||Date.now()});
+  DN.list.push({id:ev.id,provider:ev.provider||"test",name:String(ev.name||"").slice(0,60),anonymous:!!ev.anonymous,avatar:ev.avatar||"",amount,currency:String(ev.currency||"USD").toUpperCase(),message:String(ev.message||"").slice(0,300),status:"confirmed",refunded:0,test:!!ev.test,t:ev.t||Date.now()});
   if(DN.list.length>20000) DN.list.splice(0,DN.list.length-20000);
   return true }
  if(ev.type==="donation_refund"){ const d=DN.list.find(x=>x.id===ev.id); if(!d) return false;
@@ -722,7 +723,7 @@ function leEntry(ev,now){ const k=leKindOf(ev); if(!k) return null;
  if(k==="like") e.count=Math.max(0,+ev.count||0);
  if(k==="comment") e.text=String(ev.text||"").slice(0,120);
  if(k==="gift"){ e.count=Math.max(1,+ev.count||1); e.gift=String(ev.gift||"هدية").slice(0,40); e.value=+ev.value||0 }
- if(don){ e.amount=Math.round((+ev.amount||0)*100)/100; e.currency=String(ev.currency||"SAR").toUpperCase(); e.message=String(ev.message||"").slice(0,120) }
+ if(don){ e.amount=Math.round((+ev.amount||0)*100)/100; e.currency=String(ev.currency||"USD").toUpperCase(); e.message=String(ev.message||"").slice(0,120) }
  return e }
 
 /** تحديث آخر حدث حقيقي (الغرفة) — اللايكات من نفس المستخدم خلال 15 ثانية تُجمع في نفس السجل */
