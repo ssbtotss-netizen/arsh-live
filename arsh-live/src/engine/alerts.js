@@ -249,8 +249,8 @@ export function alQueue(){ return {q:[],seen:{},played:0} }
 /** إضافة مع: منع التكرار، دمج اللايكات المتتالية لنفس المستخدم، الأولوية، حد أقصى للطول */
 export function alQueuePush(Q,it,opt={}){ if(!it||!it.id) return false; if(Q.seen[it.id]) return false; Q.seen[it.id]=1; const ks=Object.keys(Q.seen); if(ks.length>3000) for(const k of ks.slice(0,1000)) delete Q.seen[k];
  if(opt.mergeLikes!==false&&it.mergeKey){ const ex=Q.q.find(x=>x.mergeKey===it.mergeKey); if(ex){ Object.assign(ex.vars,it.vars); ex.merged=(ex.merged||1)+1; return true } }
- let i=Q.q.findIndex(x=>(x.priority|0)<(it.priority|0)); if(i<0) i=Q.q.length; Q.q.splice(i,0,it);
- const max=opt.maxQueue||30; while(Q.q.length>max){ let lo=Q.q.length-1; Q.q.splice(lo,1) } return true }
+ let i=Q.q.findIndex(x=>(x.priority|0)<(it.priority|0)&&(x.jumped|0)<3); if(i<0) i=Q.q.length; for(let j=i;j<Q.q.length;j++) Q.q[j].jumped=(Q.q[j].jumped|0)+1; Q.q.splice(i,0,it); /* الأولوية تتقدّم — والتنبيه العادي لا يُتجاوز أكثر من 3 مرات */
+ const max=opt.maxQueue||30; while(Q.q.length>max){ let lo=Q.q.length-1; for(let j=Q.q.length-1;j>=0;j--) if((Q.q[j].priority|0)<(Q.q[lo].priority|0)) lo=j; Q.q.splice(lo,1) } return true }
 export function alQueueNext(Q){ const it=Q.q.shift(); if(it) Q.played++; return it||null }
 
 /* ------------------------------------------------------------------ الترتيب والأقسام والشارات */
@@ -307,7 +307,8 @@ export function alLib(raw){ raw=raw&&typeof raw==="object"?raw:{}; const lv=raw.
  const don={currency:/^[A-Z]{3}$/.test(dn.currency||"")?dn.currency:"USD",levels:dl.slice(0,AL_DON_MAX_LEVELS).map((x,i)=>({...alLevel(x),id:alLvlKey(x.id)||"d"+i,label:alS(x.label,40).trim()||"مستوى "+(i+1),min:Math.max(0,alN(x.min,0)),max:Math.max(0,alN(x.max,0)),
   cur:/^[A-Z]{3}$/.test(x.cur||"")?x.cur:"" /* عملة المستوى (فارغ = عملة القسم) */,color:/^#[0-9a-f]{6}$/i.test(x.color||"")?x.color:"",fx:AL_FX.some(f=>f[0]===x.fx)?x.fx:"",sound:alS(x.sound,60)})),txt:alDonTxt(dn.txt)};
  const gifts={items:(Array.isArray(gf.items)?gf.items:[]).slice(0,60).map((x,i)=>({...alLevel(x),id:alLvlKey(x.id)||"g"+i,kind:x.kind==="value"?"value":"gift",giftId:x.giftId==null||x.giftId===""?"":String(x.giftId).slice(0,20),name:alS(x.name,60).trim(),image:/^https:\/\//.test(x.image||"")?alS(x.image,400):"",label:alS(x.label,40).trim(),min:Math.max(0,alN(x.min,0)),max:Math.max(0,alN(x.max,0))}))};
- return {v:1,love,taps,don,gifts} }
+ const trig=(Array.isArray(raw.trig)?raw.trig:[]).slice(0,300).map(alTrig), pr=raw.prio&&typeof raw.prio==="object"?raw.prio:{};
+ return {v:1,love,taps,don,gifts,trig,prio:{gvc:AL_GVC.some(x=>x[0]===pr.gvc)?pr.gvc:"gift"}} }
 /** هل الهدية هي «أحبني»؟ بالاسم الرسمي أو بمعرّف أضافه صانع المحتوى من قائمة هدايا بثه */
 export function alIsLove(lib,ev){ if(!ev||ev.type!=="gift") return false; const n=lc(ev.gift).trim(), id=ev.giftId==null?"":String(ev.giftId);
  const L=lib&&lib.love&&lib.love.match||{ids:[],names:[]}; return AL_LOVE_NAMES.includes(n)||L.names.includes(n)||!!id&&L.ids.includes(id) }
@@ -334,9 +335,10 @@ export function alLibItem(sec,key,L,clip,vars,base,now,lib){ const sh=L.show, dn
 /** المحرك: حدث حقيقي واحد ← قسم واحد ← مستوى واحد ← مقطع واحد (التكبيس: كل مستوى يُعبَر في الدفعة) */
 export function alLibOnEvent(cfg,st,ev,now,ctx){ const lib=cfg.lib, out=[]; st.libIds=st.libIds||{}; st.taps=st.taps||{};
  if(ev.id){ if(st.libIds[ev.id]) return []; st.libIds[ev.id]=1; const ks=Object.keys(st.libIds); if(ks.length>4000) for(const k of ks.slice(0,1000)) delete st.libIds[k] } /* منع تكرار نفس الحدث */
- const push=(sec,key,L,vars)=>{ if(!L||!L.enabled) return; const c=alPickClip(L,st,sec+":"+key); if(c) out.push(alLibItem(sec,key,L,c,vars,{id:ev.id,test:ev.test},now,lib)) };
+ const TR=alTrigOnEvent(lib,st,ev,now,ctx,cfg.don&&cfg.don.rates); out.push(...TR.out); /* V21: قواعد الأليرتات الذكية أولاً — القسم القديم لنفس الفئة لا يعمل معها */
+ const push=(sec,key,L,vars)=>{ if(!L||!L.enabled||TR.used.has(sec)) return; const c=alPickClip(L,st,sec+":"+key); if(c) out.push(alLibItem(sec,key,L,c,vars,{id:ev.id,test:ev.test},now,lib)) };
  if(ev.type==="gift"){ if(alIsLove(lib,ev)) push("love","love",lib.love,alVars(ev)); /* أحبني لا تمر على قسم الهدايا */
-  else { const g=alGiftItem(lib,ev); if(g) push("gifts",g.id,g,alVars(ev)) } }
+  else { const g=alGiftItem(lib,ev); if(g){ st.lgs=st.lgs||{}; const k=g.id+"|"+alStreakId(ev); if(!st.lgs[k]){ st.lgs[k]=now; for(const x of Object.keys(st.lgs)) if(now-st.lgs[x]>300000) delete st.lgs[x]; push("gifts",g.id,g,alVars(ev)) } } } }
  else if(ev.type==="like"){ const n=Math.max(0,+ev.count||0); if(!n) return out; const total=ctx&&+ctx.totalLikes>0?+ctx.totalLikes:(st.tl||0)+n, prev=Math.max(0,total-n); st.tl=total;
   for(const lv of AL_TAP_LEVELS) if(prev<lv&&total>=lv&&!st.taps[lv]){ st.taps[lv]=1; push("taps",lv,lib.taps.levels[lv],alVars(null,{total_likes:lv.toLocaleString("en-US"),goal:lv})) } }
  else if(ev.type==="donation"&&(ev.verified||ev.test)&&!ev.refunded){ const D=cfg.don, cur=String(ev.currency||"").toUpperCase()||lib.don.currency;
@@ -361,7 +363,7 @@ export function alLibFromRules(rules){ const lib=alLib({}); const R=(rules||[]).
  for(const r of R.filter(r=>r.event==="gift_value"&&r.cond.op!=="any")) lib.gifts.items.push({...alLevel({clips:[clip(r)]}),id:"m"+lib.gifts.items.length,kind:"value",giftId:"",name:"",image:"",label:r.label||r.level,min:r.cond.value,max:r.cond.op==="between"?r.cond.value2:0});
  return alLib(lib) }
 /** معرّفات الآيرتات المستخدمة في المكتبة (لصندوق OBS) */
-export function alLibAlertIds(lib){ if(!lib) return []; const L=[lib.love,...Object.values(lib.taps.levels),...lib.don.levels,...lib.gifts.items]; return [...new Set(L.flatMap(x=>x.enabled?[...x.clips.filter(c=>c.enabled&&c.alertId).map(c=>c.alertId),...(x.sound?[x.sound]:[])]:[]))] }
+export function alLibAlertIds(lib){ if(!lib) return []; const L=[lib.love,...Object.values(lib.taps.levels),...lib.don.levels,...lib.gifts.items]; return [...new Set([...L.flatMap(x=>x.enabled?[...x.clips.filter(c=>c.enabled&&c.alertId).map(c=>c.alertId),...(x.sound?[x.sound]:[])]:[]),...(lib.trig||[]).flatMap(t=>t.enabled&&t.alertId?[t.alertId,...(t.sound?[t.sound]:[])]:[])])] }
 
 /* ====== Donation Alert — Text Only: اسم الداعم + المبلغ + الرسالة فقط (بدون صورة) ======
    إعدادات مستقلة لكل عنصر: اللون والخط والحجم والموقع والحدود والظل والحركة ومدة الظهور، وإخفاء أي عنصر. */
@@ -377,3 +379,100 @@ export function alDonTxt(t){ t=t&&typeof t==="object"?t:{}; const D=AL_DTX_DEF, 
  return {x:n(t.x,D.x,0,100),y:n(t.y,D.y,0,100),gap:n(t.gap,D.gap,0,15),maxW:n(t.maxW,D.maxW,30,100),name:el("name"),amount:el("amount"),msg:el("msg")} }
 /** نص المبلغ: الرمز قبل الرقم للعملات اللاتينية وبعده للعربية */
 export function alDonAmountText(V){ if(!V||V.amount==null||V.amount==="") return ""; const sym=String(V.currency_symbol||""), cur=String(V.currency||""); if(!sym) return `${V.amount} ${cur}`.trim(); return /[\u0600-\u06FF]/.test(sym)?`${V.amount} ${sym}`:`${sym}${V.amount}` }
+
+/* ====== V21 — Smart Alerts: قواعد تشغيل مستقلة لكل أليرت (أليرت واحد ← عدة قواعد) ======
+ * كل قاعدة = أليرت + نوع حدث + شرط. مصادر الأحداث منفصلة تماماً:
+ * الدونيشن المالي ≠ كوينز تيك توك ≠ الهدايا ≠ أحبني ≠ الفولو. حدث واحد ← أليرت واحد لكل فئة (أعلى أولوية ثم أعلى حد). */
+export const AL_TRIG_KINDS=[["donation","💵 دونيشن مالي","مبلغ بالدولار أو العملة المحددة"],["coins","🪙 كوينز تيك توك","عدد كوينز الدعم داخل البث"],["gift","🎁 هدية محددة","وصول هدية أو أكثر تختارها"],["likes","👆 التكبيس","الوصول لعدد تكبيسات"],["follow","➕ فولو","متابع جديد"],["sub","⭐ اشتراك","مشترك جديد"],["love","❤️ أحبني","هدية Heart Me فقط"],["custom","🧩 مخصص","كلمة في التعليق أو مشاركة البث"]];
+export const AL_TRIG_KIND_IDS=AL_TRIG_KINDS.map(k=>k[0]);
+export const AL_TRIG_MODES=[["min","يساوي القيمة أو أكثر"],["exact","مبلغ مطابق"],["range","ضمن نطاق"],["any","أي قيمة"]];
+export const AL_DON_PRESETS=[2,5,10,20,30,40,50,100,200,300,500,1000];
+export const AL_COIN_PRESETS=[1,10,50,100,500,1000,2000,5000,10000,20000,30000,50000];
+export const AL_LIKE_PRESETS=[1000,5000,10000,50000,100000,500000,1000000];
+export const AL_COIN_SCOPES=[["single","قيمة الهدية الواحدة"],["combo","مجموع الهدايا المتتالية (كومبو)"],["user","إجمالي دعم المستخدم خلال البث"],["cycle","إجمالي دعم المستخدم في دورة العدادات الحالية"]];
+export const AL_GVC=[["gift","أليرت الهدية المحددة أولاً"],["coins","أليرت قيمة الكوينز أولاً"],["both","تشغيل الاثنين"]];
+export const AL_COMBO_MS=12000;
+export function alTrig(t){ t=t&&typeof t==="object"?t:{}; const pick=(v,L,d)=>L.some(x=>x[0]===v)?v:d, kind=AL_TRIG_KIND_IDS.includes(t.kind)?t.kind:"donation";
+ const sh=t.show&&typeof t.show==="object"?t.show:{};
+ return {id:alLvlKey(t.id)||"t"+Math.random().toString(36).slice(2,9),alertId:alS(t.alertId,60),enabled:t.enabled!==false,kind,label:alS(t.label,40).trim(),
+  mode:kind==="donation"||kind==="coins"?pick(t.mode,AL_TRIG_MODES,"min"):kind==="likes"?"min":"any",value:Math.max(0,alN(t.value,0)),max:Math.max(0,alN(t.max,0)),
+  currency:/^[A-Z]{3}$/.test(t.currency||"")?t.currency:"USD",scope:pick(t.scope,AL_COIN_SCOPES,"single"),
+  gifts:(Array.isArray(t.gifts)?t.gifts:[]).slice(0,30).map(g=>({id:g&&g.id!=null&&g.id!==""?String(g.id).slice(0,20):"",name:alS(g&&g.name,60).trim(),image:/^https:\/\//.test((g&&g.image)||"")?alS(g.image,400):"",coins:Math.max(0,alN(g&&g.coins,0))})).filter(g=>g.id||g.name),
+  count:Math.max(0,Math.round(alN(t.count,0))),cmode:t.cmode==="share"?"share":"comment",kw:alS(t.kw,60).trim(),prio:Math.max(0,Math.min(9,Math.round(alN(t.prio,0)))),
+  volume:Math.max(0,Math.min(1,alN(t.volume,.8))),mute:!!t.mute,size:Math.max(10,Math.min(100,alN(t.size,100))),x:Math.max(0,Math.min(100,alN(t.x,50))),y:Math.max(0,Math.min(100,alN(t.y,50))),
+  enter:pick(t.enter,AL_IN,"popIn"),exit:pick(t.exit,AL_OUT,"fadeOut"),dur:Math.max(0,Math.min(600,Math.round(alN(t.dur,0)*10)/10)),sound:alS(t.sound,60),
+  show:{name:sh.name!==false,amount:sh.amount!==false,msg:sh.msg!==false},txt:t.txt&&typeof t.txt==="object"?alDonTxt(t.txt):null,
+  textDelay:Math.max(0,Math.min(60,alN(t.textDelay,0))),at:alN(t.at,0)} }
+/** نص شرط القاعدة كما يظهر في «أليرتاتي المفعلة» */
+export function alTrigText(t){ const n=v=>Number(v||0).toLocaleString("en-US"), sym=AL_CUR_SYM[t.currency]||t.currency;
+ const money=v=>/[؀-ۿ]/.test(sym)?`${n(v)} ${sym}`:`${sym}${n(v)}`;
+ if(t.kind==="donation") return t.mode==="any"?"أي دونيشن":t.mode==="exact"?`${money(t.value)} بالضبط`:t.mode==="range"?`${money(t.value)} – ${money(t.max)}`:`${money(t.value)} فأكثر`;
+ if(t.kind==="coins"){ const sc={single:"",combo:" (كومبو)",user:" (إجمالي البث)",cycle:" (الدورة الحالية)"}[t.scope]; return (t.mode==="any"?"أي دعم":t.mode==="exact"?`${n(t.value)} كوين بالضبط`:t.mode==="range"?`${n(t.value)} – ${n(t.max)} كوين`:`${n(t.value)} كوين فأكثر`)+sc }
+ if(t.kind==="gift") return (t.gifts.length?t.gifts.map(g=>g.name||("#"+g.id)).join("، "):"لم تُحدد هدية")+(t.count>1?` × ${n(t.count)}`:"");
+ if(t.kind==="likes") return `${n(t.value)} تكبيسة`; if(t.kind==="follow") return "متابع جديد"; if(t.kind==="sub") return "مشترك جديد"; if(t.kind==="love") return "هدية أحبني";
+ return t.cmode==="share"?"مشاركة البث":`تعليق فيه «${t.kw||"…"}»` }
+const alTrigOk=t=>t.enabled&&t.alertId;
+/** المطابقة الرقمية: مطابق / حد أدنى / نطاق / أي */
+export function alTrigNum(t,v){ if(t.mode==="any") return v>0||t.kind!=="coins"; if(t.mode==="exact") return Math.abs(v-t.value)<0.005; if(t.mode==="range") return v>=t.value&&(!(t.max>0)||v<=t.max); return v>=t.value }
+/** اختيار قاعدة واحدة: أعلى أولوية ثم أعلى حد (عند استخدام قواعد «فأكثر» لا تُشغَّل كل المستويات) */
+export function alTrigBest(L){ let b=null; for(const x of L) if(!b||x.t.prio>b.t.prio||x.t.prio===b.t.prio&&(x.thr>b.thr||x.thr===b.thr&&(x.t.at||0)>(b.t.at||0))) b=x; return b }
+const alGiftHit=(t,ev)=>{ const n=lc(ev.gift).trim(), id=ev.giftId==null?"":String(ev.giftId); return t.gifts.some(g=>g.id&&g.id===id||!g.id&&g.name&&lc(g.name)===n||g.id&&!id&&g.name&&lc(g.name)===n) };
+/** معرّف سلسلة الهدية (الهدايا المتكررة تصل كتحديثات لنفس السلسلة) */
+export function alStreakId(ev){ const id=String(ev.id||""); return /^gs:/.test(id)?id.replace(/:\d+$/,""):id||("u:"+((ev.user&&ev.user.id)||"?")+":"+(ev.giftId??ev.gift)) }
+/** المحرك: يرجع العناصر + الفئات التي شُغّلت (حتى لا يعمل قسم المكتبة القديم لنفس الحدث) */
+export function alTrigOnEvent(lib,st,ev,now,ctx,rates){ const T=(lib.trig||[]).filter(alTrigOk), out=[], used=new Set(); if(!T.length) return {out,used};
+ st.tf=st.tf||{}; st.tu=st.tu||{}; st.tc=st.tc||{}; st.cb=st.cb||{}; st.sk=st.sk||{}; st.fol=st.fol||{};
+ const uid=String((ev.user&&(ev.user.id||ev.user.name))||"?"), fire=(x,vars,cat)=>{ out.push(alTrigItem(x.t,vars,{id:ev.id,test:ev.test},now,lib)); used.add(cat) };
+ const once=(k)=>{ if(st.tf[k]) return false; st.tf[k]=1; return true };
+ if(ev.type==="gift"){ const love=alIsLove(lib,ev);
+  if(love){ const b=alTrigBest(T.filter(t=>t.kind==="love").map(t=>({t,thr:0}))); if(b&&once("lv:"+b.t.id+":"+alStreakId(ev))) fire(b,alVars(ev),"love"); return {out,used} }
+  const sid=alStreakId(ev), unit=+ev.diamonds>0?+ev.diamonds:(+ev.count>0&&+ev.value>0?(+ev.value)/(+ev.count):0), val=+ev.value||0, total=+ev.streakTotal||+ev.count||1;
+  const sk=st.sk[sid]||(st.sk[sid]={c0:Math.max(0,total-(+ev.count||1)),v:0,at:now}); sk.v+=val; sk.at=now;
+  const cb=st.cb[uid]&&now-st.cb[uid].at<=AL_COMBO_MS?st.cb[uid]:(st.cb[uid]={v:0,id:now.toString(36)}); const cbPrev=cb.v; cb.v+=val; cb.at=now;
+  const uPrev=st.tu[uid]||0; st.tu[uid]=uPrev+val; const cPrev=st.tc[uid]||0; st.tc[uid]=cPrev+val;
+  for(const k of Object.keys(st.sk)) if(now-st.sk[k].at>120000) delete st.sk[k]; for(const k of Object.keys(st.cb)) if(now-st.cb[k].at>AL_COMBO_MS*3) delete st.cb[k];
+  // هدية محددة: مرة واحدة لكل سلسلة — أو عند عبور العدد المطلوب (مثل 30 وردة)
+  const G=[]; for(const t of T.filter(t=>t.kind==="gift"&&alGiftHit(t,ev))){ const need=Math.max(1,t.count); if(need<=1){ if(!st.tf["g:"+t.id+":"+sid]) G.push({t,thr:1,k:"g:"+t.id+":"+sid}) } else if(sk.c0<need&&total>=need&&!st.tf["g:"+t.id+":"+sid]) G.push({t,thr:need,k:"g:"+t.id+":"+sid}) }
+  // كوينز: حسب نطاق الاحتساب
+  const C=[]; for(const t of T.filter(t=>t.kind==="coins")){ let hit=false, key="";
+   if(t.scope==="single"){ hit=unit>0&&alTrigNum(t,unit)&&!(sk.gift&&((lib.prio&&lib.prio.gvc)||"gift")!=="both"); key="c:"+t.id+":"+sid }
+   else { const [prev,cur,tag]=t.scope==="combo"?[cbPrev,cb.v,"cb"+cb.id]:t.scope==="user"?[uPrev,st.tu[uid],"u"]:[cPrev,st.tc[uid],"y"]; const thr=t.mode==="any"?0.0001:t.value; hit=prev<thr&&cur>=thr&&(t.mode!=="range"||!(t.max>0)||cur<=t.max); key="c:"+t.id+":"+uid+":"+tag }
+   if(hit&&!st.tf[key]) C.push({t,thr:t.value,k:key}) }
+  const g=alTrigBest(G), c=alTrigBest(C), gvc=(lib.prio&&lib.prio.gvc)||"gift";
+  const pick=g&&c?(gvc==="both"?[g,c]:gvc==="coins"?[c]:[g]):[g||c].filter(Boolean);
+  if(g&&pick.includes(g)) sk.gift=true; for(const x of pick){ st.tf[x.k]=1; fire(x,alVars(ev,x.t.kind==="gift"&&x.t.count>1?{gift_count:x.t.count}:{}),x.t.kind==="gift"?"gifts":"coins") }
+  if(g||c) used.add("gifts"); return {out,used} }
+ if(ev.type==="donation"){ if(!(ev.verified||ev.test)||ev.refunded) return {out,used}; const cur=String(ev.currency||"USD").toUpperCase(), M=[];
+  for(const t of T.filter(t=>t.kind==="donation")){ const a=alConvert(ev.amount,cur,t.currency,rates); if(a==null) continue; if(alTrigNum(t,a)) M.push({t,thr:t.mode==="any"?-1:alConvert(t.value,t.currency,"USD",rates)??t.value}) }
+  const b=alTrigBest(M); if(b) fire(b,alVars(ev,{donor_total:ev.donorTotal}),"don"); return {out,used} }
+ if(ev.type==="like"){ const n=Math.max(0,+ev.count||0); if(!n) return {out,used}; const total=ctx&&+ctx.totalLikes>0?+ctx.totalLikes:(st.tlk||0)+n, prev=Math.max(0,total-n); st.tlk=total; const M=[];
+  for(const t of T.filter(t=>t.kind==="likes")) if(t.value>0&&prev<t.value&&total>=t.value&&!st.tf["l:"+t.id]){ st.tf["l:"+t.id]=1; M.push({t,thr:t.value}) } // عبور عدة مستويات بدفعة واحدة ← أعلاها فقط
+  const b=alTrigBest(M); if(b) fire(b,alVars(null,{total_likes:b.t.value.toLocaleString("en-US"),goal:b.t.value}),"taps"); return {out,used} }
+ if(ev.type==="follow"){ if(st.fol[uid]) return {out,used}; st.fol[uid]=1; const b=alTrigBest(T.filter(t=>t.kind==="follow").map(t=>({t,thr:0}))); if(b) fire(b,alVars(ev),"follow"); return {out,used} }
+ if(ev.type==="subscribe"){ const b=alTrigBest(T.filter(t=>t.kind==="sub").map(t=>({t,thr:0}))); if(b&&once("s:"+(ev.id||uid+now))) fire(b,alVars(ev),"sub"); return {out,used} }
+ if(ev.type==="comment"||ev.type==="share"){ const txt=lc(ev.text||"");
+  const b=alTrigBest(T.filter(t=>t.kind==="custom"&&(ev.type==="share"?t.cmode==="share":t.cmode==="comment"&&t.kw&&txt.includes(lc(t.kw)))).map(t=>({t,thr:t.kw.length})));
+  if(b&&once("x:"+b.t.id+":"+uid+":"+(ev.type==="share"?"s":Math.floor(now/30000)))) fire(b,alVars(ev),"custom") }
+ return {out,used} }
+/** عنصر الطابور لقاعدة: الدونيشن والكوينز «كتابة فقط» بدون صورة الداعم + أولوية الطابور */
+export function alTrigItem(t,vars,base,now,lib){ const money=t.kind==="donation", coins=t.kind==="coins", txt=money||coins;
+ let v=vars; if(coins){ v={...vars}; if(v.diamonds&&!v.amount){ v.amount=Number(v.diamonds).toLocaleString("en-US"); v.currency_symbol="🪙"; v.currency="" } }
+ const sub=money?(t.show.amount?"{currency_symbol}{amount}":""):coins?(t.show.amount?"{diamonds} كوين":""):t.kind==="likes"?"{total_likes} تكبيسة":t.kind==="gift"||t.kind==="love"?"{gift_count} × {gift_name}":"";
+ const cfg={volume:t.mute?0:t.volume,enter:t.enter,exit:t.exit,title:{show:t.kind!=="likes"&&t.show.name},sub:{show:!!sub,text:sub}};
+ const prio=Math.min(99,(t.prio||0)*10+(money?Math.min(9,Math.floor(Math.log10(1+(+t.value||0))*2)):coins?Math.min(9,Math.floor(Math.log10(1+(+t.value||0)))):0));
+ const sec={donation:"don",coins:"gifts",gift:"gifts",likes:"taps",love:"love"}[t.kind]||"trig", evn={donation:"donation",coins:"gift_value",gift:"gift",likes:"like_total",follow:"follow",sub:"subscribe",love:"love",custom:t.cmode==="share"?"share":"comment"}[t.kind];
+ return {id:(base.id||"e"+now)+":trig:"+t.id,ruleId:"trig:"+t.id,alertId:t.alertId,event:evn,sec,level:t.id,vars:v,priority:prio,test:!!base.test,
+  over:{volume:t.mute?0:t.volume,sub,cfg,place:{x:t.x,y:t.y,size:t.size},...(t.dur>0?{durationSec:t.dur}:{}),...(t.sound?{sound:t.sound}:{}),...(txt?{hideAv:true,dtx:alDonTxt(t.txt||(lib&&lib.don&&lib.don.txt)),dshow:{name:t.show.name,amount:t.show.amount,msg:money&&t.show.msg}}:{}),...(t.textDelay>0?{textDelay:t.textDelay}:{})}} }
+/** تجربة قاعدة: بيانات تجريبية واضحة — لا تدخل الدعم ولا الإحصائيات ولا السبثون ولا عدادات القواعد */
+export function alTrigTest(lib,id,now,tv){ const t=(lib&&lib.trig||[]).find(x=>x.id===id); if(!t||!t.alertId) return [];
+ const sym=AL_CUR_SYM[t.currency]||t.currency, amt=t.kind==="donation"||t.kind==="coins"?(t.mode==="any"?(t.kind==="coins"?100:5):t.value||1):0;
+ const v={display_name:"تجربة — داعم",username:"test_user",platform:t.kind==="donation"?"تجربة":"TikTok"};
+ if(t.kind==="donation") Object.assign(v,{amount:alAmt(amt),currency:t.currency,currency_symbol:sym,service:"تجربة",message:"رسالة تجريبية — شكراً على البث 🌟"});
+ if(t.kind==="coins") Object.assign(v,{diamonds:String(amt),gift_name:"هدية",gift_count:"1"});
+ if(t.kind==="gift"){ const g=t.gifts[0]||{}; Object.assign(v,{gift_name:g.name||"هدية",gift_count:String(Math.max(1,t.count)),...(g.image?{gift_image:g.image}:{})}) }
+ if(t.kind==="love") Object.assign(v,{gift_name:"أحبني",gift_count:"1"}); if(t.kind==="likes") Object.assign(v,{total_likes:Number(t.value||1000).toLocaleString("en-US"),goal:String(t.value||1000)});
+ if(t.kind==="custom"&&t.cmode==="comment") v.message=t.kw||"تعليق";
+ for(const [k,x] of Object.entries(tv||{})) if(typeof x==="string"&&x&&x.length<200&&AL_VARS.includes(k)) v[k]=x;
+ const it=alTrigItem(t,v,{id:"test:"+now,test:true},now,lib); return [it] }
+/** محاكاة حدث كامل عبر محرك القواعد (للتجربة): حالة منفصلة تماماً عن البث */
+export function alTrigSim(lib,ev,now,rates,st){ return alTrigOnEvent(lib,st||{},{...ev,test:true,id:ev.id||"sim:"+now},now,{totalLikes:ev.type==="like"?+ev.total||+ev.count:0},rates).out }

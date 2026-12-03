@@ -13,7 +13,7 @@ import { sessionOnLive, sessionTick, sessionOnEvent } from "./poststats.js";
 import { actionsOnEvent, newActState, actLog } from "./actions.js";
 import { musicOnEvent, musicOp, newMusicState, defaultMusicCfg, musicSearch, musicAdd, musicNext, musicLog, musicAddedText } from "./music.js";
 import { botsOnEvent, botsTick, newBotState } from "./bots.js";
-import { alCfg, alFill, alNewState, alertsOnEvent, alertsOnLogs, alertsOnLive, alertsOnEnd, alertsManual, alLibTest, alVars } from "./alerts.js";
+import { alCfg, alFill, alNewState, alertsOnEvent, alertsOnLogs, alertsOnLive, alertsOnEnd, alertsManual, alLibTest, alVars, alTrigTest, alTrigSim } from "./alerts.js";
 import { giftStreak, glogPush } from "./giftstreak.js";
 import { modState, modApply, modPin, modCheck, modAutoState, modAutoCfg, modKey } from "./chatmod.js";
 import { chatMsgOf } from "./chat.js";
@@ -193,8 +193,12 @@ export function roomClockOp(R,m,now){
   if(m.op==="libtest"){ /* تجربة مستوى من مكتبة الأقسام: لا تمر على الدونيشن ولا الإحصائيات ولا عدادات التكبيس */
    const c=roomAlertCfg(R); if(!c) return {out:[],logs:[]}; R.ALT=R.ALT||{}; const tv=m.vars&&typeof m.vars==="object"?m.vars:{}; const items=alLibTest(c,R.ALT,String(m.sec||""),String(m.key||""),now,tv);
    return {out:items.length?[{t:"alert",items}]:[{t:"status",text:"لا يوجد مقطع مفعّل في هذا المستوى"}],logs:[]} }
+  if(m.op==="trigtest"){ const c=roomAlertCfg(R); if(!c||!c.lib) return {out:[{t:"status",text:"لا توجد قواعد أليرتات بعد"}],logs:[]}; const tv=m.vars&&typeof m.vars==="object"?m.vars:{}; const items=alTrigTest(c.lib,String(m.id||""),now,tv); return {out:items.length?[{t:"alert",items}]:[{t:"status",text:"القاعدة غير مفعّلة أو بدون أليرت"}],logs:[]} }
+  if(m.op==="trigsim"){ const c=roomAlertCfg(R); if(!c||!c.lib) return {out:[],logs:[]}; const e=m.ev&&typeof m.ev==="object"?m.ev:{}, T=["gift","donation","like","follow","subscribe","comment","share"]; if(!T.includes(e.type)) return {out:[],logs:[]};
+   const ev={type:e.type,user:{id:"test_user",name:String(e.name||"تجربة — داعم").slice(0,40)},gift:String(e.gift||"").slice(0,60),giftId:e.giftId!=null?String(e.giftId).slice(0,20):null,diamonds:Math.max(0,+e.diamonds||0),count:Math.max(1,Math.min(100000,+e.count||1)),value:Math.max(0,+e.value||0),streakTotal:Math.max(1,+e.count||1),amount:Math.max(0,+e.amount||0),currency:String(e.currency||"USD").slice(0,3).toUpperCase(),message:String(e.message||"").slice(0,200),name:String(e.name||"تجربة — داعم").slice(0,40),text:String(e.text||"").slice(0,200),total:+e.total||0,verified:true,provider:"test"};
+   if(e.type==="gift"&&!ev.value) ev.value=ev.diamonds*ev.count; const items=alTrigSim(c.lib,ev,now,c.don&&c.don.rates,{}); return {out:items.length?[{t:"alert",items}]:[{t:"status",text:"لا توجد قاعدة تنطبق على هذا الحدث"}],logs:[]} } // حالة منفصلة: لا تُحتسب كدعم ولا تكبيس ولا سبثون
   if(m.op==="fire"){ const c=roomAlertCfg(R), items=c?alertsManual(c,R.AL,m.ruleId,now):[]; return {out:items.length?[{t:"alert",items}]:[],logs:[]} }
-  if(["skip","stop","replay","pause","resume"].includes(m.op)) return {out:[{t:"alertctl",op:m.op}],logs:[]}; return {out:[],logs:[]} }
+  if(["skip","stop","replay","pause","resume","clear","mute","unmute"].includes(m.op)) return {out:[{t:"alertctl",op:m.op}],logs:[]}; return {out:[],logs:[]} }
  if(m.target==="subathon"){ logs=subathonOp(R.C.subathon,m,now); keep(R,logs); const out=[{t:"clock",C:R.C,now,logs}]; roomAlerts(R,null,logs,now,out); roomSounds(R,null,logs,now,out); return {out,logs} }
  else if(m.target==="timers"){ // إضافة/حذف/ترتيب مؤقتات
   if(m.op==="create"){ if(R.C.timers.length<30) R.C.timers.push(newTimer(m.kind||"countdown",m.config||{})) }
@@ -298,7 +302,7 @@ export function roomStats(R,platform,data,now){ const ch=data&&data.offline?stat
    تجديد العدادات = دورة احتساب جديدة للجلسة الحالية. تُصفّر قيم العرض المختارة فقط على الخادم (مصدر الحقيقة) ثم تصل لقطة كاملة لكل
    الروابط. لا يُلمس: وقت السبثون، مدة البث، الدونيشن المالي وسجله، سجل الهدايا (H)، منع التكرار (seen)، سلاسل الهدايا، الإعدادات والقوانين.
    أحداث الدورة السابقة لا تُعاد ولا تُحتسب مرتين: لا إعادة تشغيل لأي حدث، ومعرّفات الأحداث المعالجة تبقى. */
-export const RESET15_KEYS=[["likesTotal","إجمالي التكبيس"],["likers","قائمة أعلى المكبسين"],["lastLiker","آخر مكبس"],["likeStages","مراحل التكبيس"],["likeGoals","أهداف التكبيس"],["gifters","أعلى الداعمين"],["lastGifter","آخر داعم"],["lastFollower","آخر متابع"],["followsCount","عداد المتابعين الجدد أثناء البث"],["giftsCount","عداد الهدايا خلال الجلسة"],["alerts","عدادات تشغيل التنبيهات"],["giftGoals","مراحل وأهداف الدعم"],["stats","إحصائيات الجلسة الحالية"],["comments","التعليقات وأكثر المعلقين"]];
+export const RESET15_KEYS=[["likesTotal","إجمالي التكبيس"],["likers","قائمة أعلى المكبسين"],["lastLiker","آخر مكبس"],["likeStages","مراحل التكبيس"],["likeGoals","أهداف التكبيس"],["gifters","أعلى الداعمين"],["lastGifter","آخر داعم"],["lastFollower","آخر متابع"],["followsCount","عداد المتابعين الجدد أثناء البث"],["giftsCount","عداد الهدايا خلال الجلسة"],["alerts","عدادات تشغيل التنبيهات"],["alertTaps","مراحل تكبيس الأليرتات"],["alertCoins","مراحل دعم الكوينز في الأليرتات"],["giftGoals","مراحل وأهداف الدعم"],["stats","إحصائيات الجلسة الحالية"],["comments","التعليقات وأكثر المعلقين"]];
 export const RESET15_IDS=new Set(RESET15_KEYS.map(k=>k[0]));
 export const RESET15_PRESETS={likes:["likesTotal","likers","lastLiker","likeStages","likeGoals"],full:RESET15_KEYS.map(k=>k[0])};
 export const RESET15_POLICIES=[["ask","اسألني عند كل اتصال (مع التجديد عند بث جديد فعلياً)"],["new_stream","عند بدء بث جديد فعلياً فقط"],["reconnect","عند الفصل والاتصال يدوياً"],["keep","الاحتفاظ بالعدادات دائماً (تراكمي)"],["manual","التجديد اليدوي فقط"]];
@@ -325,7 +329,8 @@ export function roomCounterReset(R,now,keys,o={}){ const L=liveState(R.C), D=R.D
  if(K.has("lastFollower")){ delete C.latest.follow; D.recentFollows=[] }
  if(K.has("followsCount")){ D.tot.follows=0; const f=C.followers&&C.followers.tiktok; if(f) f.session=0 } // الرقم الكلي للمتابعين لا يُلمس — فقط عداد هذا البث
  if(K.has("giftsCount")){ D.tot.gifts=0; D.tot.giftCount=0 }
- if(K.has("alerts")&&R.AL&&typeof R.AL==="object"){ const k=R.AL; R.AL={...alNewState(),last:k.last||{},...(k.libIds?{libIds:k.libIds}:{}),...(k.seq?{seq:k.seq}:{})} } // ملفات وإعدادات الآيرتات لا تُلمس — عدادات التشغيل فقط
+ if(K.has("alerts")&&R.AL&&typeof R.AL==="object"){ const k=R.AL; R.AL={...alNewState(),last:k.last||{},...(k.libIds?{libIds:k.libIds}:{}),...(k.seq?{seq:k.seq}:{}),...(k.tu?{tu:k.tu}:{}),...(k.fol?{fol:k.fol}:{}),...(k.lgs?{lgs:k.lgs}:{})} }
+ if(!K.has("alerts")&&R.AL&&typeof R.AL==="object"){ const A=R.AL, tf=A.tf||{}; if(K.has("alertTaps")){ delete A.taps; delete A.tl; delete A.tlk; for(const x of Object.keys(tf)) if(/^l:/.test(x)) delete tf[x] } if(K.has("alertCoins")){ A.tc={}; A.cb={}; for(const x of Object.keys(tf)) if(/^c:.*:(y|cb[^:]*)$/.test(x)) delete tf[x] } } // V21: تجديد جزئي — القواعد والملفات لا تُلمس // ملفات وإعدادات الآيرتات لا تُلمس — عدادات التشغيل فقط
  if(K.has("giftGoals")){ D.giftTot={}; if(R.ACT&&R.botCfg&&Array.isArray(R.botCfg.actions)) for(const a of R.botCfg.actions){ const tr=a.trigger||{}; if(tr.type==="goal"&&tr.metric!=="likes"&&R.ACT.goalsHit) delete R.ACT.goalsHit[a.id] } }
  if(K.has("comments")){ D.comments={}; D.tot.comments=0; D.feed=[] }
  const out=[];

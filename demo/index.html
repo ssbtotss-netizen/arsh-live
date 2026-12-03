@@ -3619,8 +3619,12 @@ function roomClockOp(R,m,now){
   if(m.op==="libtest"){ /* تجربة مستوى من مكتبة الأقسام: لا تمر على الدونيشن ولا الإحصائيات ولا عدادات التكبيس */
    const c=roomAlertCfg(R); if(!c) return {out:[],logs:[]}; R.ALT=R.ALT||{}; const tv=m.vars&&typeof m.vars==="object"?m.vars:{}; const items=alLibTest(c,R.ALT,String(m.sec||""),String(m.key||""),now,tv);
    return {out:items.length?[{t:"alert",items}]:[{t:"status",text:"لا يوجد مقطع مفعّل في هذا المستوى"}],logs:[]} }
+  if(m.op==="trigtest"){ const c=roomAlertCfg(R); if(!c||!c.lib) return {out:[{t:"status",text:"لا توجد قواعد أليرتات بعد"}],logs:[]}; const tv=m.vars&&typeof m.vars==="object"?m.vars:{}; const items=alTrigTest(c.lib,String(m.id||""),now,tv); return {out:items.length?[{t:"alert",items}]:[{t:"status",text:"القاعدة غير مفعّلة أو بدون أليرت"}],logs:[]} }
+  if(m.op==="trigsim"){ const c=roomAlertCfg(R); if(!c||!c.lib) return {out:[],logs:[]}; const e=m.ev&&typeof m.ev==="object"?m.ev:{}, T=["gift","donation","like","follow","subscribe","comment","share"]; if(!T.includes(e.type)) return {out:[],logs:[]};
+   const ev={type:e.type,user:{id:"test_user",name:String(e.name||"تجربة — داعم").slice(0,40)},gift:String(e.gift||"").slice(0,60),giftId:e.giftId!=null?String(e.giftId).slice(0,20):null,diamonds:Math.max(0,+e.diamonds||0),count:Math.max(1,Math.min(100000,+e.count||1)),value:Math.max(0,+e.value||0),streakTotal:Math.max(1,+e.count||1),amount:Math.max(0,+e.amount||0),currency:String(e.currency||"USD").slice(0,3).toUpperCase(),message:String(e.message||"").slice(0,200),name:String(e.name||"تجربة — داعم").slice(0,40),text:String(e.text||"").slice(0,200),total:+e.total||0,verified:true,provider:"test"};
+   if(e.type==="gift"&&!ev.value) ev.value=ev.diamonds*ev.count; const items=alTrigSim(c.lib,ev,now,c.don&&c.don.rates,{}); return {out:items.length?[{t:"alert",items}]:[{t:"status",text:"لا توجد قاعدة تنطبق على هذا الحدث"}],logs:[]} } // حالة منفصلة: لا تُحتسب كدعم ولا تكبيس ولا سبثون
   if(m.op==="fire"){ const c=roomAlertCfg(R), items=c?alertsManual(c,R.AL,m.ruleId,now):[]; return {out:items.length?[{t:"alert",items}]:[],logs:[]} }
-  if(["skip","stop","replay","pause","resume"].includes(m.op)) return {out:[{t:"alertctl",op:m.op}],logs:[]}; return {out:[],logs:[]} }
+  if(["skip","stop","replay","pause","resume","clear","mute","unmute"].includes(m.op)) return {out:[{t:"alertctl",op:m.op}],logs:[]}; return {out:[],logs:[]} }
  if(m.target==="subathon"){ logs=subathonOp(R.C.subathon,m,now); keep(R,logs); const out=[{t:"clock",C:R.C,now,logs}]; roomAlerts(R,null,logs,now,out); roomSounds(R,null,logs,now,out); return {out,logs} }
  else if(m.target==="timers"){ // إضافة/حذف/ترتيب مؤقتات
   if(m.op==="create"){ if(R.C.timers.length<30) R.C.timers.push(newTimer(m.kind||"countdown",m.config||{})) }
@@ -3724,7 +3728,7 @@ function roomStats(R,platform,data,now){ const ch=data&&data.offline?statsOfflin
    تجديد العدادات = دورة احتساب جديدة للجلسة الحالية. تُصفّر قيم العرض المختارة فقط على الخادم (مصدر الحقيقة) ثم تصل لقطة كاملة لكل
    الروابط. لا يُلمس: وقت السبثون، مدة البث، الدونيشن المالي وسجله، سجل الهدايا (H)، منع التكرار (seen)، سلاسل الهدايا، الإعدادات والقوانين.
    أحداث الدورة السابقة لا تُعاد ولا تُحتسب مرتين: لا إعادة تشغيل لأي حدث، ومعرّفات الأحداث المعالجة تبقى. */
-const RESET15_KEYS=[["likesTotal","إجمالي التكبيس"],["likers","قائمة أعلى المكبسين"],["lastLiker","آخر مكبس"],["likeStages","مراحل التكبيس"],["likeGoals","أهداف التكبيس"],["gifters","أعلى الداعمين"],["lastGifter","آخر داعم"],["lastFollower","آخر متابع"],["followsCount","عداد المتابعين الجدد أثناء البث"],["giftsCount","عداد الهدايا خلال الجلسة"],["alerts","عدادات تشغيل التنبيهات"],["giftGoals","مراحل وأهداف الدعم"],["stats","إحصائيات الجلسة الحالية"],["comments","التعليقات وأكثر المعلقين"]];
+const RESET15_KEYS=[["likesTotal","إجمالي التكبيس"],["likers","قائمة أعلى المكبسين"],["lastLiker","آخر مكبس"],["likeStages","مراحل التكبيس"],["likeGoals","أهداف التكبيس"],["gifters","أعلى الداعمين"],["lastGifter","آخر داعم"],["lastFollower","آخر متابع"],["followsCount","عداد المتابعين الجدد أثناء البث"],["giftsCount","عداد الهدايا خلال الجلسة"],["alerts","عدادات تشغيل التنبيهات"],["alertTaps","مراحل تكبيس الأليرتات"],["alertCoins","مراحل دعم الكوينز في الأليرتات"],["giftGoals","مراحل وأهداف الدعم"],["stats","إحصائيات الجلسة الحالية"],["comments","التعليقات وأكثر المعلقين"]];
 const RESET15_IDS=new Set(RESET15_KEYS.map(k=>k[0]));
 const RESET15_PRESETS={likes:["likesTotal","likers","lastLiker","likeStages","likeGoals"],full:RESET15_KEYS.map(k=>k[0])};
 const RESET15_POLICIES=[["ask","اسألني عند كل اتصال (مع التجديد عند بث جديد فعلياً)"],["new_stream","عند بدء بث جديد فعلياً فقط"],["reconnect","عند الفصل والاتصال يدوياً"],["keep","الاحتفاظ بالعدادات دائماً (تراكمي)"],["manual","التجديد اليدوي فقط"]];
@@ -3751,7 +3755,8 @@ function roomCounterReset(R,now,keys,o={}){ const L=liveState(R.C), D=R.D, C=R.C
  if(K.has("lastFollower")){ delete C.latest.follow; D.recentFollows=[] }
  if(K.has("followsCount")){ D.tot.follows=0; const f=C.followers&&C.followers.tiktok; if(f) f.session=0 } // الرقم الكلي للمتابعين لا يُلمس — فقط عداد هذا البث
  if(K.has("giftsCount")){ D.tot.gifts=0; D.tot.giftCount=0 }
- if(K.has("alerts")&&R.AL&&typeof R.AL==="object"){ const k=R.AL; R.AL={...alNewState(),last:k.last||{},...(k.libIds?{libIds:k.libIds}:{}),...(k.seq?{seq:k.seq}:{})} } // ملفات وإعدادات الآيرتات لا تُلمس — عدادات التشغيل فقط
+ if(K.has("alerts")&&R.AL&&typeof R.AL==="object"){ const k=R.AL; R.AL={...alNewState(),last:k.last||{},...(k.libIds?{libIds:k.libIds}:{}),...(k.seq?{seq:k.seq}:{}),...(k.tu?{tu:k.tu}:{}),...(k.fol?{fol:k.fol}:{}),...(k.lgs?{lgs:k.lgs}:{})} }
+ if(!K.has("alerts")&&R.AL&&typeof R.AL==="object"){ const A=R.AL, tf=A.tf||{}; if(K.has("alertTaps")){ delete A.taps; delete A.tl; delete A.tlk; for(const x of Object.keys(tf)) if(/^l:/.test(x)) delete tf[x] } if(K.has("alertCoins")){ A.tc={}; A.cb={}; for(const x of Object.keys(tf)) if(/^c:.*:(y|cb[^:]*)$/.test(x)) delete tf[x] } } // V21: تجديد جزئي — القواعد والملفات لا تُلمس // ملفات وإعدادات الآيرتات لا تُلمس — عدادات التشغيل فقط
  if(K.has("giftGoals")){ D.giftTot={}; if(R.ACT&&R.botCfg&&Array.isArray(R.botCfg.actions)) for(const a of R.botCfg.actions){ const tr=a.trigger||{}; if(tr.type==="goal"&&tr.metric!=="likes"&&R.ACT.goalsHit) delete R.ACT.goalsHit[a.id] } }
  if(K.has("comments")){ D.comments={}; D.tot.comments=0; D.feed=[] }
  const out=[];
@@ -11200,8 +11205,8 @@ function alQueue(){ return {q:[],seen:{},played:0} }
 /** إضافة مع: منع التكرار، دمج اللايكات المتتالية لنفس المستخدم، الأولوية، حد أقصى للطول */
 function alQueuePush(Q,it,opt={}){ if(!it||!it.id) return false; if(Q.seen[it.id]) return false; Q.seen[it.id]=1; const ks=Object.keys(Q.seen); if(ks.length>3000) for(const k of ks.slice(0,1000)) delete Q.seen[k];
  if(opt.mergeLikes!==false&&it.mergeKey){ const ex=Q.q.find(x=>x.mergeKey===it.mergeKey); if(ex){ Object.assign(ex.vars,it.vars); ex.merged=(ex.merged||1)+1; return true } }
- let i=Q.q.findIndex(x=>(x.priority|0)<(it.priority|0)); if(i<0) i=Q.q.length; Q.q.splice(i,0,it);
- const max=opt.maxQueue||30; while(Q.q.length>max){ let lo=Q.q.length-1; Q.q.splice(lo,1) } return true }
+ let i=Q.q.findIndex(x=>(x.priority|0)<(it.priority|0)&&(x.jumped|0)<3); if(i<0) i=Q.q.length; for(let j=i;j<Q.q.length;j++) Q.q[j].jumped=(Q.q[j].jumped|0)+1; Q.q.splice(i,0,it); /* الأولوية تتقدّم — والتنبيه العادي لا يُتجاوز أكثر من 3 مرات */
+ const max=opt.maxQueue||30; while(Q.q.length>max){ let lo=Q.q.length-1; for(let j=Q.q.length-1;j>=0;j--) if((Q.q[j].priority|0)<(Q.q[lo].priority|0)) lo=j; Q.q.splice(lo,1) } return true }
 function alQueueNext(Q){ const it=Q.q.shift(); if(it) Q.played++; return it||null }
 
 /* ------------------------------------------------------------------ الترتيب والأقسام والشارات */
@@ -11258,7 +11263,8 @@ function alLib(raw){ raw=raw&&typeof raw==="object"?raw:{}; const lv=raw.love||{
  const don={currency:/^[A-Z]{3}$/.test(dn.currency||"")?dn.currency:"USD",levels:dl.slice(0,AL_DON_MAX_LEVELS).map((x,i)=>({...alLevel(x),id:alLvlKey(x.id)||"d"+i,label:alS(x.label,40).trim()||"مستوى "+(i+1),min:Math.max(0,alN(x.min,0)),max:Math.max(0,alN(x.max,0)),
   cur:/^[A-Z]{3}$/.test(x.cur||"")?x.cur:"" /* عملة المستوى (فارغ = عملة القسم) */,color:/^#[0-9a-f]{6}$/i.test(x.color||"")?x.color:"",fx:AL_FX.some(f=>f[0]===x.fx)?x.fx:"",sound:alS(x.sound,60)})),txt:alDonTxt(dn.txt)};
  const gifts={items:(Array.isArray(gf.items)?gf.items:[]).slice(0,60).map((x,i)=>({...alLevel(x),id:alLvlKey(x.id)||"g"+i,kind:x.kind==="value"?"value":"gift",giftId:x.giftId==null||x.giftId===""?"":String(x.giftId).slice(0,20),name:alS(x.name,60).trim(),image:/^https:\/\//.test(x.image||"")?alS(x.image,400):"",label:alS(x.label,40).trim(),min:Math.max(0,alN(x.min,0)),max:Math.max(0,alN(x.max,0))}))};
- return {v:1,love,taps,don,gifts} }
+ const trig=(Array.isArray(raw.trig)?raw.trig:[]).slice(0,300).map(alTrig), pr=raw.prio&&typeof raw.prio==="object"?raw.prio:{};
+ return {v:1,love,taps,don,gifts,trig,prio:{gvc:AL_GVC.some(x=>x[0]===pr.gvc)?pr.gvc:"gift"}} }
 /** هل الهدية هي «أحبني»؟ بالاسم الرسمي أو بمعرّف أضافه صانع المحتوى من قائمة هدايا بثه */
 function alIsLove(lib,ev){ if(!ev||ev.type!=="gift") return false; const n=lc(ev.gift).trim(), id=ev.giftId==null?"":String(ev.giftId);
  const L=lib&&lib.love&&lib.love.match||{ids:[],names:[]}; return AL_LOVE_NAMES.includes(n)||L.names.includes(n)||!!id&&L.ids.includes(id) }
@@ -11285,9 +11291,10 @@ function alLibItem(sec,key,L,clip,vars,base,now,lib){ const sh=L.show, dn=sec===
 /** المحرك: حدث حقيقي واحد ← قسم واحد ← مستوى واحد ← مقطع واحد (التكبيس: كل مستوى يُعبَر في الدفعة) */
 function alLibOnEvent(cfg,st,ev,now,ctx){ const lib=cfg.lib, out=[]; st.libIds=st.libIds||{}; st.taps=st.taps||{};
  if(ev.id){ if(st.libIds[ev.id]) return []; st.libIds[ev.id]=1; const ks=Object.keys(st.libIds); if(ks.length>4000) for(const k of ks.slice(0,1000)) delete st.libIds[k] } /* منع تكرار نفس الحدث */
- const push=(sec,key,L,vars)=>{ if(!L||!L.enabled) return; const c=alPickClip(L,st,sec+":"+key); if(c) out.push(alLibItem(sec,key,L,c,vars,{id:ev.id,test:ev.test},now,lib)) };
+ const TR=alTrigOnEvent(lib,st,ev,now,ctx,cfg.don&&cfg.don.rates); out.push(...TR.out); /* V21: قواعد الأليرتات الذكية أولاً — القسم القديم لنفس الفئة لا يعمل معها */
+ const push=(sec,key,L,vars)=>{ if(!L||!L.enabled||TR.used.has(sec)) return; const c=alPickClip(L,st,sec+":"+key); if(c) out.push(alLibItem(sec,key,L,c,vars,{id:ev.id,test:ev.test},now,lib)) };
  if(ev.type==="gift"){ if(alIsLove(lib,ev)) push("love","love",lib.love,alVars(ev)); /* أحبني لا تمر على قسم الهدايا */
-  else { const g=alGiftItem(lib,ev); if(g) push("gifts",g.id,g,alVars(ev)) } }
+  else { const g=alGiftItem(lib,ev); if(g){ st.lgs=st.lgs||{}; const k=g.id+"|"+alStreakId(ev); if(!st.lgs[k]){ st.lgs[k]=now; for(const x of Object.keys(st.lgs)) if(now-st.lgs[x]>300000) delete st.lgs[x]; push("gifts",g.id,g,alVars(ev)) } } } }
  else if(ev.type==="like"){ const n=Math.max(0,+ev.count||0); if(!n) return out; const total=ctx&&+ctx.totalLikes>0?+ctx.totalLikes:(st.tl||0)+n, prev=Math.max(0,total-n); st.tl=total;
   for(const lv of AL_TAP_LEVELS) if(prev<lv&&total>=lv&&!st.taps[lv]){ st.taps[lv]=1; push("taps",lv,lib.taps.levels[lv],alVars(null,{total_likes:lv.toLocaleString("en-US"),goal:lv})) } }
  else if(ev.type==="donation"&&(ev.verified||ev.test)&&!ev.refunded){ const D=cfg.don, cur=String(ev.currency||"").toUpperCase()||lib.don.currency;
@@ -11312,7 +11319,7 @@ function alLibFromRules(rules){ const lib=alLib({}); const R=(rules||[]).map(alR
  for(const r of R.filter(r=>r.event==="gift_value"&&r.cond.op!=="any")) lib.gifts.items.push({...alLevel({clips:[clip(r)]}),id:"m"+lib.gifts.items.length,kind:"value",giftId:"",name:"",image:"",label:r.label||r.level,min:r.cond.value,max:r.cond.op==="between"?r.cond.value2:0});
  return alLib(lib) }
 /** معرّفات الآيرتات المستخدمة في المكتبة (لصندوق OBS) */
-function alLibAlertIds(lib){ if(!lib) return []; const L=[lib.love,...Object.values(lib.taps.levels),...lib.don.levels,...lib.gifts.items]; return [...new Set(L.flatMap(x=>x.enabled?[...x.clips.filter(c=>c.enabled&&c.alertId).map(c=>c.alertId),...(x.sound?[x.sound]:[])]:[]))] }
+function alLibAlertIds(lib){ if(!lib) return []; const L=[lib.love,...Object.values(lib.taps.levels),...lib.don.levels,...lib.gifts.items]; return [...new Set([...L.flatMap(x=>x.enabled?[...x.clips.filter(c=>c.enabled&&c.alertId).map(c=>c.alertId),...(x.sound?[x.sound]:[])]:[]),...(lib.trig||[]).flatMap(t=>t.enabled&&t.alertId?[t.alertId,...(t.sound?[t.sound]:[])]:[])])] }
 
 /* ====== Donation Alert — Text Only: اسم الداعم + المبلغ + الرسالة فقط (بدون صورة) ======
    إعدادات مستقلة لكل عنصر: اللون والخط والحجم والموقع والحدود والظل والحركة ومدة الظهور، وإخفاء أي عنصر. */
@@ -11328,6 +11335,103 @@ function alDonTxt(t){ t=t&&typeof t==="object"?t:{}; const D=AL_DTX_DEF, n=(v,d,
  return {x:n(t.x,D.x,0,100),y:n(t.y,D.y,0,100),gap:n(t.gap,D.gap,0,15),maxW:n(t.maxW,D.maxW,30,100),name:el("name"),amount:el("amount"),msg:el("msg")} }
 /** نص المبلغ: الرمز قبل الرقم للعملات اللاتينية وبعده للعربية */
 function alDonAmountText(V){ if(!V||V.amount==null||V.amount==="") return ""; const sym=String(V.currency_symbol||""), cur=String(V.currency||""); if(!sym) return `${V.amount} ${cur}`.trim(); return /[\u0600-\u06FF]/.test(sym)?`${V.amount} ${sym}`:`${sym}${V.amount}` }
+
+/* ====== V21 — Smart Alerts: قواعد تشغيل مستقلة لكل أليرت (أليرت واحد ← عدة قواعد) ======
+ * كل قاعدة = أليرت + نوع حدث + شرط. مصادر الأحداث منفصلة تماماً:
+ * الدونيشن المالي ≠ كوينز تيك توك ≠ الهدايا ≠ أحبني ≠ الفولو. حدث واحد ← أليرت واحد لكل فئة (أعلى أولوية ثم أعلى حد). */
+const AL_TRIG_KINDS=[["donation","💵 دونيشن مالي","مبلغ بالدولار أو العملة المحددة"],["coins","🪙 كوينز تيك توك","عدد كوينز الدعم داخل البث"],["gift","🎁 هدية محددة","وصول هدية أو أكثر تختارها"],["likes","👆 التكبيس","الوصول لعدد تكبيسات"],["follow","➕ فولو","متابع جديد"],["sub","⭐ اشتراك","مشترك جديد"],["love","❤️ أحبني","هدية Heart Me فقط"],["custom","🧩 مخصص","كلمة في التعليق أو مشاركة البث"]];
+const AL_TRIG_KIND_IDS=AL_TRIG_KINDS.map(k=>k[0]);
+const AL_TRIG_MODES=[["min","يساوي القيمة أو أكثر"],["exact","مبلغ مطابق"],["range","ضمن نطاق"],["any","أي قيمة"]];
+const AL_DON_PRESETS=[2,5,10,20,30,40,50,100,200,300,500,1000];
+const AL_COIN_PRESETS=[1,10,50,100,500,1000,2000,5000,10000,20000,30000,50000];
+const AL_LIKE_PRESETS=[1000,5000,10000,50000,100000,500000,1000000];
+const AL_COIN_SCOPES=[["single","قيمة الهدية الواحدة"],["combo","مجموع الهدايا المتتالية (كومبو)"],["user","إجمالي دعم المستخدم خلال البث"],["cycle","إجمالي دعم المستخدم في دورة العدادات الحالية"]];
+const AL_GVC=[["gift","أليرت الهدية المحددة أولاً"],["coins","أليرت قيمة الكوينز أولاً"],["both","تشغيل الاثنين"]];
+const AL_COMBO_MS=12000;
+function alTrig(t){ t=t&&typeof t==="object"?t:{}; const pick=(v,L,d)=>L.some(x=>x[0]===v)?v:d, kind=AL_TRIG_KIND_IDS.includes(t.kind)?t.kind:"donation";
+ const sh=t.show&&typeof t.show==="object"?t.show:{};
+ return {id:alLvlKey(t.id)||"t"+Math.random().toString(36).slice(2,9),alertId:alS(t.alertId,60),enabled:t.enabled!==false,kind,label:alS(t.label,40).trim(),
+  mode:kind==="donation"||kind==="coins"?pick(t.mode,AL_TRIG_MODES,"min"):kind==="likes"?"min":"any",value:Math.max(0,alN(t.value,0)),max:Math.max(0,alN(t.max,0)),
+  currency:/^[A-Z]{3}$/.test(t.currency||"")?t.currency:"USD",scope:pick(t.scope,AL_COIN_SCOPES,"single"),
+  gifts:(Array.isArray(t.gifts)?t.gifts:[]).slice(0,30).map(g=>({id:g&&g.id!=null&&g.id!==""?String(g.id).slice(0,20):"",name:alS(g&&g.name,60).trim(),image:/^https:\/\//.test((g&&g.image)||"")?alS(g.image,400):"",coins:Math.max(0,alN(g&&g.coins,0))})).filter(g=>g.id||g.name),
+  count:Math.max(0,Math.round(alN(t.count,0))),cmode:t.cmode==="share"?"share":"comment",kw:alS(t.kw,60).trim(),prio:Math.max(0,Math.min(9,Math.round(alN(t.prio,0)))),
+  volume:Math.max(0,Math.min(1,alN(t.volume,.8))),mute:!!t.mute,size:Math.max(10,Math.min(100,alN(t.size,100))),x:Math.max(0,Math.min(100,alN(t.x,50))),y:Math.max(0,Math.min(100,alN(t.y,50))),
+  enter:pick(t.enter,AL_IN,"popIn"),exit:pick(t.exit,AL_OUT,"fadeOut"),dur:Math.max(0,Math.min(600,Math.round(alN(t.dur,0)*10)/10)),sound:alS(t.sound,60),
+  show:{name:sh.name!==false,amount:sh.amount!==false,msg:sh.msg!==false},txt:t.txt&&typeof t.txt==="object"?alDonTxt(t.txt):null,
+  textDelay:Math.max(0,Math.min(60,alN(t.textDelay,0))),at:alN(t.at,0)} }
+/** نص شرط القاعدة كما يظهر في «أليرتاتي المفعلة» */
+function alTrigText(t){ const n=v=>Number(v||0).toLocaleString("en-US"), sym=AL_CUR_SYM[t.currency]||t.currency;
+ const money=v=>/[؀-ۿ]/.test(sym)?`${n(v)} ${sym}`:`${sym}${n(v)}`;
+ if(t.kind==="donation") return t.mode==="any"?"أي دونيشن":t.mode==="exact"?`${money(t.value)} بالضبط`:t.mode==="range"?`${money(t.value)} – ${money(t.max)}`:`${money(t.value)} فأكثر`;
+ if(t.kind==="coins"){ const sc={single:"",combo:" (كومبو)",user:" (إجمالي البث)",cycle:" (الدورة الحالية)"}[t.scope]; return (t.mode==="any"?"أي دعم":t.mode==="exact"?`${n(t.value)} كوين بالضبط`:t.mode==="range"?`${n(t.value)} – ${n(t.max)} كوين`:`${n(t.value)} كوين فأكثر`)+sc }
+ if(t.kind==="gift") return (t.gifts.length?t.gifts.map(g=>g.name||("#"+g.id)).join("، "):"لم تُحدد هدية")+(t.count>1?` × ${n(t.count)}`:"");
+ if(t.kind==="likes") return `${n(t.value)} تكبيسة`; if(t.kind==="follow") return "متابع جديد"; if(t.kind==="sub") return "مشترك جديد"; if(t.kind==="love") return "هدية أحبني";
+ return t.cmode==="share"?"مشاركة البث":`تعليق فيه «${t.kw||"…"}»` }
+const alTrigOk=t=>t.enabled&&t.alertId;
+/** المطابقة الرقمية: مطابق / حد أدنى / نطاق / أي */
+function alTrigNum(t,v){ if(t.mode==="any") return v>0||t.kind!=="coins"; if(t.mode==="exact") return Math.abs(v-t.value)<0.005; if(t.mode==="range") return v>=t.value&&(!(t.max>0)||v<=t.max); return v>=t.value }
+/** اختيار قاعدة واحدة: أعلى أولوية ثم أعلى حد (عند استخدام قواعد «فأكثر» لا تُشغَّل كل المستويات) */
+function alTrigBest(L){ let b=null; for(const x of L) if(!b||x.t.prio>b.t.prio||x.t.prio===b.t.prio&&(x.thr>b.thr||x.thr===b.thr&&(x.t.at||0)>(b.t.at||0))) b=x; return b }
+const alGiftHit=(t,ev)=>{ const n=lc(ev.gift).trim(), id=ev.giftId==null?"":String(ev.giftId); return t.gifts.some(g=>g.id&&g.id===id||!g.id&&g.name&&lc(g.name)===n||g.id&&!id&&g.name&&lc(g.name)===n) };
+/** معرّف سلسلة الهدية (الهدايا المتكررة تصل كتحديثات لنفس السلسلة) */
+function alStreakId(ev){ const id=String(ev.id||""); return /^gs:/.test(id)?id.replace(/:\d+$/,""):id||("u:"+((ev.user&&ev.user.id)||"?")+":"+(ev.giftId??ev.gift)) }
+/** المحرك: يرجع العناصر + الفئات التي شُغّلت (حتى لا يعمل قسم المكتبة القديم لنفس الحدث) */
+function alTrigOnEvent(lib,st,ev,now,ctx,rates){ const T=(lib.trig||[]).filter(alTrigOk), out=[], used=new Set(); if(!T.length) return {out,used};
+ st.tf=st.tf||{}; st.tu=st.tu||{}; st.tc=st.tc||{}; st.cb=st.cb||{}; st.sk=st.sk||{}; st.fol=st.fol||{};
+ const uid=String((ev.user&&(ev.user.id||ev.user.name))||"?"), fire=(x,vars,cat)=>{ out.push(alTrigItem(x.t,vars,{id:ev.id,test:ev.test},now,lib)); used.add(cat) };
+ const once=(k)=>{ if(st.tf[k]) return false; st.tf[k]=1; return true };
+ if(ev.type==="gift"){ const love=alIsLove(lib,ev);
+  if(love){ const b=alTrigBest(T.filter(t=>t.kind==="love").map(t=>({t,thr:0}))); if(b&&once("lv:"+b.t.id+":"+alStreakId(ev))) fire(b,alVars(ev),"love"); return {out,used} }
+  const sid=alStreakId(ev), unit=+ev.diamonds>0?+ev.diamonds:(+ev.count>0&&+ev.value>0?(+ev.value)/(+ev.count):0), val=+ev.value||0, total=+ev.streakTotal||+ev.count||1;
+  const sk=st.sk[sid]||(st.sk[sid]={c0:Math.max(0,total-(+ev.count||1)),v:0,at:now}); sk.v+=val; sk.at=now;
+  const cb=st.cb[uid]&&now-st.cb[uid].at<=AL_COMBO_MS?st.cb[uid]:(st.cb[uid]={v:0,id:now.toString(36)}); const cbPrev=cb.v; cb.v+=val; cb.at=now;
+  const uPrev=st.tu[uid]||0; st.tu[uid]=uPrev+val; const cPrev=st.tc[uid]||0; st.tc[uid]=cPrev+val;
+  for(const k of Object.keys(st.sk)) if(now-st.sk[k].at>120000) delete st.sk[k]; for(const k of Object.keys(st.cb)) if(now-st.cb[k].at>AL_COMBO_MS*3) delete st.cb[k];
+  // هدية محددة: مرة واحدة لكل سلسلة — أو عند عبور العدد المطلوب (مثل 30 وردة)
+  const G=[]; for(const t of T.filter(t=>t.kind==="gift"&&alGiftHit(t,ev))){ const need=Math.max(1,t.count); if(need<=1){ if(!st.tf["g:"+t.id+":"+sid]) G.push({t,thr:1,k:"g:"+t.id+":"+sid}) } else if(sk.c0<need&&total>=need&&!st.tf["g:"+t.id+":"+sid]) G.push({t,thr:need,k:"g:"+t.id+":"+sid}) }
+  // كوينز: حسب نطاق الاحتساب
+  const C=[]; for(const t of T.filter(t=>t.kind==="coins")){ let hit=false, key="";
+   if(t.scope==="single"){ hit=unit>0&&alTrigNum(t,unit)&&!(sk.gift&&((lib.prio&&lib.prio.gvc)||"gift")!=="both"); key="c:"+t.id+":"+sid }
+   else { const [prev,cur,tag]=t.scope==="combo"?[cbPrev,cb.v,"cb"+cb.id]:t.scope==="user"?[uPrev,st.tu[uid],"u"]:[cPrev,st.tc[uid],"y"]; const thr=t.mode==="any"?0.0001:t.value; hit=prev<thr&&cur>=thr&&(t.mode!=="range"||!(t.max>0)||cur<=t.max); key="c:"+t.id+":"+uid+":"+tag }
+   if(hit&&!st.tf[key]) C.push({t,thr:t.value,k:key}) }
+  const g=alTrigBest(G), c=alTrigBest(C), gvc=(lib.prio&&lib.prio.gvc)||"gift";
+  const pick=g&&c?(gvc==="both"?[g,c]:gvc==="coins"?[c]:[g]):[g||c].filter(Boolean);
+  if(g&&pick.includes(g)) sk.gift=true; for(const x of pick){ st.tf[x.k]=1; fire(x,alVars(ev,x.t.kind==="gift"&&x.t.count>1?{gift_count:x.t.count}:{}),x.t.kind==="gift"?"gifts":"coins") }
+  if(g||c) used.add("gifts"); return {out,used} }
+ if(ev.type==="donation"){ if(!(ev.verified||ev.test)||ev.refunded) return {out,used}; const cur=String(ev.currency||"USD").toUpperCase(), M=[];
+  for(const t of T.filter(t=>t.kind==="donation")){ const a=alConvert(ev.amount,cur,t.currency,rates); if(a==null) continue; if(alTrigNum(t,a)) M.push({t,thr:t.mode==="any"?-1:alConvert(t.value,t.currency,"USD",rates)??t.value}) }
+  const b=alTrigBest(M); if(b) fire(b,alVars(ev,{donor_total:ev.donorTotal}),"don"); return {out,used} }
+ if(ev.type==="like"){ const n=Math.max(0,+ev.count||0); if(!n) return {out,used}; const total=ctx&&+ctx.totalLikes>0?+ctx.totalLikes:(st.tlk||0)+n, prev=Math.max(0,total-n); st.tlk=total; const M=[];
+  for(const t of T.filter(t=>t.kind==="likes")) if(t.value>0&&prev<t.value&&total>=t.value&&!st.tf["l:"+t.id]){ st.tf["l:"+t.id]=1; M.push({t,thr:t.value}) } // عبور عدة مستويات بدفعة واحدة ← أعلاها فقط
+  const b=alTrigBest(M); if(b) fire(b,alVars(null,{total_likes:b.t.value.toLocaleString("en-US"),goal:b.t.value}),"taps"); return {out,used} }
+ if(ev.type==="follow"){ if(st.fol[uid]) return {out,used}; st.fol[uid]=1; const b=alTrigBest(T.filter(t=>t.kind==="follow").map(t=>({t,thr:0}))); if(b) fire(b,alVars(ev),"follow"); return {out,used} }
+ if(ev.type==="subscribe"){ const b=alTrigBest(T.filter(t=>t.kind==="sub").map(t=>({t,thr:0}))); if(b&&once("s:"+(ev.id||uid+now))) fire(b,alVars(ev),"sub"); return {out,used} }
+ if(ev.type==="comment"||ev.type==="share"){ const txt=lc(ev.text||"");
+  const b=alTrigBest(T.filter(t=>t.kind==="custom"&&(ev.type==="share"?t.cmode==="share":t.cmode==="comment"&&t.kw&&txt.includes(lc(t.kw)))).map(t=>({t,thr:t.kw.length})));
+  if(b&&once("x:"+b.t.id+":"+uid+":"+(ev.type==="share"?"s":Math.floor(now/30000)))) fire(b,alVars(ev),"custom") }
+ return {out,used} }
+/** عنصر الطابور لقاعدة: الدونيشن والكوينز «كتابة فقط» بدون صورة الداعم + أولوية الطابور */
+function alTrigItem(t,vars,base,now,lib){ const money=t.kind==="donation", coins=t.kind==="coins", txt=money||coins;
+ let v=vars; if(coins){ v={...vars}; if(v.diamonds&&!v.amount){ v.amount=Number(v.diamonds).toLocaleString("en-US"); v.currency_symbol="🪙"; v.currency="" } }
+ const sub=money?(t.show.amount?"{currency_symbol}{amount}":""):coins?(t.show.amount?"{diamonds} كوين":""):t.kind==="likes"?"{total_likes} تكبيسة":t.kind==="gift"||t.kind==="love"?"{gift_count} × {gift_name}":"";
+ const cfg={volume:t.mute?0:t.volume,enter:t.enter,exit:t.exit,title:{show:t.kind!=="likes"&&t.show.name},sub:{show:!!sub,text:sub}};
+ const prio=Math.min(99,(t.prio||0)*10+(money?Math.min(9,Math.floor(Math.log10(1+(+t.value||0))*2)):coins?Math.min(9,Math.floor(Math.log10(1+(+t.value||0)))):0));
+ const sec={donation:"don",coins:"gifts",gift:"gifts",likes:"taps",love:"love"}[t.kind]||"trig", evn={donation:"donation",coins:"gift_value",gift:"gift",likes:"like_total",follow:"follow",sub:"subscribe",love:"love",custom:t.cmode==="share"?"share":"comment"}[t.kind];
+ return {id:(base.id||"e"+now)+":trig:"+t.id,ruleId:"trig:"+t.id,alertId:t.alertId,event:evn,sec,level:t.id,vars:v,priority:prio,test:!!base.test,
+  over:{volume:t.mute?0:t.volume,sub,cfg,place:{x:t.x,y:t.y,size:t.size},...(t.dur>0?{durationSec:t.dur}:{}),...(t.sound?{sound:t.sound}:{}),...(txt?{hideAv:true,dtx:alDonTxt(t.txt||(lib&&lib.don&&lib.don.txt)),dshow:{name:t.show.name,amount:t.show.amount,msg:money&&t.show.msg}}:{}),...(t.textDelay>0?{textDelay:t.textDelay}:{})}} }
+/** تجربة قاعدة: بيانات تجريبية واضحة — لا تدخل الدعم ولا الإحصائيات ولا السبثون ولا عدادات القواعد */
+function alTrigTest(lib,id,now,tv){ const t=(lib&&lib.trig||[]).find(x=>x.id===id); if(!t||!t.alertId) return [];
+ const sym=AL_CUR_SYM[t.currency]||t.currency, amt=t.kind==="donation"||t.kind==="coins"?(t.mode==="any"?(t.kind==="coins"?100:5):t.value||1):0;
+ const v={display_name:"تجربة — داعم",username:"test_user",platform:t.kind==="donation"?"تجربة":"TikTok"};
+ if(t.kind==="donation") Object.assign(v,{amount:alAmt(amt),currency:t.currency,currency_symbol:sym,service:"تجربة",message:"رسالة تجريبية — شكراً على البث 🌟"});
+ if(t.kind==="coins") Object.assign(v,{diamonds:String(amt),gift_name:"هدية",gift_count:"1"});
+ if(t.kind==="gift"){ const g=t.gifts[0]||{}; Object.assign(v,{gift_name:g.name||"هدية",gift_count:String(Math.max(1,t.count)),...(g.image?{gift_image:g.image}:{})}) }
+ if(t.kind==="love") Object.assign(v,{gift_name:"أحبني",gift_count:"1"}); if(t.kind==="likes") Object.assign(v,{total_likes:Number(t.value||1000).toLocaleString("en-US"),goal:String(t.value||1000)});
+ if(t.kind==="custom"&&t.cmode==="comment") v.message=t.kw||"تعليق";
+ for(const [k,x] of Object.entries(tv||{})) if(typeof x==="string"&&x&&x.length<200&&AL_VARS.includes(k)) v[k]=x;
+ const it=alTrigItem(t,v,{id:"test:"+now,test:true},now,lib); return [it] }
+/** محاكاة حدث كامل عبر محرك القواعد (للتجربة): حالة منفصلة تماماً عن البث */
+function alTrigSim(lib,ev,now,rates,st){ return alTrigOnEvent(lib,st||{},{...ev,test:true,id:ev.id||"sim:"+now},now,{totalLikes:ev.type==="like"?+ev.total||+ev.count:0},rates).out }
 
 /* ---- engine/sounds.js ---- */
 // مكتبة الأصوات — المحرك المشترك (الخادم يقرر، رابط OBS يشغّل)
@@ -11574,7 +11678,7 @@ Object.assign(View.prototype,{
   const only=Array.isArray(w.abEvents)&&w.abEvents.length?new Set(w.abEvents):null;
   for(const it of items||[]){ if(it.screen){ if(it.screen!==w.id) continue } else if(only&&!only.has(it.event)) continue; /* آيرت من إجراء موجّه لشاشة محددة */ if(w.abHideTest&&it.test&&!this.opts.editor) continue; alQueuePush(this.ab.Q,it,{maxQueue:+w.abMax||30,mergeLikes:w.abMerge!==false}) }
   this.aboxNext() },
- aboxCtl(op){ const A=this.ab; if(!A) return; if(op==="skip"&&A.cur) A.cur.skip=true; if(op==="stop"){ A.Q.q.length=0; if(A.cur) A.cur.skip=true } if(op==="pause") A.paused=true; if(op==="resume"){ A.paused=false; this.aboxNext() } if(op==="replay"&&A.last){ A.Q.q.unshift({...A.last,id:A.last.id+":r"+Date.now()}); this.aboxNext() } },
+ aboxCtl(op){ const A=this.ab||(this.ab={Q:alQueue(),busy:false,cur:null,last:null,paused:false}); const cur0=A=>{ const c=A.cur; if(c){ for(const k of ["audio","audio2"]) if(c[k]) c[k].muted=!!A.muted } }; if(op==="skip"&&A.cur) A.cur.skip=true; if(op==="stop"){ A.Q.q.length=0; if(A.cur) A.cur.skip=true } if(op==="pause") A.paused=true; if(op==="resume"){ A.paused=false; this.aboxNext() } if(op==="clear") A.Q.q.length=0; if(op==="mute"||op==="unmute"){ A.muted=op==="mute"; for(const m of this.el.querySelectorAll("video,audio")) m.muted=A.muted||m.dataset.abm==="1"; try{ cur0(A) }catch(e){} } if(op==="replay"&&A.last){ A.Q.q.unshift({...A.last,id:A.last.id+":r"+Date.now()}); this.aboxNext() } },
  async aboxNext(){ const A=this.ab; if(!A||A.busy||A.paused) return; const it=alQueueNext(A.Q); if(!it) return; A.busy=true; A.cur={it,skip:false};
   // حارس: آيرت تالف/مقطع لا ينتهي لا يوقف بقية الطابور (حد أعلى 3 دقائق لكل آيرت)
   const cur=A.cur; let wd; try{ await Promise.race([this.aboxPlay(it,cur),new Promise(ok=>{ wd=setTimeout(()=>{ cur.skip=true; try{ cur.audio&&cur.audio.pause(); cur.audio2&&cur.audio2.pause() }catch(e){} ok() },180000) })]) }catch(e){} clearTimeout(wd);
@@ -11589,7 +11693,7 @@ Object.assign(View.prototype,{
   let media=null, lot=null, vid=null;
   if(d.mediaUrl&&d.kind!=="audio"){
    if(d.kind==="lottie"){ media=document.createElement("div"); media.className="ab-media"; r.appendChild(media); try{ const L=await abLottie(); lot=L.loadAnimation({container:media,renderer:"svg",loop:true,autoplay:true,path:d.mediaUrl}) }catch(e){} }
-   else if(d.kind==="video"){ const v=document.createElement("video"); v.className="ab-media"+(c.fit==="cover"?" cover":""); v.src=d.mediaUrl; v.playsInline=true; vid=v; v.muted=!!(ed||this.opts.mute||!c.videoSound); v.volume=c.volume; v.crossOrigin="anonymous";
+   else if(d.kind==="video"){ const v=document.createElement("video"); v.className="ab-media"+(c.fit==="cover"?" cover":""); v.src=d.mediaUrl; v.playsInline=true; vid=v; v.dataset.abm=(ed||this.opts.mute||!c.videoSound)?"1":"0"; v.muted=!!(ed||this.opts.mute||!c.videoSound||(this.ab&&this.ab.muted)); v.volume=c.volume; if(this.ab&&this.ab.muted) v.muted=true; v.crossOrigin="anonymous";
     if(c.chroma.on){ media=this.aboxChroma(v,c); r.appendChild(media) } else { media=v; r.appendChild(v) } v.play().catch(()=>{ v.muted=true; v.play().catch(()=>{}) }) }
    else { const im=document.createElement("img"); im.className="ab-media"+(c.fit==="cover"?" cover":""); im.src=d.mediaUrl; im.alt=""; media=im; r.appendChild(im) } }
   const V=it.vars||{}, isDon=it.event==="donation";
@@ -11598,9 +11702,9 @@ Object.assign(View.prototype,{
   const texts=[]; for(const k of isDon?[]:["title","sub","msg"]){ const L=c[k]; if(!L.show) continue; const tpl=(it.over&&it.over[k])||L.text; const txt=alFill(tpl,V); if(!txt) continue; const t=document.createElement("div"); t.className="ab-tx ab-tx-"+k; t.textContent=txt; Object.assign(t.style,{left:L.x+"%",top:L.y+"%",fontSize:L.size/100*H+"px",color:L.color,fontFamily:AL_FONT_CSS[c.font]||"inherit"}); if(k==="msg") Object.assign(t.style,{whiteSpace:"normal",width:"86%",fontWeight:"700"}); r.appendChild(t); texts.push(t) }
   if(c.fx!=="none"&&!(this.opts.lowPerf)) this.aboxFx(r,c.fx,dur);
   if(it.test&&ed) r.insertAdjacentHTML("beforeend",`<div class="ab-test">تجربة</div>`);
-  if(d.audioUrl&&!ed&&!this.opts.mute){ try{ const a=new Audio(d.audioUrl); a.volume=it.over&&it.over.volume!=null?it.over.volume:c.volume; cur.audio=a; setTimeout(()=>{ if(!cur.skip) a.play().catch(()=>{}) },c.audioDelay) }catch(e){} }
+  if(d.audioUrl&&!ed&&!this.opts.mute){ try{ const a=new Audio(d.audioUrl); a.volume=it.over&&it.over.volume!=null?it.over.volume:c.volume; if(this.ab&&this.ab.muted) a.muted=true; cur.audio=a; setTimeout(()=>{ if(!cur.skip) a.play().catch(()=>{}) },c.audioDelay) }catch(e){} }
   /* صوت خاص بمستوى الدونيشن (مقطع صوتي من مكتبتك) — يُشغَّل مع المقطع */
-  const snd=it.over&&it.over.sound&&AB_DEFS[it.over.sound]; if(snd&&!ed&&!this.opts.mute){ const su=snd.audioUrl||snd.mediaUrl; if(su){ try{ const a2=new Audio(su); a2.volume=it.over.volume!=null?it.over.volume:c.volume; cur.audio2=a2; setTimeout(()=>{ if(!cur.skip) a2.play().catch(()=>{}) },150) }catch(e){} } }
+  const snd=it.over&&it.over.sound&&AB_DEFS[it.over.sound]; if(snd&&!ed&&!this.opts.mute){ const su=snd.audioUrl||snd.mediaUrl; if(su){ try{ const a2=new Audio(su); a2.volume=it.over.volume!=null?it.over.volume:c.volume; if(this.ab&&this.ab.muted) a2.muted=true; cur.audio2=a2; setTimeout(()=>{ if(!cur.skip) a2.play().catch(()=>{}) },150) }catch(e){} } }
   texts.forEach((t,i)=>{ try{ t.animate((AB_IN_KF[c.textEnter]||AB_IN_KF.rise).map(f=>({...f,transform:"translate(-50%,-50%) "+(f.transform&&f.transform!=="none"?f.transform:"")})),{duration:600/c.speed,delay:(250+i*180)/c.speed,easing:"cubic-bezier(.2,.9,.3,1)",fill:"backwards"}) }catch(e){} });
   await r.animate(AB_IN_KF[c.enter]||AB_IN_KF.popIn,{duration:650/c.speed,easing:"cubic-bezier(.2,.9,.3,1)",fill:"backwards"}).finished.catch(()=>{});
   // لا يُقطع المقطع: يبقى الآيرت حتى تنتهي المدة المحددة وحتى ينتهي الفيديو/الصوت نفسه
@@ -13192,6 +13296,225 @@ function s14Guide(platId, cv, sc) {
   return { plat: p, ratio, steps, rows, text };
 }
 function s14Gcd(a, b) { a = Math.round(a); b = Math.round(b); while (b) [a, b] = [b, a % b]; return a || 1; }
+
+/* ---- engine/recap20.js ---- */
+// ====== V20 — Fantastic Stream Recap & Appreciation Studio: محرك البوستر (Canvas) ======
+// يرسم بوستر نهاية البث من تقرير الجلسة الحقيقي (buildReport) — لا أرقام مخترعة: أي قسم بلا بيانات يُخفى.
+// كل تصميم له تكوين مختلف (موضع الصورة، طريقة الدمج، خط الاسم، شكل القوائم، الخلفية) وليس تغيير ألوان فقط.
+// الرسم على Canvas حتى يكون ملف PNG/JPG المُصدَّر مطابقاً تماماً للمعاينة (خطوط عربية، صور، خلفيات).
+
+const RC_SIZES = [["tiktok", "ستوري تيك توك", 1080, 1920], ["insta", "ستوري إنستقرام", 1080, 1920], ["snap", "سناب شات", 1080, 1920], ["portrait", "منشور إنستقرام عمودي", 1080, 1350], ["square", "منشور مربع", 1080, 1080], ["wide", "تصميم أفقي", 1920, 1080]];
+const RC_THANKS = ["شكراً لدعمكم", "أنتم سر النجاح", "شكراً لكل من كان معنا", "ما قصرتوا يا أساطير", "أبطال بث اليوم", "شكراً من القلب", "أنتم أساس هذا الإنجاز", "ليلة جميلة بوجودكم", "دعمكم يصنع الفرق"];
+const RC_FONTS = { amiri: "'Amiri'", cinzel: "'Cinzel','Amiri'", alex: "'Alexandria','Readex Pro'", readex: "'Readex Pro','Alexandria'", changa: "'Changa','Readex Pro'", plex: "'IBM Plex Sans Arabic','Readex Pro'", oswald: "'Oswald','Changa'" };
+const rc_FB = ",system-ui,Tahoma,Arial,sans-serif,'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji'";
+const rc_font = (w, px, f) => `${w} ${Math.round(px)}px ${RC_FONTS[f] || RC_FONTS.readex}${rc_FB}`;
+const rc_num = (v) => Math.round(+v || 0).toLocaleString("en-US");
+const rc_durTxt = (ms) => { const m = Math.round((ms || 0) / 60000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60; return [d ? d + " يوم" : "", h ? h + " ساعة" : "", mm ? mm + " دقيقة" : ""].filter(Boolean).join(" و ") || "أقل من دقيقة"; };
+const rc_dateTxt = (t) => { try { return new Date(t).toLocaleDateString("ar-SA-u-nu-latn-ca-gregory", { year: "numeric", month: "long", day: "numeric" }); } catch (_) { return new Date(t).toISOString().slice(0, 10); } };
+
+/* ---------- أدوات رسم ---------- */
+function rc_rr(x, X, Y, W, H, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + W, Y, X + W, Y + H, r); x.arcTo(X + W, Y + H, X, Y + H, r); x.arcTo(X, Y + H, X, Y, r); x.arcTo(X, Y, X + W, Y, r); x.closePath(); }
+function rc_lg(x, x0, y0, x1, y1, stops) { const g = x.createLinearGradient(x0, y0, x1, y1); stops.forEach(([o, c]) => g.addColorStop(o, c)); return g; }
+function rc_rg(x, cx, cy, r0, r1, stops) { const g = x.createRadialGradient(cx, cy, r0, cx, cy, r1); stops.forEach(([o, c]) => g.addColorStop(o, c)); return g; }
+function rc_seeded(s) { let a = s >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function rc_fitText(x, txt, maxW, px, w, f, min = 0.5) { let s = px; x.font = rc_font(w, s, f); while (x.measureText(txt).width > maxW && s > px * min) { s *= 0.94; x.font = rc_font(w, s, f); } if (x.measureText(txt).width > maxW) { let t = txt; while (t.length > 2 && x.measureText(t + "…").width > maxW) t = t.slice(0, -1); return { t: t + "…", s }; } return { t: txt, s }; }
+function rc_cover(x, img, X, Y, W, H, fx = 0.5, fy = 0.35, zoom = 1) { const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height; if (!iw || !ih) return; const sc = Math.max(W / iw, H / ih) * zoom, w = iw * sc, h = ih * sc; x.drawImage(img, X + (W - w) * fx, Y + (H - h) * fy, w, h); }
+
+/* ---------- خلفيات فنية (إجرائية أصلية) ---------- */
+const rc_BG = {
+  marble(x, W, H, o) { const r = rc_seeded(o.seed || 7); x.fillStyle = rc_lg(x, 0, 0, W, H, [[0, o.c0], [0.55, o.c1], [1, o.c0]]); x.fillRect(0, 0, W, H);
+    for (let k = 0; k < 9; k++) { let px = r() * W, py = -40; x.beginPath(); x.moveTo(px, py); const steps = 26; for (let i = 0; i < steps; i++) { px += (r() - 0.45) * W * 0.09; py += H / steps * (0.8 + r() * 0.5); x.lineTo(px, py); }
+      x.strokeStyle = o.vein.replace("A", (0.12 + r() * 0.28).toFixed(2)); x.lineWidth = 0.6 + r() * (k < 3 ? 3.2 : 1.4); x.shadowColor = o.vein.replace("A", "0.5"); x.shadowBlur = k < 3 ? 14 : 4; x.stroke(); }
+    x.shadowBlur = 0; x.fillStyle = rc_rg(x, W * 0.5, H * 0.18, 0, W * 0.95, [[0, "rgba(255,255,255,.06)"], [1, "rgba(0,0,0,.55)"]]); x.fillRect(0, 0, W, H); },
+  silk(x, W, H, o) { x.fillStyle = rc_lg(x, 0, 0, 0, H, [[0, o.c0], [1, o.c1]]); x.fillRect(0, 0, W, H);
+    for (let i = 0; i < 7; i++) { const y0 = H * (0.08 + i * 0.14), a = H * (0.06 + (i % 3) * 0.02); x.beginPath(); x.moveTo(-50, y0); x.bezierCurveTo(W * 0.3, y0 - a * 2, W * 0.6, y0 + a * 2.4, W + 50, y0 - a); x.lineTo(W + 50, y0 - a + H * 0.09); x.bezierCurveTo(W * 0.6, y0 + a * 2.4 + H * 0.09, W * 0.3, y0 - a * 2 + H * 0.11, -50, y0 + H * 0.1); x.closePath();
+      x.fillStyle = rc_lg(x, 0, y0 - a, 0, y0 + H * 0.12, [[0, "rgba(0,0,0,0)"], [0.45, o.sheen.replace("A", (0.18 + (i % 2) * 0.12).toFixed(2))], [0.55, "rgba(255,255,255," + (0.05 + (i % 2) * 0.06) + ")"], [1, "rgba(0,0,0,0)"]]); x.fill(); }
+    x.fillStyle = rc_rg(x, W / 2, H * 0.4, W * 0.2, W * 1.1, [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,.6)"]]); x.fillRect(0, 0, W, H); },
+  brushed(x, W, H, o) { x.fillStyle = rc_lg(x, 0, 0, W, 0, [[0, o.c0], [0.3, o.c1], [0.55, o.c0], [0.8, o.c1], [1, o.c0]]); x.fillRect(0, 0, W, H); const r = rc_seeded(3);
+    for (let i = 0; i < H; i += 2) { x.fillStyle = `rgba(255,255,255,${(r() * 0.05).toFixed(3)})`; x.fillRect(0, i, W, 1); }
+    x.fillStyle = rc_lg(x, 0, 0, W, H, [[0, "rgba(255,255,255,.18)"], [0.4, "rgba(255,255,255,0)"], [0.6, "rgba(0,0,0,.15)"], [1, "rgba(0,0,0,.45)"]]); x.fillRect(0, 0, W, H); },
+  crystal(x, W, H, o) { x.fillStyle = rc_lg(x, 0, 0, 0, H, [[0, o.c0], [1, o.c1]]); x.fillRect(0, 0, W, H); const r = rc_seeded(11);
+    for (let i = 0; i < 46; i++) { const cx = r() * W, cy = H * (0.55 + r() * 0.5), s = W * (0.05 + r() * 0.16); x.beginPath(); const n = 5 + Math.floor(r() * 3); for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2 + r() * 0.5, rad = s * (0.5 + r() * 0.6); x.lineTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad * 1.6); } x.closePath();
+      x.fillStyle = rc_lg(x, cx - s, cy - s, cx + s, cy + s, [[0, o.hi.replace("A", (0.05 + r() * 0.25).toFixed(2))], [0.5, o.mid.replace("A", (0.1 + r() * 0.2).toFixed(2))], [1, "rgba(0,0,0,.25)"]]); x.fill(); x.strokeStyle = o.hi.replace("A", "0.35"); x.lineWidth = 1.2; x.stroke(); }
+    for (let i = 0; i < 70; i++) { const px = r() * W, py = r() * H * 0.9, s = r() * 3 + 0.6; x.fillStyle = `rgba(255,255,255,${(0.3 + r() * 0.6).toFixed(2)})`; x.beginPath(); x.arc(px, py, s, 0, 7); x.fill(); } },
+  velvet(x, W, H, o) { x.fillStyle = rc_rg(x, W * 0.5, H * 0.3, 0, H * 0.9, [[0, o.c1], [1, o.c0]]); x.fillRect(0, 0, W, H);
+    for (let i = 0; i < 9; i++) { const cx = W * (i / 8); x.fillStyle = rc_lg(x, cx - W * 0.07, 0, cx + W * 0.07, 0, [[0, "rgba(0,0,0,0)"], [0.5, i % 2 ? "rgba(255,255,255,.05)" : "rgba(0,0,0,.28)"], [1, "rgba(0,0,0,0)"]]); x.fillRect(cx - W * 0.07, 0, W * 0.14, H); }
+    x.globalAlpha = 0.07; x.strokeStyle = o.gold; x.lineWidth = 2; for (let yy = 0; yy < H; yy += W * 0.16) for (let xx = (yy / (W * 0.16)) % 2 ? W * 0.08 : 0; xx < W; xx += W * 0.16) { x.beginPath(); x.ellipse(xx, yy, W * 0.035, W * 0.06, 0, 0, 7); x.stroke(); x.beginPath(); x.ellipse(xx, yy, W * 0.06, W * 0.035, 0, 0, 7); x.stroke(); } x.globalAlpha = 1; },
+  waves(x, W, H, o) { x.fillStyle = rc_lg(x, 0, 0, 0, H, [[0, o.c0], [0.55, o.c1], [1, o.c2]]); x.fillRect(0, 0, W, H);
+    for (let i = 0; i < 5; i++) { x.fillStyle = `rgba(160,210,255,${0.05 + i * 0.012})`; x.beginPath(); x.moveTo(W * (0.15 + i * 0.16), 0); x.lineTo(W * (0.05 + i * 0.16), H * 0.7); x.lineTo(W * (0.12 + i * 0.16), H * 0.7); x.lineTo(W * (0.2 + i * 0.16), 0); x.fill(); }
+    for (let l = 0; l < 6; l++) { const y0 = H * (0.72 + l * 0.05); x.beginPath(); x.moveTo(0, H); for (let xx = 0; xx <= W + 20; xx += 20) x.lineTo(xx, y0 + Math.sin(xx / (W * 0.09) + l * 1.3) * H * 0.012 + Math.sin(xx / (W * 0.031) + l) * H * 0.004); x.lineTo(W, H); x.closePath();
+      x.fillStyle = rc_lg(x, 0, y0 - H * 0.02, 0, H, [[0, `rgba(${o.wave},${0.28 + l * 0.08})`], [1, "rgba(0,8,20,.95)"]]); x.fill(); x.strokeStyle = `rgba(220,245,255,${0.35 - l * 0.04})`; x.lineWidth = 1.5; x.stroke(); } },
+  pearl(x, W, H, o) { x.fillStyle = rc_lg(x, 0, 0, W, H, [[0, "#fbf7f1"], [0.5, "#efe6da"], [1, "#f8f2ea"]]); x.fillRect(0, 0, W, H); const r = rc_seeded(5);
+    for (let k = 0; k < 7; k++) { let px = r() * W, py = -20; x.beginPath(); x.moveTo(px, py); for (let i = 0; i < 22; i++) { px += (r() - 0.5) * W * 0.08; py += H / 22; x.lineTo(px, py); } x.strokeStyle = k < 2 ? "rgba(196,154,72,.55)" : "rgba(120,110,100,.16)"; x.lineWidth = k < 2 ? 2.2 : 1; x.stroke(); }
+    for (let i = 0; i < 28; i++) { const px = r() * W, py = r() < 0.5 ? r() * H * 0.12 : H * (0.9 + r() * 0.1), s = W * (0.008 + r() * 0.012); x.fillStyle = rc_rg(x, px - s * 0.3, py - s * 0.3, 0, s, [[0, "#fff"], [0.6, "#ece4dc"], [1, "#c9bdb0"]]); x.beginPath(); x.arc(px, py, s, 0, 7); x.fill(); } },
+  tech(x, W, H, o) { x.fillStyle = rc_lg(x, 0, 0, W, H, [[0, "#05070d"], [0.5, "#0b1222"], [1, "#05070d"]]); x.fillRect(0, 0, W, H);
+    x.strokeStyle = "rgba(0,229,255,.07)"; x.lineWidth = 1; const s = W * 0.045; for (let yy = 0; yy < H + s; yy += s * 0.87) for (let xx = (Math.round(yy / (s * 0.87)) % 2) * s / 2; xx < W + s; xx += s) { x.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 3 * k + Math.PI / 6; x.lineTo(xx + Math.cos(a) * s * 0.5, yy + Math.sin(a) * s * 0.5); } x.closePath(); x.stroke(); }
+    x.fillStyle = rc_lg(x, 0, 0, W, 0, [[0, "rgba(255,0,110,.0)"], [0.5, "rgba(255,0,110,.10)"], [1, "rgba(0,229,255,.0)"]]); x.save(); x.translate(W / 2, H * 0.55); x.rotate(-0.35); x.fillRect(-W, -H * 0.04, W * 2, H * 0.08); x.restore();
+    x.fillStyle = rc_rg(x, W / 2, H * 0.25, 0, W, [[0, "rgba(0,229,255,.12)"], [1, "rgba(0,0,0,.5)"]]); x.fillRect(0, 0, W, H); },
+  signature(x, W, H, o) { x.fillStyle = rc_lg(x, 0, 0, W, H, [[0, "#070a1c"], [0.5, "#150a33"], [1, "#0a0618"]]); x.fillRect(0, 0, W, H);
+    const rib = (y, a, c1, c2, w) => { x.beginPath(); x.moveTo(-60, y); x.bezierCurveTo(W * 0.25, y - a, W * 0.7, y + a * 1.4, W + 60, y - a * 0.4); x.lineWidth = w; x.strokeStyle = rc_lg(x, 0, 0, W, 0, [[0, "rgba(0,0,0,0)"], [0.3, c1], [0.7, c2], [1, "rgba(0,0,0,0)"]]); x.shadowColor = c2; x.shadowBlur = w * 1.5; x.stroke(); x.shadowBlur = 0; };
+    rib(H * 0.36, H * 0.08, "rgba(124,92,255,.55)", "rgba(255,45,111,.55)", H * 0.012); rib(H * 0.4, H * 0.06, "rgba(255,45,111,.3)", "rgba(124,92,255,.35)", H * 0.005); rib(H * 0.93, -H * 0.05, "rgba(124,92,255,.4)", "rgba(255,180,60,.35)", H * 0.007);
+    x.fillStyle = rc_rg(x, W / 2, H * 0.2, 0, W, [[0, "rgba(124,92,255,.22)"], [1, "rgba(0,0,0,0)"]]); x.fillRect(0, 0, W, H); },
+  butterflies(x, W, H, o) { x.fillStyle = rc_lg(x, 0, 0, W, H, [[0, "#1b1530"], [0.5, "#2b2148"], [1, "#130f24"]]); x.fillRect(0, 0, W, H); const r = rc_seeded(21);
+    x.fillStyle = rc_rg(x, W * 0.5, H * 0.22, 0, W * 0.8, [[0, "rgba(210,190,255,.25)"], [1, "rgba(0,0,0,0)"]]); x.fillRect(0, 0, W, H);
+    for (let i = 0; i < 9; i++) { const cx = r() < 0.5 ? r() * W * 0.22 + W * 0.02 : W * 0.76 + r() * W * 0.2, cy = H * (0.05 + r() * 0.5), s = W * (0.03 + r() * 0.04), rot = (r() - 0.5) * 0.9; bfly(x, cx, cy, s, rot, `rgba(${200 + Math.round(r() * 55)},${190 + Math.round(r() * 50)},255,${(0.35 + r() * 0.4).toFixed(2)})`); }
+    for (let i = 0; i < 80; i++) { x.fillStyle = `rgba(255,255,255,${(r() * 0.5).toFixed(2)})`; x.beginPath(); x.arc(r() * W, r() * H, r() * 2.2, 0, 7); x.fill(); } },
+};
+/** فراشة كريستالية ناعمة (رسم متجهي أصلي) */
+function bfly(x, cx, cy, s, rot, col) { x.save(); x.translate(cx, cy); x.rotate(rot); x.globalCompositeOperation = "lighter";
+  const wing = (sx, top) => { x.beginPath(); x.moveTo(0, 0); top ? x.bezierCurveTo(sx * s * 1.1, -s * 1.3, sx * s * 1.6, -s * 0.2, sx * s * 0.2, s * 0.1) : x.bezierCurveTo(sx * s * 0.9, s * 0.2, sx * s * 1.0, s * 1.1, sx * s * 0.1, s * 0.5); x.closePath(); x.fillStyle = rc_rg(x, sx * s * 0.5, top ? -s * 0.4 : s * 0.4, 0, s * 1.2, [[0, col], [1, "rgba(255,255,255,0)"]]); x.fill(); x.strokeStyle = "rgba(255,255,255,.35)"; x.lineWidth = 0.8; x.stroke(); };
+  wing(1, 1); wing(-1, 1); wing(1, 0); wing(-1, 0); x.globalCompositeOperation = "source-over"; x.fillStyle = "rgba(255,255,255,.7)"; x.fillRect(-s * 0.03, -s * 0.35, s * 0.06, s * 0.9); x.restore(); }
+
+/* ---------- الخطوط الفنية للاسم ---------- */
+const rc_NAME = {
+  gold: (x, t, X, Y, s, f) => { x.font = rc_font(700, s, f); x.fillStyle = "rgba(0,0,0,.55)"; x.fillText(t, X, Y + s * 0.05); x.fillStyle = rc_lg(x, 0, Y - s * 0.8, 0, Y + s * 0.1, [[0, "#fff6d2"], [0.35, "#f6d27a"], [0.55, "#b8862a"], [0.6, "#7a520b"], [0.8, "#e8b947"], [1, "#fff3c4"]]); x.fillText(t, X, Y); },
+  silver: (x, t, X, Y, s, f) => { x.font = rc_font(800, s, f); for (let i = 6; i > 0; i--) { x.fillStyle = `rgba(20,24,32,${0.12 + i * 0.05})`; x.fillText(t, X, Y + i * s * 0.012); } x.fillStyle = rc_lg(x, 0, Y - s * 0.8, 0, Y + s * 0.1, [[0, "#ffffff"], [0.4, "#dfe5ee"], [0.52, "#8e97ab"], [0.6, "#c9d0de"], [1, "#ffffff"]]); x.fillText(t, X, Y); },
+  crystal: (x, t, X, Y, s, f) => { x.font = rc_font(700, s, f); x.shadowColor = "rgba(140,210,255,.9)"; x.shadowBlur = s * 0.25; x.fillStyle = rc_lg(x, X - s * 3, 0, X + s * 3, 0, [[0, "rgba(255,255,255,.95)"], [0.4, "rgba(170,225,255,.75)"], [0.6, "rgba(255,255,255,.9)"], [1, "rgba(200,190,255,.8)"]]); x.fillText(t, X, Y); x.shadowBlur = 0; x.lineWidth = Math.max(1, s * 0.02); x.strokeStyle = "rgba(255,255,255,.9)"; x.strokeText(t, X, Y); },
+  royal: (x, t, X, Y, s, f) => { x.font = rc_font(700, s, "amiri"); x.fillStyle = "rgba(0,0,0,.5)"; x.fillText(t, X, Y + s * 0.04); x.fillStyle = rc_lg(x, 0, Y - s, 0, Y, [[0, "#fff1c4"], [0.5, "#e9b949"], [1, "#a8741a"]]); x.fillText(t, X, Y); },
+  bold3d: (x, t, X, Y, s, f, c) => { x.font = rc_font(900, s, f || "changa"); for (let i = 8; i > 0; i--) { x.fillStyle = i > 6 ? "rgba(0,0,0,.6)" : (c && c.deep) || "#7a0d3a"; x.fillText(t, X + i * s * 0.008, Y + i * s * 0.01); } x.fillStyle = rc_lg(x, 0, Y - s * 0.8, 0, Y, [[0, "#ffffff"], [1, (c && c.top) || "#ffd1e2"]]); x.fillText(t, X, Y); },
+  outline: (x, t, X, Y, s, f, c) => { x.font = rc_font(800, s, f); x.lineWidth = s * 0.035; x.strokeStyle = (c && c.line) || "#e8c46a"; x.strokeText(t, X, Y); x.fillStyle = "rgba(255,255,255,.06)"; x.fillText(t, X, Y); },
+  plain: (x, t, X, Y, s, f, c) => { x.font = rc_font(800, s, f); x.fillStyle = (c && c.col) || "#fff"; x.fillText(t, X, Y); },
+  neon: (x, t, X, Y, s, f) => { x.font = rc_font(900, s, f || "oswald"); x.shadowColor = "#00e5ff"; x.shadowBlur = s * 0.35; x.fillStyle = "#e9fdff"; x.fillText(t, X, Y); x.shadowColor = "#ff006e"; x.shadowBlur = s * 0.15; x.fillText(t, X, Y); x.shadowBlur = 0; },
+  dark: (x, t, X, Y, s, f) => { x.font = rc_font(700, s, f); x.fillStyle = rc_lg(x, 0, Y - s, 0, Y, [[0, "#3a2a14"], [1, "#1c140a"]]); x.fillText(t, X, Y); },
+  brand: (x, t, X, Y, s, f) => { x.font = rc_font(900, s, f); x.shadowColor = "rgba(255,45,111,.55)"; x.shadowBlur = s * 0.3; x.fillStyle = rc_lg(x, X - s * 3, 0, X + s * 3, 0, [[0, "#ffffff"], [0.5, "#ffd6e6"], [1, "#d9ccff"]]); x.fillText(t, X, Y); x.shadowBlur = 0; },
+};
+const RC_NAME_STYLES = [["gold", "ذهبية فاخرة"], ["silver", "فضية معدنية"], ["crystal", "كريستالية"], ["royal", "عربية ملكية"], ["bold3d", "عريضة ثلاثية الأبعاد"], ["outline", "شفافة بحدود أنيقة"], ["plain", "بسيطة"], ["neon", "ألعاب مضيئة"], ["brand", "هوية بطوط"]];
+
+/* ---------- العشرة الأولى (نماذج للمراجعة) ---------- */
+const RC_DESIGNS = [
+  { id: "rc_marbleWine", n: 1, grp: "Black Luxury", name: "رخام أسود عنابي", bg: ["marble", { c0: "#0a0708", c1: "#1d1215", vein: "rgba(150,40,60,A)", seed: 9 }], photo: "fadeTop", nameS: "gold", nameF: "cinzel", tone: { tx: "#f4ece6", mut: "rgba(244,236,230,.6)", acc: "#c9a24a", acc2: "#8a2236", panel: "rgba(20,10,12,.55)", line: "rgba(201,162,74,.35)" }, list: "plaque", cols: 2 },
+  { id: "rc_silkGold", comp: "rc_podium", n: 2, grp: "Royal Gold", name: "حرير أسود وذهبي", bg: ["silk", { c0: "#050403", c1: "#140e05", sheen: "rgba(230,180,80,A)" }], photo: "arch", nameS: "gold", nameF: "amiri", tone: { tx: "#fff6e0", mut: "rgba(255,240,210,.62)", acc: "#e8b53c", acc2: "#fff1b8", panel: "rgba(0,0,0,.35)", line: "rgba(232,181,60,.45)" }, list: "hairline", cols: 2 },
+  { id: "rc_platinum", n: 3, grp: "Royal Silver", name: "فضي بلاتيني", bg: ["brushed", { c0: "#1a1d23", c1: "#2c313b" }], photo: "hex", nameS: "silver", nameF: "alex", tone: { tx: "#f2f5fa", mut: "rgba(230,236,245,.62)", acc: "#d9dde3", acc2: "#9aa3b5", panel: "rgba(255,255,255,.06)", line: "rgba(220,228,240,.3)" }, list: "cards", cols: 2 },
+  { id: "rc_crystalBlue", n: 4, grp: "Crystal", name: "كريستال أزرق", bg: ["crystal", { c0: "#020a1c", c1: "#06204a", hi: "rgba(170,225,255,A)", mid: "rgba(60,130,255,A)" }], photo: "behind", nameS: "crystal", nameF: "alex", tone: { tx: "#eef8ff", mut: "rgba(220,240,255,.65)", acc: "#8fd3ff", acc2: "#3b82f6", panel: "rgba(120,190,255,.08)", line: "rgba(160,220,255,.35)" }, list: "glass", cols: 2 },
+  { id: "rc_velvet", comp: "rc_podium", n: 5, grp: "Black Luxury", name: "مخمل ملكي", bg: ["velvet", { c0: "#14040c", c1: "#4a0b26", gold: "#e8b53c" }], photo: "oval", nameS: "royal", nameF: "amiri", tone: { tx: "#fff1e6", mut: "rgba(255,230,210,.6)", acc: "#e8b53c", acc2: "#b3123f", panel: "rgba(0,0,0,.3)", line: "rgba(232,181,60,.4)" }, list: "rc_laurel", cols: 2 },
+  { id: "rc_cineWave", n: 6, grp: "Ocean", name: "موج سينمائي", bg: ["waves", { c0: "#01060f", c1: "#062a4a", c2: "#020812", wave: "40,140,220" }], photo: "fullBleed", nameS: "plain", nameF: "oswald", tone: { tx: "#ffffff", mut: "rgba(220,240,255,.7)", acc: "#7dd3fc", acc2: "#0ea5e9", panel: "rgba(2,20,40,.5)", line: "rgba(125,211,252,.35)" }, list: "ticket", cols: 2 },
+  { id: "rc_butterfly", n: 7, grp: "Soft Luxury", name: "فراشات كريستالية", bg: ["butterflies", {}], photo: "soft", nameS: "crystal", nameF: "alex", tone: { tx: "#f6f0ff", mut: "rgba(235,225,255,.65)", acc: "#d6c2ff", acc2: "#ff9ccf", panel: "rgba(255,255,255,.07)", line: "rgba(214,194,255,.35)" }, list: "pill", cols: 2 },
+  { id: "rc_pearl", n: 8, grp: "Soft Luxury", name: "لؤلؤ أبيض", bg: ["pearl", {}], photo: "arch", nameS: "dark", nameF: "amiri", light: true, tone: { tx: "#2a2016", mut: "rgba(42,32,22,.6)", acc: "#b8862a", acc2: "#8a6a3a", panel: "rgba(255,255,255,.55)", line: "rgba(184,134,42,.35)" }, list: "hairline", cols: 2 },
+  { id: "rc_gaming", comp: "side", n: 9, grp: "Gaming Elite", name: "ألعاب احترافي", bg: ["tech", {}], photo: "slash", nameS: "neon", nameF: "oswald", tone: { tx: "#e9fdff", mut: "rgba(200,240,255,.62)", acc: "#00e5ff", acc2: "#ff006e", panel: "rgba(0,229,255,.06)", line: "rgba(0,229,255,.35)" }, list: "score", cols: 2 },
+  { id: "rc_signature", comp: "side", n: 10, grp: "B6O6 Signature", name: "توقيع بطوط ستريم", bg: ["signature", {}], photo: "ring", nameS: "brand", nameF: "alex", tone: { tx: "#ffffff", mut: "rgba(235,225,255,.68)", acc: "#ff2d6f", acc2: "#7c5cff", panel: "rgba(255,255,255,.06)", line: "rgba(255,45,111,.35)" }, list: "brand", cols: 2 },
+];
+const RC_BY_ID = Object.fromEntries(RC_DESIGNS.map((d) => [d.id, d]));
+function rcDefaults() { return { design: "rc_marbleWine", size: "tiktok", name: "", thanks: RC_THANKS[0], topSup: 5, topLike: 5, showAmount: true, showDate: true, showDur: true, showTotals: true, showAvatars: true, nameStyle: "", photoMode: "", photoZoom: 1, photoX: 0.5, photoY: 0.35, photoAlpha: 1, sections: ["supporters", "likers"] }; }
+
+/* ---------- الصورة الشخصية: طرق دمج احترافية ---------- */
+function rc_drawPhoto(x, img, mode, W, H, L, D, o) { const T = D.tone; const zoom = +o.photoZoom || 1, fx = o.photoX ?? 0.5, fy = o.photoY ?? 0.35; x.save(); x.globalAlpha = o.photoAlpha ?? 1;
+  const fadeMask = (X, Y, w, h, top, bottom, side) => { x.globalCompositeOperation = "destination-out"; if (bottom) { x.fillStyle = rc_lg(x, 0, Y + h * (1 - bottom), 0, Y + h, [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,1)"]]); x.fillRect(X, Y + h * (1 - bottom) - 1, w, h * bottom + 2); } if (top) { x.fillStyle = rc_lg(x, 0, Y, 0, Y + h * top, [[0, "rgba(0,0,0,1)"], [1, "rgba(0,0,0,0)"]]); x.fillRect(X, Y, w, h * top); } if (side) { x.fillStyle = rc_lg(x, X, 0, X + w * side, 0, [[0, "rgba(0,0,0,1)"], [1, "rgba(0,0,0,0)"]]); x.fillRect(X, Y, w * side, h); x.fillStyle = rc_lg(x, X + w * (1 - side), 0, X + w, 0, [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,1)"]]); x.fillRect(X + w * (1 - side), Y, w * side, h); } x.globalCompositeOperation = "source-over"; };
+  const glow = (cx, cy, r, c) => { x.fillStyle = rc_rg(x, cx, cy, 0, r, [[0, c], [1, "rgba(0,0,0,0)"]]); x.fillRect(cx - r, cy - r, r * 2, r * 2); };
+  const P = L.photo; // {x,y,w,h}
+  if (!img) { x.restore(); return; }
+  if (mode === "fadeTop" || mode === "fullBleed" || mode === "behind" || mode === "soft") {
+    const c = document.createElement("canvas"); c.width = Math.ceil(P.w); c.height = Math.ceil(P.h); const cx = c.getContext("2d"); rc_cover(cx, img, 0, 0, P.w, P.h, fx, fy, zoom);
+    const xx = cx; const save = x; x = xx; fadeMask(0, 0, P.w, P.h, mode === "behind" ? 0.15 : 0, mode === "fullBleed" ? 0.42 : 0.55, mode === "soft" || mode === "behind" ? 0.22 : 0.08); x = save;
+    if (mode !== "fullBleed") glow(P.x + P.w / 2, P.y + P.h * 0.45, P.w * 0.7, T.acc + "33");
+    x.globalAlpha = (o.photoAlpha ?? 1) * (mode === "behind" ? 0.55 : 1); x.drawImage(c, P.x, P.y);
+  } else {
+    const cx = P.x + P.w / 2, cy = P.y + P.h / 2; glow(cx, cy, P.w * 0.85, T.acc + "40"); x.save(); x.beginPath();
+    if (mode === "arch") { const r = P.w / 2; x.moveTo(P.x, P.y + P.h); x.lineTo(P.x, P.y + r); x.arc(cx, P.y + r, r, Math.PI, 0); x.lineTo(P.x + P.w, P.y + P.h); x.closePath(); }
+    else if (mode === "hex") { for (let k = 0; k < 6; k++) { const a = Math.PI / 3 * k - Math.PI / 2; x.lineTo(cx + Math.cos(a) * P.w / 2, cy + Math.sin(a) * P.h / 2); } x.closePath(); }
+    else if (mode === "oval") x.ellipse(cx, cy, P.w / 2, P.h / 2, 0, 0, 7);
+    else if (mode === "slash") { x.moveTo(P.x + P.w * 0.12, P.y); x.lineTo(P.x + P.w, P.y); x.lineTo(P.x + P.w * 0.88, P.y + P.h); x.lineTo(P.x, P.y + P.h); x.closePath(); }
+    else x.arc(cx, cy, P.w / 2, 0, 7);
+    const path = new Path2D(); x.clip(); rc_cover(x, img, P.x, P.y, P.w, P.h, fx, fy, zoom);
+    x.fillStyle = rc_lg(x, 0, P.y + P.h * 0.6, 0, P.y + P.h, [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,.35)"]]); x.fillRect(P.x, P.y, P.w, P.h); x.restore();
+    // الإطار
+    x.lineWidth = Math.max(3, P.w * 0.014); x.strokeStyle = rc_lg(x, P.x, P.y, P.x + P.w, P.y + P.h, [[0, T.acc2], [0.5, T.acc], [1, T.acc2]]); x.beginPath();
+    if (mode === "arch") { const r = P.w / 2; x.moveTo(P.x, P.y + P.h); x.lineTo(P.x, P.y + r); x.arc(cx, P.y + r, r, Math.PI, 0); x.lineTo(P.x + P.w, P.y + P.h); x.stroke(); x.lineWidth /= 2.5; x.beginPath(); const r2 = r + P.w * 0.035; x.moveTo(cx - r2, P.y + P.h + P.w * 0.02); x.lineTo(cx - r2, P.y + r); x.arc(cx, P.y + r, r2, Math.PI, 0); x.lineTo(cx + r2, P.y + P.h + P.w * 0.02); x.stroke(); }
+    else if (mode === "hex") { for (let k = 0; k < 6; k++) { const a = Math.PI / 3 * k - Math.PI / 2; x.lineTo(cx + Math.cos(a) * P.w / 2, cy + Math.sin(a) * P.h / 2); } x.closePath(); x.stroke(); }
+    else if (mode === "oval") { x.ellipse(cx, cy, P.w / 2, P.h / 2, 0, 0, 7); x.stroke(); x.lineWidth /= 3; x.beginPath(); x.ellipse(cx, cy, P.w / 2 + P.w * 0.03, P.h / 2 + P.w * 0.03, 0, 0, 7); x.stroke(); }
+    else if (mode === "slash") { x.moveTo(P.x + P.w * 0.12, P.y); x.lineTo(P.x + P.w, P.y); x.lineTo(P.x + P.w * 0.88, P.y + P.h); x.lineTo(P.x, P.y + P.h); x.closePath(); x.strokeStyle = T.acc; x.shadowColor = T.acc; x.shadowBlur = 18; x.stroke(); x.shadowBlur = 0; }
+    else { x.arc(cx, cy, P.w / 2, 0, 7); x.stroke(); x.lineWidth /= 2.5; x.strokeStyle = T.acc2; x.beginPath(); x.arc(cx, cy, P.w / 2 + P.w * 0.045, -Math.PI * 0.9, Math.PI * 0.4); x.stroke(); }
+  }
+  x.restore(); }
+
+/* ---------- التخطيط حسب المقاس (بدون تمديد) ---------- */
+function rc_layout(W, H, D, o, sec) { const portrait = H > W * 1.2, wide = W > H * 1.2, pad = Math.round(Math.min(W, H) * 0.06), safeT = portrait && H / W > 1.7 ? H * 0.09 : pad, safeB = portrait && H / W > 1.7 ? H * 0.13 : pad; const L = { pad, safeT, safeB, wide };
+  const pm = o.photoMode || D.photo, big = ["fadeTop", "fullBleed", "behind", "soft"].includes(pm);
+  if (wide) { const pw = W * 0.36; L.photo = big ? { x: 0, y: 0, w: W * 0.46, h: H } : { x: pad * 1.4, y: H * 0.16, w: pw * 0.8, h: pw * (pm === "arch" ? 1.05 : pm === "oval" ? 0.95 : 0.8) }; L.nameY = big ? H * 0.8 : L.photo.y + L.photo.h + H * 0.12; L.nameX = big ? W * 0.23 : L.photo.x + L.photo.w / 2; L.nameW = W * 0.4; L.lists = { x: W * 0.5, y: pad * 1.2, w: W * 0.5 - pad, h: H - pad * 2.4 }; return L; }
+  if (D.comp === "side" && !big) { const pw2 = W * 0.4; L.photo = { x: W - pad - pw2, y: safeT + H * 0.01, w: pw2, h: pm === "slash" ? pw2 * 1.05 : pw2 }; L.nameX = pad + (W - pad * 2 - pw2) / 2; L.nameW = W - pad * 3 - pw2; L.nameY = L.photo.y + L.photo.h * 0.48; const lt = L.photo.y + L.photo.h + H * 0.035; L.lists = { x: pad, y: lt, w: W - pad * 2, h: H - lt - safeB - H * 0.035 }; return L; }
+  const ph = portrait ? H * (big ? 0.42 : D.comp === "rc_podium" ? 0.155 : 0.24) : H * (big ? 0.42 : 0.3), pw = big ? W : (pm === "slash" ? W * 0.62 : ph * (pm === "arch" ? 0.78 : pm === "oval" ? 0.82 : 1));
+  L.photo = big ? { x: 0, y: 0, w: W, h: ph } : { x: (W - pw) / 2, y: safeT + (portrait ? H * 0.015 : 0), w: pw, h: pm === "slash" ? ph * 0.85 : ph };
+  L.nameX = W / 2; L.nameW = W - pad * 2; L.nameY = big ? ph * (pm === "fullBleed" ? 0.9 : 0.93) : L.photo.y + L.photo.h + (portrait ? H * 0.065 : H * 0.09);
+  const listTop = L.nameY + (portrait ? H * 0.09 : H * 0.14); L.lists = { x: pad, y: listTop, w: W - pad * 2, h: H - listTop - safeB - (portrait ? H * 0.01 : H * 0.03) }; return L; }
+
+/* ---------- القوائم ---------- */
+function rc_drawList(x, D, title, ic, rows, box, imgs, o, unit, kind) { const T = D.tone, n = rows.length; if (!n) return; const st = o.listStyle || D.list;
+  const th = o._th || Math.min(box.h * 0.1, box.w * 0.13), rowH = o._rowH || Math.min((box.h - th * 1.4) / Math.max(n, 3), box.w * 0.19); let y = box.y;
+  // العنوان
+  x.textAlign = "center"; x.direction = "rtl"; const tf = rc_fitText(x, title, box.w, th * 0.62, 700, D.nameF === "amiri" ? "amiri" : "alex"); x.font = rc_font(700, tf.s, D.nameF === "amiri" ? "amiri" : "alex"); x.fillStyle = T.acc; x.fillText(tf.t, box.x + box.w / 2, y + th * 0.62);
+  x.strokeStyle = T.line; x.lineWidth = 1.5; x.beginPath(); x.moveTo(box.x + box.w * 0.18, y + th * 0.95); x.lineTo(box.x + box.w * 0.82, y + th * 0.95); x.stroke(); rc_diamond(x, box.x + box.w / 2, y + th * 0.95, th * 0.08, T.acc);
+  y += th * 1.35;
+  rows.forEach((r, i) => { const Y = y + i * rowH, h = rowH * 0.84, X = box.x, w = box.w, rkN = r.rk || i + 1, first = rkN === 1;
+    // جسم الصف حسب أسلوب القائمة
+    if (st === "plaque" || st === "cards" || st === "glass" || st === "brand") { rc_rr(x, X, Y, w, h, h * (st === "brand" ? 0.5 : 0.22)); x.fillStyle = first ? rc_lg(x, X, 0, X + w, 0, [[0, T.acc + "33"], [1, T.panel]]) : T.panel; x.fill(); x.strokeStyle = first ? T.acc : T.line; x.lineWidth = first ? 2 : 1; x.stroke();
+      if (st === "glass") { x.fillStyle = rc_lg(x, 0, Y, 0, Y + h * 0.5, [[0, "rgba(255,255,255,.14)"], [1, "rgba(255,255,255,0)"]]); rc_rr(x, X + 2, Y + 2, w - 4, h * 0.48, h * 0.2); x.fill(); } }
+    else if (st === "pill") { rc_rr(x, X + w * 0.03, Y, w * 0.94, h, h / 2); x.fillStyle = T.panel; x.fill(); x.strokeStyle = T.line; x.lineWidth = 1; x.stroke(); }
+    else if (st === "ticket") { x.fillStyle = T.panel; x.beginPath(); x.moveTo(X, Y); x.lineTo(X + w, Y); x.lineTo(X + w - h * 0.25, Y + h); x.lineTo(X, Y + h); x.closePath(); x.fill(); x.fillStyle = first ? T.acc : T.acc2; x.fillRect(X + w - 5, Y, 5, h); }
+    else if (st === "score") { x.fillStyle = T.panel; x.beginPath(); x.moveTo(X + h * 0.3, Y); x.lineTo(X + w, Y); x.lineTo(X + w - h * 0.3, Y + h); x.lineTo(X, Y + h); x.closePath(); x.fill(); x.strokeStyle = first ? T.acc2 : T.line; x.lineWidth = first ? 2 : 1; x.stroke(); }
+    else { /* hairline / rc_laurel */ x.strokeStyle = T.line; x.lineWidth = 1; x.beginPath(); x.moveTo(X + w * 0.04, Y + h + rowH * 0.08); x.lineTo(X + w * 0.96, Y + h + rowH * 0.08); x.stroke(); }
+    const cy = Y + h / 2, rkW = h * 0.95; let cx = X + w - h * 0.25;
+    // رقم المركز
+    x.textAlign = "center"; const rk = String(rkN).padStart(2, "0"); x.font = rc_font(800, h * (first ? 0.46 : 0.4), st === "score" ? "oswald" : "cinzel"); x.fillStyle = first ? rc_lg(x, 0, cy - h * 0.3, 0, cy + h * 0.2, [[0, "#fff6d2"], [0.5, T.acc], [1, T.acc2]]) : T.mut; x.fillText(rk, cx - rkW / 2, cy + h * 0.15); cx -= rkW;
+    // الصورة
+    if (o.showAvatars !== false) { const ar = h * 0.36, ax = cx - ar - h * 0.05; const im = r.av && imgs[r.av]; x.save(); x.beginPath(); x.arc(ax, cy, ar, 0, 7); x.clip(); if (im) rc_cover(x, im, ax - ar, cy - ar, ar * 2, ar * 2, 0.5, 0.5); else { x.fillStyle = rc_lg(x, ax - ar, cy - ar, ax + ar, cy + ar, [[0, T.acc2], [1, T.acc]]); x.fillRect(ax - ar, cy - ar, ar * 2, ar * 2); x.fillStyle = "#fff"; x.font = rc_font(800, ar, "alex"); x.textAlign = "center"; x.fillText([...String(r.name || "?").trim()][0] || "?", ax, cy + ar * 0.36); } x.restore();
+      x.lineWidth = first ? 3 : 1.5; x.strokeStyle = first ? T.acc : T.line; x.beginPath(); x.arc(ax, cy, ar + 1.5, 0, 7); x.stroke(); if (first) rc_crown(x, ax, cy - ar * 1.05, ar * 0.75, T); cx = ax - ar - h * 0.18; }
+    // القيمة (يسار) والاسم (بين)
+    x.textAlign = "left"; x.direction = "ltr"; const vtxt = rc_num(r.v) + (unit ? " " + unit : ""); x.font = rc_font(800, h * 0.38, "readex"); const vw = x.measureText(vtxt).width; x.fillStyle = first ? T.acc : T.tx; x.fillText(vtxt, X + h * 0.32, cy + h * 0.13);
+    x.textAlign = "right"; x.direction = "rtl"; const nf = rc_fitText(x, r.name || "—", cx - (X + h * 0.32 + vw + h * 0.3), h * (first ? 0.42 : 0.38), 700, "alex"); x.font = rc_font(700, nf.s, "alex"); x.fillStyle = T.tx; x.fillText(nf.t, cx, cy + h * 0.13);
+    if (st === "rc_laurel" && first) rc_laurel(x, X + w / 2, Y + h / 2, w * 0.5, h, T.acc);
+  });
+}
+/** منصة الثلاثة الأوائل: الأول في الوسط أعلى وأكبر — راقٍ بدون مبالغة */
+function rc_podium(x, D, top, box, imgs, o, unit, title) { const T = D.tone; x.textAlign = "center"; x.direction = "rtl"; const th = box.h * 0.12;
+  x.font = rc_font(700, th * 0.62, D.nameF === "amiri" ? "amiri" : "alex"); x.fillStyle = T.acc; x.fillText(title, box.x + box.w / 2, box.y + th * 0.62);
+  const slots = [[0.5, 0, 1], [0.8, 1, 0.8], [0.2, 2, 0.8]]; // RTL: الثاني يمين والثالث يسار
+  for (const [fx, i, sc] of slots) { const r = top[i]; if (!r) continue; const ar = box.h * 0.19 * sc, cx = box.x + box.w * fx, cy = box.y + th + box.h * (i ? 0.3 : 0.24);
+    x.fillStyle = rc_rg(x, cx, cy, ar * 0.5, ar * 2, [[0, T.acc + "40"], [1, "rgba(0,0,0,0)"]]); x.fillRect(cx - ar * 2, cy - ar * 2, ar * 4, ar * 4);
+    const im = r.av && imgs[r.av]; x.save(); x.beginPath(); x.arc(cx, cy, ar, 0, 7); x.clip(); if (im) rc_cover(x, im, cx - ar, cy - ar, ar * 2, ar * 2, 0.5, 0.5); else { x.fillStyle = rc_lg(x, cx - ar, cy - ar, cx + ar, cy + ar, [[0, T.acc2], [1, T.acc]]); x.fillRect(cx - ar, cy - ar, ar * 2, ar * 2); x.fillStyle = "#fff"; x.font = rc_font(800, ar, "alex"); x.fillText([...String(r.name || "?").trim()][0] || "?", cx, cy + ar * 0.36); } x.restore();
+    x.lineWidth = i ? 2.5 : 4; x.strokeStyle = i ? T.line : rc_lg(x, cx - ar, cy - ar, cx + ar, cy + ar, [[0, "#fff6d2"], [0.5, T.acc], [1, T.acc2]]); x.beginPath(); x.arc(cx, cy, ar + 3, 0, 7); x.stroke();
+    if (!i) rc_crown(x, cx, cy - ar * 1.18, ar * 0.42, T);
+    const bs = box.h * 0.19; x.font = rc_font(800, bs * 0.34, "cinzel"); x.fillStyle = i ? T.mut : T.acc; x.fillText(String(i + 1).padStart(2, "0"), cx, cy + ar + bs * 0.42);
+    const nf = rc_fitText(x, r.name || "—", box.w * 0.3, bs * 0.36, 700, "alex"); x.font = rc_font(700, nf.s, "alex"); x.fillStyle = T.tx; x.fillText(nf.t, cx, cy + ar + bs * 0.82);
+    x.direction = "ltr"; x.font = rc_font(800, bs * 0.32, "readex"); x.fillStyle = i ? T.tx : T.acc; x.fillText(rc_num(r.v) + (unit ? " " + unit : ""), cx, cy + ar + bs * 1.18); x.direction = "rtl"; } }
+function rc_diamond(x, cx, cy, s, c) { x.fillStyle = c; x.beginPath(); x.moveTo(cx, cy - s); x.lineTo(cx + s, cy); x.lineTo(cx, cy + s); x.lineTo(cx - s, cy); x.closePath(); x.fill(); }
+/** تاج صغير أنيق (غير كرتوني): خطوط رفيعة وأحجار صغيرة */
+function rc_crown(x, cx, cy, s, T) { x.save(); x.translate(cx, cy); x.beginPath(); x.moveTo(-s, s * 0.35); x.lineTo(-s * 0.9, -s * 0.3); x.lineTo(-s * 0.45, s * 0.05); x.lineTo(0, -s * 0.55); x.lineTo(s * 0.45, s * 0.05); x.lineTo(s * 0.9, -s * 0.3); x.lineTo(s, s * 0.35); x.closePath(); x.fillStyle = rc_lg(x, 0, -s * 0.6, 0, s * 0.4, [[0, "#fff6d2"], [0.5, T.acc], [1, "#7a520b"]]); x.fill(); x.lineWidth = 1; x.strokeStyle = "rgba(0,0,0,.35)"; x.stroke(); for (const px of [-s * 0.9, 0, s * 0.9]) { x.fillStyle = "#fff"; x.beginPath(); x.arc(px, px ? -s * 0.32 : -s * 0.57, s * 0.08, 0, 7); x.fill(); } x.restore(); }
+function rc_laurel(x, cx, cy, w, h, c) { x.save(); x.globalAlpha = 0.18; x.fillStyle = c; for (const sd of [-1, 1]) for (let k = 0; k < 6; k++) { x.beginPath(); x.ellipse(cx + sd * (w * 0.55 + k * h * 0.12), cy - k * h * 0.06 + h * 0.2, h * 0.12, h * 0.05, sd * (0.6 + k * 0.1), 0, 7); x.fill(); } x.restore(); }
+function rc_logo(x, X, Y, s, T) { x.save(); x.textAlign = "center"; x.direction = "ltr"; x.font = rc_font(800, s, "oswald"); x.fillStyle = T.mut; x.fillText("B6O6", X, Y); x.font = rc_font(600, s * 0.42, "alex"); x.fillText("STREAMING  ·  بطوط ستريم", X, Y + s * 0.62); x.restore(); }
+
+/* ---------- الرسم الكامل ---------- */
+const RC_LIST_DEF = { supporters: ["أعلى الداعمين", "🏆", "coins"], likers: ["أعلى المكبسين", "❤️", ""], donors: ["أعلى داعمي الدونيشن", "💰", "cur"], commenters: ["أكثر المعلقين", "💬", ""], sharers: ["أكثر المشاركين", "🔁", ""] };
+function rcDraw(cv, rep, o, imgs = {}) { o = { ...rcDefaults(), ...o }; const D = RC_BY_ID[o.design] || RC_DESIGNS[0]; const S = RC_SIZES.find((s) => s[0] === o.size) || RC_SIZES[0]; const W = o.size === "custom" ? +o.w || 1080 : S[2], H = o.size === "custom" ? +o.h || 1920 : S[3];
+  cv.width = W; cv.height = H; const x = cv.getContext("2d"); x.textBaseline = "alphabetic"; const T = D.tone;
+  if (!o.transparent) (rc_BG[D.bg[0]] || rc_BG.marble)(x, W, H, D.bg[1]); if (o.bgImg && imgs[o.bgImg]) { rc_cover(x, imgs[o.bgImg], 0, 0, W, H); x.fillStyle = "rgba(0,0,0,.35)"; x.fillRect(0, 0, W, H); }
+  const secs = (o.sections || ["supporters", "likers"]).filter((k) => RC_LIST_DEF[k] && rep.lists && (rep.lists[k] || []).length);
+  const L = rc_layout(W, H, D, o, secs);
+  rc_drawPhoto(x, o.photoImg && imgs[o.photoImg], o.photoMode || D.photo, W, H, L, D, o);
+  // الاسم + الشكر
+  const nm = o.name || rep.creator || ""; const ns = Math.min(W, H) * (L.wide ? 0.08 : 0.105); x.textAlign = "center"; x.direction = "rtl";
+  if (nm) { const f = rc_fitText(x, nm, L.nameW, ns, 800, D.nameF); (rc_NAME[o.nameStyle || D.nameS] || rc_NAME.gold)(x, f.t, L.nameX, L.nameY, f.s, D.nameF, T.nameC); }
+  const th = o.thanks || ""; if (th) { const tf = rc_fitText(x, th, L.nameW, ns * 0.4, 600, "alex"); x.font = rc_font(600, tf.s, "alex"); x.fillStyle = o.thanksColor || T.mut; x.fillText(tf.t, L.nameX, L.nameY + ns * 0.62); }
+  // سطر الإحصائيات (البيانات الفعلية فقط)
+  const st = []; if (o.showTotals) { const t = rep.totals || {}; if (t.likes) st.push(["❤️", rc_num(t.likes), "تكبيسة"]); if (t.gifts) st.push(["💎", rc_num(t.gifts), "كوينز"]); if (o.showAmount && t.donations) st.push(["💰", rc_num(t.donations), t.donationCurrency || ""]); if (t.follows) st.push(["➕", rc_num(t.follows), "متابع"]); }
+  if (o.showDur && rep.durationMs) st.push(["⏱️", rc_durTxt(rep.durationMs), ""]);
+  let ly = L.lists.y; if (st.length) { const sh = Math.min(W, H) * 0.085, sw = L.lists.w / st.length; st.forEach(([ic, v, u], i) => { const cx = L.lists.x + L.lists.w - sw * (i + 0.5); x.textAlign = "center"; x.direction = "rtl"; x.font = rc_font(800, sh * 0.42, "readex"); x.fillStyle = T.tx; const vf = rc_fitText(x, v, sw * 0.92, sh * 0.42, 800, "readex"); x.font = rc_font(800, vf.s, "readex"); x.fillText(vf.t, cx, ly + sh * 0.42); x.font = rc_font(500, sh * 0.26, "alex"); x.fillStyle = T.mut; x.fillText(`${ic} ${u}`.trim(), cx, ly + sh * 0.82); if (i) { x.strokeStyle = T.line; x.beginPath(); x.moveTo(cx + sw / 2, ly + sh * 0.1); x.lineTo(cx + sw / 2, ly + sh * 0.8); x.stroke(); } }); ly += sh * 1.25; }
+  // القوائم
+  let box = { ...L.lists, y: ly, h: L.lists.y + L.lists.h - ly }; const gap = box.w * 0.04;
+  const per = (k) => +(k === "supporters" ? o.topSup : k === "likers" ? o.topLike : o.topOther || 5) || 5;
+  const unitOf = (k) => RC_LIST_DEF[k][2] === "cur" ? (rep.lists && (rep.totals || {}).donationCurrency) || "" : "";
+  const L2 = {}; for (const k of secs) L2[k] = rep.lists[k].slice(0, per(k));
+  if (D.comp === "rc_podium" && secs[0] && L2[secs[0]].length >= 3 && !L.wide) { const k0 = secs[0], top = L2[k0].slice(0, 3), ph = Math.min(box.h * 0.46, W * 0.46); rc_podium(x, D, top, { x: box.x, y: box.y, w: box.w, h: ph }, imgs, o, unitOf(k0), RC_LIST_DEF[k0][0]); L2[k0] = L2[k0].slice(3).map((r, i) => ({ ...r, rk: i + 4 })); box = { ...box, y: box.y + ph + H * 0.012, h: box.h - ph - H * 0.012 }; }
+  const live = secs.filter((k) => L2[k].length), cols = L.wide || D.comp !== "stack" ? Math.min(2, live.length) : 1;
+  if (cols === 2) { const cw0 = (box.w - gap) / 2, mx = Math.max(...live.slice(0, 2).map((k) => L2[k].length), 3); o._th = Math.min(box.h * 0.1, cw0 * 0.13); o._rowH = Math.min((box.h - o._th * 1.4) / mx, cw0 * 0.19); const used = o._th * 1.35 + mx * o._rowH, spare = box.h - used; if (spare > 0) box = { ...box, y: box.y + spare * 0.35, h: used + spare * 0.1 }; }
+  if (cols === 2) { const cw = (box.w - gap) / 2; live.slice(0, 2).forEach((k, i) => rc_drawList(x, D, RC_LIST_DEF[k][0], "", L2[k], { x: box.x + (i ? 0 : cw + gap), y: box.y, w: cw, h: box.h }, imgs, o, unitOf(k), k)); }
+  else { const tot = live.reduce((a, k) => a + L2[k].length + 1.6, 0); let yy = box.y; live.forEach((k) => { const hh = box.h * (L2[k].length + 1.6) / tot; rc_drawList(x, D, RC_LIST_DEF[k][0], "", L2[k], { x: box.x + box.w * 0.04, y: yy, w: box.w * 0.92, h: hh * 0.97 }, imgs, o, unitOf(k), k); yy += hh; }); }
+  // التاريخ + الشعار
+  const fy = H - L.safeB * 0.55; if (o.showDate && rep.endedAt) { x.textAlign = "center"; x.direction = "rtl"; x.font = rc_font(500, Math.min(W, H) * 0.024, "alex"); x.fillStyle = T.mut; x.fillText(rc_dateTxt(rep.startedAt || rep.endedAt), W / 2, fy - Math.min(W, H) * 0.045); }
+  rc_logo(x, W / 2, fy, Math.min(W, H) * 0.028, T);
+  return { W, H }; }
+/** تحميل الصور المطلوبة للرسم (الصورة الشخصية + صور الداعمين) */
+function rcLoad(rep, o) { const urls = new Set(); for (const k of Object.keys(RC_LIST_DEF)) for (const r of (rep.lists && rep.lists[k]) || []) if (r.av) urls.add(r.av); if (o && o.photoImg) urls.add(o.photoImg); if (o && o.bgImg) urls.add(o.bgImg);
+  const out = {}; return Promise.all([...urls].slice(0, 80).map((u) => new Promise((res) => { const im = new Image(); im.crossOrigin = "anonymous"; im.onload = () => { out[u] = im; res(); }; im.onerror = () => res(); im.src = u; }))).then(() => out); }
+async function rcFonts() { if (typeof document === "undefined" || !document.fonts) return; await Promise.all(["700 40px Amiri", "700 40px Cinzel", "800 40px Alexandria", "800 40px 'Readex Pro'", "900 40px Changa", "700 40px Oswald"].map((f) => document.fonts.load(f).catch(() => {}))); }
 
 /* ---- engine/subtimer.js ---- */
 // ====== مؤقت السابثون — B6O6 Fantastic Timer Collection V3 ======
@@ -16430,7 +16753,7 @@ function overlayURL(l,only,acc){ if(CFG) return CFG.overlayURL(l.id,only,acc); c
 function copy(t){ (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast("تم النسخ")).catch(()=>{const a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();try{document.execCommand("copy");toast("تم النسخ")}catch(e){toast("انسخ يدوياً")}a.remove()}) }
 
 /* ---- الهيكل ---- */
-const PAGES=[["home","الرئيسية","🏠"],["academy","أكاديمية بطوط ستريم","🎓"],["live","الاتصال بالبث المباشر","📡"],["perf","مراقبة أداء البث","📈"],["sounds","مكتبة الأصوات","🔊"],["livechat","الشات المباشر والإدارة","💬"],["connections","مركز ربط البثوث","🔌"],["music","طلبات الأغاني","🎵"],["actions","الإجراءات التلقائية","⚡"],["community","المجتمعات والإشعارات","📣"],["bio","رابط البايو","🔗"],["poststats","إحصائيات نهاية البث","📊"],["billing","الاشتراك","💎"],["falerts","تنبيهات المتابعين","✦"],["alerts","إشعارات الدعم","🔔"],["donalerts","الدونيشن والآيرتات","💸"],["layouts","مكتبة تصاميم البث","🎨"],["dondiag","فحص اتصال الدونيشن","🩺"],["boards","قوائم الترتيب","🏆"],["likes","التكبيس والإعجابات","❤️"],["gifts","الدعم والهدايا","🎁"],["comments","التعليقات والتفاعلات","💬"],["bots","مركز البوتات والصوت","🤖"],["followers","عداد المتابعين","👥"],["rotations","القوائم المتناوبة","🔁"],["layers","الطبقات","🧩"],["latest","آخر التفاعلات","✨"],["library","مكتبة التصاميم","🎨"],["subathon","نظام السبثون","⏳"],["stlib","تصاميم مؤقت السابثون","⏱️"],["timers","مؤقتات البث","⏱️"],["duration","مدة البث","⏲️"],["chatcfg","إعدادات الشات","💬"],["donations","الدونيشن والتبرعات","💰"],["socials","حساباتي","🌐"],["stats","الإحصائيات والتقارير","📊"],["studio","استوديو البث","🎬"],["collections","باقات البث","💎"],["overlays","التراكبات","🎛️"],["ranks","التصنيفات","🏆"],["kgoals","الأهداف","🎯"],["alib","مكتبة الأليرتات","🎬"],["obs","روابط OBS","🔗"],["settings","الإعدادات","⚙️"],["account","حسابي","👤"]];
+const PAGES=[["home","الرئيسية","🏠"],["academy","أكاديمية بطوط ستريم","🎓"],["live","الاتصال بالبث المباشر","📡"],["perf","مراقبة أداء البث","📈"],["sounds","مكتبة الأصوات","🔊"],["livechat","الشات المباشر والإدارة","💬"],["connections","مركز ربط البثوث","🔌"],["music","طلبات الأغاني","🎵"],["actions","الإجراءات التلقائية","⚡"],["community","المجتمعات والإشعارات","📣"],["bio","رابط البايو","🔗"],["poststats","إحصائيات نهاية البث","📊"],["billing","الاشتراك","💎"],["falerts","تنبيهات المتابعين","✦"],["salerts","الأليرتات الذكية","🔔"],["alerts","إشعارات الدعم","🔔"],["donalerts","الدونيشن والآيرتات","💸"],["layouts","مكتبة تصاميم البث","🎨"],["dondiag","فحص اتصال الدونيشن","🩺"],["boards","قوائم الترتيب","🏆"],["likes","التكبيس والإعجابات","❤️"],["gifts","الدعم والهدايا","🎁"],["comments","التعليقات والتفاعلات","💬"],["bots","مركز البوتات والصوت","🤖"],["followers","عداد المتابعين","👥"],["rotations","القوائم المتناوبة","🔁"],["layers","الطبقات","🧩"],["latest","آخر التفاعلات","✨"],["library","مكتبة التصاميم","🎨"],["subathon","نظام السبثون","⏳"],["stlib","تصاميم مؤقت السابثون","⏱️"],["timers","مؤقتات البث","⏱️"],["duration","مدة البث","⏲️"],["chatcfg","إعدادات الشات","💬"],["donations","الدونيشن والتبرعات","💰"],["socials","حساباتي","🌐"],["stats","الإحصائيات والتقارير","📊"],["studio","استوديو البث","🎬"],["collections","باقات البث","💎"],["overlays","التراكبات","🎛️"],["ranks","التصنيفات","🏆"],["kgoals","الأهداف","🎯"],["alib","مكتبة الأليرتات","🎬"],["obs","روابط OBS","🔗"],["settings","الإعدادات","⚙️"],["account","حسابي","👤"]];
 const ROADMAP=[["المرحلة 3","قوانين البث + مكتبة تصاميمها"],["المرحلة 4","التنبيهات، الأهداف الموسعة، التعليقات المباشرة، القارئ الصوتي"],["المرحلة 5","بوت الشات، التصويت، مشغل الموسيقى، التقارير"],["المرحلة 6","بطاقات الشكر، تيليجرام، الباقات، لوحة الإدارة"],["المرحلة 7","استكمال 50 تصميماً للقوائم وتحسين الأداء"]];
 function shell(){
  document.getElementById("root").innerHTML=`<div class="mobnav" id="mobnav">${PAGES.map(p=>`<button data-go="${p[0]}">${p[2]} ${p[1]}</button>`).join("")}</div>
@@ -16601,6 +16924,7 @@ function renderPage(soft){
  else if(p==="collections"){ h=colHTML() }
  else if(p==="kgoals"){ h=goalsHTML() }
  else if(p==="alib"){ h=alibHTML() }
+ else if(p==="salerts"){ h=v21HTML() }
  else if(p==="rblab"){ h=rblabHTML() }
  else if(p==="livechat"){ h=flcHTML() }
  else if(p==="bots"){ h=botsHTML() }
@@ -16670,7 +16994,7 @@ function renderPage(soft){
  if(p==="layouts") lyAfter();
  if(p==="socials") mountSocials();
  if(p==="donations") mountDonations();
- if(p==="duration") duMount(); if(p==="chatcfg") ccMount(); if(p==="sounds") sndMount(); if(p==="academy") acMount(); if(p==="rlib") rlibMount(); if(p==="rotations") rotMount(); if(p==="stlib") stLibMount(); if(p==="overlays") kitMount(); if(p==="ranks") ranksMount(); if(p==="collections") colMount(); if(p==="kgoals") goalsMount(); if(p==="alib") alibMount(); ttMount(); if(p==="rblab") rblabMount(); if(p==="subathon") setTimeout(rbFillImgs,300); acInject(p); if(p==="livechat"){ const L=document.getElementById("flc-list"); if(L&&!FLCV().pause) L.scrollTop=L.scrollHeight; if(!S.connsAt&&CFG){ S.connsAt=Date.now(); connLoad() } }
+ if(p==="duration") duMount(); if(p==="chatcfg") ccMount(); if(p==="sounds") sndMount(); if(p==="academy") acMount(); if(p==="rlib") rlibMount(); if(p==="rotations") rotMount(); if(p==="stlib") stLibMount(); if(p==="overlays") kitMount(); if(p==="ranks") ranksMount(); if(p==="collections") colMount(); if(p==="kgoals") goalsMount(); if(p==="alib") alibMount(); if(p==="salerts") v21Mount(); ttMount(); if(p==="rblab") rblabMount(); if(p==="subathon") setTimeout(rbFillImgs,300); acInject(p); if(p==="livechat"){ const L=document.getElementById("flc-list"); if(L&&!FLCV().pause) L.scrollTop=L.scrollHeight; if(!S.connsAt&&CFG){ S.connsAt=Date.now(); connLoad() } }
  if(p==="subathon"){ const sw=l.widgets.find(w=>w.type==="subathon"&&w.id===S.saW)||l.widgets.find(w=>w.type==="subathon"); if(sw) mountClockPreview("sa-pv",sw) }
  setConn();
 }
@@ -22008,6 +22332,178 @@ document.addEventListener("input",e=>{ const t=e.target; if(!t.dataset||!t.datas
 document.addEventListener("change",e=>{ const t=e.target; if(!t.dataset||!t.dataset.dtx) return; if(t.type==="checkbox"){ dtxSet(t.dataset.dtx,t.checked); t.closest(".dtx-el")&&t.closest(".dtx-el").classList.toggle("off",!t.checked) } else if(t.tagName==="SELECT") dtxSet(t.dataset.dtx,/\.weight$/.test(t.dataset.dtx)?+t.value:t.value) });
 document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-dtxs],[data-dtxreset]"); if(!b) return; if(b.dataset.dtxs){ S.al.dtxS=b.dataset.dtxs; return dtxPv() } const C=alCfgS(); C.lib=alLib(C.lib); C.lib.don.txt=alDonTxt({}); alSaveCfg(); renderPage(true) });
 document.addEventListener("toggle",e=>{ if(e.target.matches&&e.target.matches("[data-dtxdet]")){ S.al=S.al||{}; S.al.dtxOpen=e.target.open; if(e.target.open) setTimeout(dtxPv,30) } },true);
+
+/* ====== V21 — Fantastic Smart Alerts: مكتبة بأقسام + «متى تريد تشغيل هذا الأليرت؟» + أليرتاتي المفعلة + التجربة + لوحة التحكم ======
+   كل شيء من صفحة واحدة: اختيار الأليرت ← نوع الحدث والقيمة ← حفظ وتفعيل. القواعد تُحفظ في إعدادات الآيرتات (lib.trig) ويشغّلها محرك الغرفة. */
+const V21_SECS=[["all","الكل","✨"],["donation","أليرتات الدونيشن","💵"],["coins","دعم الكوينز","🪙"],["gifts","هدايا تيك توك","🎁"],["strong","الدعم القوي","👑"],["taps","التكبيس","👆"],["follow","الفولو","➕"],["subs","الاشتراكات","⭐"],["join","دخول البث","👋"],["love","أحبني","❤️"],["mine","أليرتاتي الخاصة","🗂️"],["favs","المفضلة","🔖"]];
+const V21_KINDLBL={video:"فيديو",gif:"GIF",image:"صورة",lottie:"Lottie",audio:"صوت",template:"قالب"};
+const V21_CURS=["USD","SAR","AED","KWD","QAR","BHD","OMR","EGP","EUR","GBP","TRY"];
+function V21(){ return S.v21||(S.v21={tab:"lib",sec:"all",q:"",kind:"",dur:"",cat:"",muted:false,paused:false,sim:{type:"donation",name:"",message:"",amount:"10",currency:"USD",coins:"5000",gift:"",count:"1",likes:"10000",text:""}}) }
+function v21Favs(){ try{ return new Set(JSON.parse(localStorage.getItem("b6o6.v21favs")||"[]")) }catch(e){ return new Set() } }
+function v21FavSet(id,on){ const s=v21Favs(); on?s.add(id):s.delete(id); try{ localStorage.setItem("b6o6.v21favs",JSON.stringify([...s])) }catch(e){} }
+const v21Strong=a=>/royal|diamond|cinematic|fire/.test(a.category||"")||/ملك|أسطور|سينما|ذهب|ماس|تتويج|legend|royal|epic|gold/i.test((a.name||"")+" "+(a.tags||[]).join(" "));
+function v21SecOf(a,sec){ const e=a.event||"";
+ switch(sec){ case "donation": return e==="donation"; case "coins": return e==="gift_value"; case "gifts": return e==="gift"||e==="first_gift"; case "strong": return v21Strong(a); case "taps": return e==="like_total"||e==="like_user";
+  case "follow": return e==="follow"; case "subs": return e==="subscribe"||e==="resub"; case "join": return e==="join"||e==="vip_join"||e==="live_start"; case "love": return e==="love";
+  case "mine": return !!a.mine; case "favs": return !!(a.my&&a.my.fav)||v21Favs().has(a.id); default: return true } }
+function v21Items(){ const A=ALB(); if(A.sec!=="all"){ A.sec="all"; A.key="" } alibLoad(); const m=new Map(); for(const a of [...A.items,...alUsable()]) if(a&&a.id&&!a.unavailable&&!m.has(a.id)) m.set(a.id,a); return [...m.values()].filter(a=>!/duck/i.test(a.id)) }
+const v21Dur=a=>{ const m=a.meta||{}; const d=+m.durationSec||+m.duration||+a.durationSec||6; return Math.round(d*10)/10 };
+function v21Lib(){ const lib=mlLib(); lib.trig=Array.isArray(lib.trig)?lib.trig:[]; lib.prio=lib.prio||{gvc:"gift"}; return lib }
+function v21Save(re){ mlSave(re); alSyncDefs() }
+
+/* ---------- الصفحة ---------- */
+function v21HTML(){ const V=V21(), lib=v21Lib(), on=lib.trig.filter(t=>t.enabled&&t.alertId).length;
+ const tabs=[["lib","🎬 مكتبة الأليرتات"],["active",`✅ أليرتاتي المفعلة <span class="tag">${on}</span>`],["test","🧪 تجربة الأليرتات"],["box","🔗 الرابط الموحد والعدادات"]];
+ return head("🔔 الأليرتات الذكية","3 خطوات: اختر الأليرت ← حدّد متى يشتغل وقيمته ← احفظ وفعّل. كل شيء من هذي الصفحة.")+v21CtlHTML()+
+ `<div class="row v21-tabs">${tabs.map(([k,n])=>`<button class="btn ${V.tab===k?"pri":""}" data-v21tab="${k}">${n}</button>`).join("")}</div>`+
+ (V.tab==="active"?v21ActiveHTML():V.tab==="test"?v21TestHTML():V.tab==="box"?v21BoxHTML():v21LibHTML()) }
+function v21CtlHTML(){ const V=V21(); return `<div class="card v21-ctl"><b>🎛️ تحكم مباشر</b>${[["skip","⏭ تخطي"],["skip","⏹ إيقاف الحالي"],["replay","🔁 إعادة تشغيل"],[V.paused?"resume":"pause",V.paused?"▶ استكمال الأليرتات":"⏸ إيقاف الأليرتات مؤقتاً"],["clear","🧹 مسح قائمة الانتظار"],[V.muted?"unmute":"mute",V.muted?"🔊 إلغاء الكتم":"🔇 كتم الأصوات"]].map(([k,n])=>`<button class="btn sm ${k==="unmute"||k==="resume"?"on":""}" data-v21ctl="${k}">${n}</button>`).join("")}<span class="mut small">لا يؤثر على احتساب الدعم ولا الإحصائيات ولا وقت السابثون.</span></div>` }
+function v21LibHTML(){ const V=V21(), favs=v21Favs(), all=v21Items(), q=(V.q||"").trim();
+ const L2=all.filter(a=>v21SecOf(a,V.sec)&&(!V.kind||a.kind===V.kind)&&(!V.cat||a.category===V.cat)&&(!V.dur||(V.dur==="s"?v21Dur(a)<=5:V.dur==="m"?v21Dur(a)>5&&v21Dur(a)<=10:v21Dur(a)>10))&&(!q||alSearch([a],q).length));
+ const used=new Map(); for(const t of v21Lib().trig) if(t.alertId) used.set(t.alertId,(used.get(t.alertId)||0)+1);
+ const sel=(k,L,v)=>`<select class="inp" data-v21f="${k}" style="width:auto">${L.map(([x,n])=>`<option value="${x}" ${V[k]===x?"selected":""}>${n}</option>`).join("")}</select>`;
+ return `<div class="card"><div class="v21-secs">${V21_SECS.map(([k,n,i])=>`<button class="al-chip ${V.sec===k?"on":""}" data-v21sec="${k}">${i} ${n} <small>${all.filter(a=>v21SecOf(a,k)).length}</small></button>`).join("")}</div>
+  <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><input class="inp" style="max-width:240px" placeholder="🔍 ابحث بالاسم أو الوسم" value="${esc(V.q)}" data-v21q>
+  ${sel("kind",[["","كل الأنواع"],...Object.entries(V21_KINDLBL)],V.kind)}${sel("dur",[["","كل المدد"],["s","قصير ≤ 5ث"],["m","متوسط 5–10ث"],["l","طويل > 10ث"]],V.dur)}${sel("cat",ALIB_CATS.map(([k,n])=>[k,k?n:"كل التصنيفات"]),V.cat)}
+  <button class="btn sm" data-go="alerts" style="margin-inline-start:auto">⬆️ رفع أليرت خاص (فيديو/صوت)</button></div></div>
+ <div class="al-grid v21-grid" data-v21grid>${L2.length?L2.map(a=>{ const cov=a.coverUrl||a.coverData||((a.kind==="image"||a.kind==="gif")?(a.mediaUrl||a.mediaData):""), fav=!!(a.my&&a.my.fav)||favs.has(a.id), n=used.get(a.id)||0;
+  return `<div class="card al-card v21-card"><div class="al-th" data-alhv="${esc(a.id)}">${cov?`<img src="${esc(cov)}" alt="" loading="lazy">`:`<div class="al-acov"><span>${a.official?"✦":a.kind==="audio"?"🔊":"🎬"}</span><b>${esc(a.name||"")}</b></div>`}${n?`<span class="v21-used">✅ مفعّل ×${n}</span>`:""}</div>
+   <div class="row" style="justify-content:space-between;gap:6px;margin-top:6px"><b class="small v21-nm">${esc(a.name||"")}</b><span class="tag">${V21_KINDLBL[a.kind]||"أليرت"} · ${v21Dur(a)}ث</span></div>
+   <div class="row v21-acts"><button class="btn xs" data-v21pv="${esc(a.id)}" title="تشغيل المعاينة">▶</button><button class="btn xs" data-v21snd="${esc(a.id)}" title="سماع الصوت">🔊</button><button class="btn xs" data-v21cus="${esc(a.id)}" title="تخصيص">⚙️</button><button class="btn xs ${fav?"on":""}" data-v21fav="${esc(a.id)}" title="المفضلة">🔖</button><button class="btn sm pri" data-v21use="${esc(a.id)}">استخدام</button></div></div>` }).join(""):`<div class="empty">${ALB().loading?"جاري التحميل…":"لا توجد أليرتات في هذا القسم"}</div>`}</div>` }
+
+/* ---------- أليرتاتي المفعلة ---------- */
+function v21ActiveHTML(){ const lib=v21Lib(), T=lib.trig, K=Object.fromEntries(AL_TRIG_KINDS.map(k=>[k[0],k[1]]));
+ const legacy=[lib.love,...Object.values(lib.taps.levels),...lib.don.levels,...lib.gifts.items].filter(x=>x.enabled&&x.clips.some(c=>c.enabled&&c.alertId)).length;
+ return `<div class="card"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><h3 style="margin:0">✅ أليرتاتي المفعلة</h3><div class="row" style="gap:6px"><label class="small">عند تطابق هدية محددة وقيمة كوينز لنفس الهدية:</label><select class="inp" data-v21gvc style="width:auto">${AL_GVC.map(([k,n])=>`<option value="${k}" ${lib.prio.gvc===k?"selected":""}>${n}</option>`).join("")}</select></div></div>
+ ${T.length?`<div class="v21-tbl"><div class="v21-tr v21-th"><span>الأليرت</span><span>نوع التشغيل</span><span>القيمة</span><span>الأولوية</span><span>الحالة</span><span></span></div>${T.map(t=>{ const a=t.alertId?alFind(t.alertId):null, cov=a&&(a.coverUrl||a.coverData||((a.kind==="image"||a.kind==="gif")?(a.mediaUrl||a.mediaData):""));
+  return `<div class="v21-tr ${t.enabled?"":"off"}"><span class="row" style="gap:8px"><span class="v21-mini">${cov?`<img src="${esc(cov)}" alt="">`:"🎬"}</span><b class="small">${esc(t.label||(a&&a.name)||"أليرت غير متوفر")}</b></span><span>${K[t.kind]}</span><span class="small">${esc(alTrigText(t))}</span><span>${t.prio||"—"}</span>
+   <span><label class="v21-sw"><input type="checkbox" data-v21on="${t.id}" ${t.enabled?"checked":""}> ${t.enabled?"مفعل":"متوقف"}</label></span>
+   <span class="row" style="gap:4px;flex-wrap:wrap"><button class="btn xs" data-v21edit="${t.id}">✏️ تعديل</button><button class="btn xs" data-v21swap="${t.id}">🔄 تغيير الأليرت</button><button class="btn xs" data-v21try="${t.id}">▶ تجربة</button><button class="btn xs dng" data-v21del="${t.id}">🗑</button></span></div>` }).join("")}</div>`:`<div class="empty">ما فعّلت أي أليرت بعد — اختر أليرت من المكتبة واضغط «استخدام».</div>`}
+ ${legacy?`<p class="mut small" style="margin-top:8px">📦 لديك ${legacy} مستوى من نظام «مكتبتي» السابق وما زالت تعمل كما هي. إذا وُجدت قاعدة ذكية لنفس نوع الحدث تُشغَّل القاعدة الذكية فقط حتى لا يتكرر الأليرت.</p>`:""}</div>` }
+
+/* ---------- التجربة ---------- */
+function v21TestHTML(){ const s=V21().sim, cat=S.catalog||[], inp=(k,l,t,x)=>`<div class="fld"><label>${l}</label><input class="inp" data-v21sim="${k}" type="${t||"text"}" value="${esc(s[k]??"")}" ${x||""}></div>`;
+ const T=[["donation","💵 دونيشن بمبلغ"],["coins","🪙 دعم بعدد كوينز"],["gift","🎁 هدية محددة"],["combo","🔥 مجموعة هدايا متتالية"],["like","👆 تكبيس"],["follow","➕ فولو"],["subscribe","⭐ اشتراك"],["comment","💬 تعليق"],["share","🔁 مشاركة"]];
+ setTimeout(v21MountPv,40);
+ return `<div class="card"><h3>🧪 محاكاة حدث <span class="tag dng">تجربة — لا تُحتسب دعماً</span></h3><div class="row" style="gap:4px;flex-wrap:wrap">${T.map(([k,n])=>`<button class="al-chip ${s.type===k?"on":""}" data-v21simt="${k}">${n}</button>`).join("")}</div>
+ <div class="grid g3" style="gap:8px;margin-top:8px">${inp("name","الاسم التجريبي")}${s.type==="donation"?inp("amount","المبلغ","number",'min="0" step="any"')+`<div class="fld"><label>العملة</label><select class="inp" data-v21sim="currency">${V21_CURS.map(c=>`<option ${s.currency===c?"selected":""}>${c}</option>`).join("")}</select></div>`+inp("message","رسالة الداعم"):""}
+ ${s.type==="coins"||s.type==="combo"?inp("coins",s.type==="combo"?"كوينز كل هدية":"عدد الكوينز","number",'min="1"'):""}${s.type==="gift"||s.type==="combo"?`<div class="fld"><label>الهدية</label><select class="inp" data-v21sim="gift"><option value="">${cat.length?"اختر هدية":"اربط البث لتظهر هدايا بثك"}</option>${cat.map(g=>`<option value="${esc(g.id)}" ${String(s.gift)===String(g.id)?"selected":""}>${esc(g.name)} (${g.diamonds} كوين)</option>`).join("")}</select></div>`+inp("count","العدد","number",'min="1"'):""}
+ ${s.type==="like"?inp("likes","مجموع التكبيس","number",'min="1"'):""}${s.type==="comment"?inp("text","نص التعليق"):""}</div>
+ <div class="row" style="gap:6px;margin-top:8px"><button class="btn pri" data-v21sim-go>▶ تشغيل التجربة (المعاينة + برنامج البث)</button></div>
+ <p class="mut small">التجربة تمر على نفس قواعدك الذكية بحالة منفصلة، وتظهر بعلامة «تجربة» ولا تدخل الدعم ولا الأرباح ولا التكبيس ولا مؤقت السابثون.</p>
+ <div id="v21-pv" class="v21-pv"></div></div>` }
+let v21Pv=null; function v21MountPv(){ const box=document.getElementById("v21-pv"); if(!box) return; if(v21Pv) liveViews.delete(v21Pv); v21Pv=alPreviewMountEl(box,{mute:false}); if(v21Pv) liveViews.add(v21Pv) }
+function v21BoxHTML(){ return mlBoxHTML()+`<div class="card"><h3>🔄 تجديد عدادات الأليرتات</h3><p class="mut small">التجديد يصفّر مراحل التشغيل فقط — الأليرتات والقواعد والإعدادات لا تُحذف. سياسة التجديد عند الاتصال وبداية بث جديد من «⚙️ إعدادات الاتصال».</p>
+ <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn" data-v21reset="alerts">🔄 تجديد عدادات الأليرتات فقط</button><button class="btn" data-v21reset="alertTaps">👆 تجديد مراحل التكبيس</button><button class="btn" data-v21reset="alertCoins">🪙 تجديد مراحل دعم الكوينز</button></div>
+ <p class="mut small" style="margin-top:6px">روابط منفصلة اختيارية: أضف صندوقاً آخر من الاستوديو وحدد له نوع أحداث واحد (مثل الدونيشن فقط). الرابط يتحدث مباشرة بدون تغييره، ويدعم OBS وTikTok LIVE Studio والبث العمودي والأفقي.</p></div>` }
+
+/* ---------- نافذة «متى تريد تشغيل هذا الأليرت؟» ---------- */
+function v21Modal(alertId,trigId,adv){ const lib=v21Lib(), a=alFind(alertId)||{id:alertId,name:"أليرت"}, t0=trigId&&lib.trig.find(x=>x.id===trigId);
+ const t=alTrig(t0||{alertId,kind:{donation:"donation",gift_value:"coins",gift:"gift",like_total:"likes",follow:"follow",subscribe:"sub",love:"love"}[a.event]||"donation",value:a.event==="gift_value"?5000:a.event==="like_total"?10000:10});
+ const m=modal(`<div class="v21-m" data-v21m><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">متى تريد تشغيل هذا الأليرت؟</h3><button class="btn sm" data-close>✕</button></div>
+  <div class="v21-mb"><div><div class="al-th v21-mpv" data-alhv="${esc(a.id)}"></div><b class="small">${esc(a.name||"")}</b> <span class="tag">${v21Dur(a)}ث</span></div><div data-v21body></div></div>
+  <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn pri" data-v21save>💾 حفظ وتفعيل</button><button class="btn" data-v21mtry>▶ حفظ وتجربة</button><button class="btn" data-close>إلغاء</button></div></div>`);
+ m.classList.add("v21-modal"); m.__t=t; m.__new=!t0; m.__adv=!!adv; alHoverWireEl(m); v21Body(m); return m }
+function v21Body(m){ const t=m.__t, lib=v21Lib(), cat=S.catalog||[], b=m.querySelector("[data-v21body]"); if(!b) return; const n=v=>Number(v||0).toLocaleString("en-US");
+ const chip=(f,v,l,on)=>`<button class="al-chip ${on?"on":""}" data-v21set="${f}" data-v="${esc(v)}">${l}</button>`, num=(f,l,v,x)=>`<div class="fld"><label>${l}</label><input class="inp" type="number" data-v21in="${f}" value="${v}" ${x||'min="0" step="any"'}></div>`;
+ const sel=(f,l,L,v)=>`<div class="fld"><label>${l}</label><select class="inp" data-v21in="${f}">${L.map(([k,x])=>`<option value="${esc(k)}" ${String(v)===String(k)?"selected":""}>${esc(x)}</option>`).join("")}</select></div>`;
+ let h=`<div class="fld"><label>نوع الحدث</label><div class="v21-kinds">${AL_TRIG_KINDS.map(([k,l,d])=>`<button class="v21-kind ${t.kind===k?"on":""}" data-v21set="kind" data-v="${k}"><b>${l}</b><small>${d}</small></button>`).join("")}</div></div>`;
+ if(t.kind==="donation"){ const sym=AL_CUR_SYM[t.currency]||t.currency; h+=`<div class="fld"><label>المبلغ</label><div class="v21-chips">${AL_DON_PRESETS.map(v=>chip("value",v,/[؀-ۿ]/.test(sym)?`${n(v)} ${sym}`:`${sym}${n(v)}`,t.value===v)).join("")}</div></div>
+  <div class="grid g3" style="gap:8px">${sel("mode","طريقة التشغيل",[["min","عند وصول المبلغ أو أكثر"],["exact","عند وصول مبلغ مطابق"],["range","عند مبلغ ضمن نطاق"],["any","عند أي دونيشن"]],t.mode)}${t.mode!=="any"?num("value",t.mode==="range"?"من":"مبلغ مخصص",t.value):""}${t.mode==="range"?num("max","إلى",t.max):""}${sel("currency","العملة",V21_CURS.map(c=>[c,c]),t.currency)}</div>` }
+ if(t.kind==="coins") h+=`<div class="fld"><label>عدد الكوينز</label><div class="v21-chips">${AL_COIN_PRESETS.map(v=>chip("value",v,n(v)+" كوين",t.value===v)).join("")}</div></div>
+  <div class="grid g3" style="gap:8px">${sel("scope","طريقة احتساب الكوينز",AL_COIN_SCOPES,t.scope)}${sel("mode","الشرط",[["min","القيمة أو أكثر"],["exact","قيمة مطابقة"],["range","ضمن نطاق"],["any","أي دعم"]],t.mode)}${t.mode!=="any"?num("value",t.mode==="range"?"من":"قيمة مخصصة",t.value,'min="1" step="1"'):""}${t.mode==="range"?num("max","إلى",t.max,'min="1" step="1"'):""}</div>
+  <p class="mut small">الكوينز = قيمة الهدايا داخل تيك توك كما يرسلها الربط — ليست دايموندز ولا أرباحاً مالية. ${t.scope==="combo"?"الكومبو: هدايا نفس الشخص المتتالية خلال 12 ثانية.":""}</p>`;
+ if(t.kind==="gift"){ const pickd=new Set(t.gifts.map(g=>g.id||g.name)), q=(m.__gq||"").toLowerCase();
+  h+=`<div class="fld"><label>اختر هدية أو أكثر ${t.gifts.length?`<span class="tag">${t.gifts.length} محددة</span>`:""}</label>${cat.length?`<input class="inp" placeholder="🔍 ابحث عن هدية" data-v21gq value="${esc(m.__gq||"")}">
+   <div class="v21-gifts">${cat.filter(g=>!q||String(g.name).toLowerCase().includes(q)).slice(0,160).map(g=>`<button class="v21-gift ${pickd.has(String(g.id))?"on":""}" data-v21gift="${esc(g.id)}">${g.image?`<img src="${esc(g.image)}" alt="" loading="lazy">`:"🎁"}<b>${esc(g.name)}</b><small>${n(g.diamonds)} كوين</small></button>`).join("")}</div>`:`<p class="mut small">قائمة الهدايا الحقيقية تظهر بعد ربط بث TikTok LIVE. تقدر الآن تكتب اسم الهدية:</p><div class="row" style="gap:6px"><input class="inp" data-v21gname placeholder="مثل: Rose أو Lion"><button class="btn sm" data-v21gadd>➕ إضافة</button></div>`}
+   ${t.gifts.length?`<div class="v21-chips" style="margin-top:6px">${t.gifts.map(g=>`<span class="al-chip on">${g.image?`<img src="${esc(g.image)}" alt="" style="width:18px;height:18px;vertical-align:middle">`:""} ${esc(g.name||g.id)} <a data-v21gdel="${esc(g.id||g.name)}">✕</a></span>`).join("")}</div>`:""}</div>
+  <div class="grid g3" style="gap:8px">${num("count","عدد الهدايا المطلوب (1 = كل إرسال)",Math.max(1,t.count),'min="1" step="1"')}</div><p class="mut small">الهدايا المتكررة (السلاسل) تُشغّل الأليرت مرة واحدة فقط لكل سلسلة — أو عند الوصول للعدد المحدد مثل «30 وردة».</p>` }
+ if(t.kind==="likes") h+=`<div class="fld"><label>عند الوصول إلى</label><div class="v21-chips">${AL_LIKE_PRESETS.map(v=>chip("value",v,n(v)+" تكبيسة",t.value===v)).join("")}</div></div><div class="grid g3">${num("value","عدد مخصص",t.value,'min="1" step="1"')}</div><p class="mut small">يعمل مرة واحدة عند بلوغ العدد خلال البث (أو بعد تجديد مراحل التكبيس).</p>`;
+ if(t.kind==="follow"||t.kind==="sub"||t.kind==="love") h+=`<p class="mut small">${t.kind==="follow"?"يعمل عند وصول متابع جديد (مرة واحدة لكل شخص في البث).":t.kind==="sub"?"يعمل عند وصول اشتراك جديد — للحسابات المفعّل لها الاشتراك في TikTok.":"يعمل فقط مع هدية «أحبني» Heart Me — لا يعمل مع الدونيشن ولا أي هدية أخرى."}</p>`;
+ if(t.kind==="custom") h+=`<div class="grid g3" style="gap:8px">${sel("cmode","الشرط",[["comment","تعليق يحتوي كلمة"],["share","مشاركة البث"]],t.cmode)}${t.cmode==="comment"?`<div class="fld"><label>الكلمة</label><input class="inp" data-v21in="kw" value="${esc(t.kw)}" maxlength="60"></div>`:""}</div>`;
+ if(t.kind==="gift"||t.kind==="coins") h+=`<div class="grid g2" style="gap:8px">${sel("gvc","إذا تطابقت هدية محددة وقيمة كوينز لنفس الهدية",AL_GVC,lib.prio.gvc)}</div>`;
+ const txt=t.kind==="donation"||t.kind==="coins", T=alDonTxt(t.txt||lib.don.txt), sounds=alUsable().filter(x=>x.kind==="audio");
+ const el=(k,l)=>`<div class="v21-tx"><b class="small">${l}</b><input type="color" data-v21tx="${k}.color" value="${T[k].color}"><select class="inp" data-v21tx="${k}.font" style="width:auto">${AL_DTX_FONTS.map(([f,x])=>`<option value="${f}" ${T[k].font===f?"selected":""}>${esc(x.split(" — ")[0])}</option>`).join("")}</select><label class="small">الحجم <input type="range" min="2" max="18" step=".5" value="${T[k].size}" data-v21tx="${k}.size"></label><select class="inp" data-v21tx="${k}.anim" style="width:auto">${AL_IN.map(([f,x])=>`<option value="${f}" ${T[k].anim===f?"selected":""}>${esc(x)}</option>`).join("")}</select><label class="small">المدة <input type="number" class="inp" style="width:64px" min="0" max="120" step=".5" value="${T[k].dur}" data-v21tx="${k}.dur"></label></div>`;
+ h+=`<details class="v21-adv" ${m.__adv?"open":""} data-v21adv><summary>⚙️ إعدادات متقدمة — الصوت والحجم والموقع والكتابة والأولوية</summary>
+  <div class="grid g3" style="gap:8px;margin-top:8px"><div class="fld"><label>اسم القاعدة (اختياري)</label><input class="inp" data-v21in="label" maxlength="40" value="${esc(t.label)}"></div>${sel("prio","الأولوية في قائمة الانتظار",[[0,"عادية"],[3,"مرتفعة"],[6,"عالية جداً"],[9,"قصوى (الدعم القوي)"]],t.prio)}
+  ${num("dur","مدة الظهور بالثواني (0 = مدة الملف "+v21Dur(alFind(t.alertId)||{})+"ث)",t.dur,'min="0" max="600" step=".5"')}
+  <div class="fld"><label>مستوى الصوت <span data-v21vl>${Math.round(t.volume*100)}%</span></label><input type="range" min="0" max="100" value="${Math.round(t.volume*100)}" data-v21in="volume"></div><div class="fld"><label class="row" style="gap:6px"><input type="checkbox" data-v21in="mute" ${t.mute?"checked":""}> كتم صوت هذا الأليرت</label></div>
+  ${sel("sound","صوت بديل من مكتبتك",[["","صوت الأليرت نفسه"],...sounds.map(x=>[x.id,x.name])],t.sound)}
+  <div class="fld"><label>الحجم ${t.size}%</label><input type="range" min="10" max="100" value="${t.size}" data-v21in="size"></div><div class="fld"><label>الموقع ↔ ${t.x}%</label><input type="range" min="0" max="100" value="${t.x}" data-v21in="x"></div><div class="fld"><label>الموقع ↕ ${t.y}%</label><input type="range" min="0" max="100" value="${t.y}" data-v21in="y"></div>
+  ${sel("enter","حركة الظهور",AL_IN,t.enter)}${sel("exit","حركة الاختفاء",AL_OUT,t.exit)}${num("textDelay","ظهور الكتابة بعد (ث)",t.textDelay,'min="0" max="60" step=".1"')}</div>
+  <div class="row" style="gap:12px;flex-wrap:wrap;margin-top:6px"><label class="small"><input type="checkbox" data-v21sh="name" ${t.show.name?"checked":""}> اسم الداعم</label>${txt||t.kind==="likes"?`<label class="small"><input type="checkbox" data-v21sh="amount" ${t.show.amount?"checked":""}> ${t.kind==="donation"?"المبلغ":t.kind==="coins"?"عدد الكوينز":"العدد"}</label>`:""}${t.kind==="donation"?`<label class="small"><input type="checkbox" data-v21sh="msg" ${t.show.msg?"checked":""}> رسالة الداعم (عند توفرها فقط)</label>`:""}</div>
+  ${txt?`<div class="v21-txs"><div class="row" style="justify-content:space-between"><b class="small">✍️ كتابة الأليرت — بدون صورة الداعم، فوق الفيديو والمؤثرات</b><label class="small"><input type="checkbox" data-v21own ${t.txt?"checked":""}> تنسيق خاص لهذه القاعدة</label></div>${t.txt?`${el("name","👤 الاسم")}${el("amount",t.kind==="coins"?"🪙 الكوينز":"💵 المبلغ")}${t.kind==="donation"?el("msg","💬 الرسالة"):""}<label class="small">موقع الكتابة ↕ <input type="range" min="5" max="95" value="${T.y}" data-v21tx="y"></label>`:`<p class="mut small">يستخدم تنسيق «كتابة أليرت الدونيشن» العام.</p>`}</div>`:""}</details>`;
+ b.innerHTML=h }
+function v21Commit(m){ const lib=v21Lib(), t=alTrig({...m.__t,at:m.__t.at||Date.now()}); if(!t.alertId) return toast("اختر أليرت"),null;
+ if(t.kind==="gift"&&!t.gifts.length) return toast("اختر هدية واحدة على الأقل"),null; if(t.kind==="custom"&&t.cmode==="comment"&&!t.kw) return toast("اكتب الكلمة"),null;
+ if((t.kind==="donation"||t.kind==="coins")&&t.mode!=="any"&&!(t.value>0)) return toast("حدّد القيمة"),null; if(t.mode==="range"&&!(t.max>t.value)) return toast("نهاية النطاق لازم تكون أكبر من بدايته"),null; if(t.kind==="likes"&&!(t.value>0)) return toast("حدّد عدد التكبيس"),null;
+ const i=lib.trig.findIndex(x=>x.id===t.id); if(i>=0) lib.trig[i]=t; else lib.trig.push(t); v21Save(false); mlAdopt(alFind(t.alertId)); return t }
+function v21Swap(id){ const all=v21Items(); const m=modal(`<div class="v21-m"><div class="row" style="justify-content:space-between"><h3 style="margin:0">🔄 اختر الأليرت الجديد</h3><button class="btn sm" data-close>✕</button></div><input class="inp" placeholder="🔍 ابحث" data-v21swq style="margin:8px 0"><div class="al-grid v21-grid v21-swg">${all.map(a=>{ const cov=a.coverUrl||a.coverData||((a.kind==="image"||a.kind==="gif")?(a.mediaUrl||a.mediaData):""); return `<div class="card al-card" data-v21nm="${esc((a.name||"").toLowerCase())}"><div class="al-th" data-alhv="${esc(a.id)}">${cov?`<img src="${esc(cov)}" alt="" loading="lazy">`:`<div class="al-acov"><span>🎬</span><b>${esc(a.name||"")}</b></div>`}</div><button class="btn sm pri" style="width:100%;margin-top:6px" data-v21swto="${esc(a.id)}" data-tid="${esc(id)}">${esc(a.name||"اختيار")}</button></div>` }).join("")}</div></div>`); m.classList.add("v21-modal"); alHoverWireEl(m) }
+function v21Preview(id){ const a=alFind(id); if(!a) return; const m=modal(`<div class="v21-m"><div class="row" style="justify-content:space-between"><h3 style="margin:0">▶ ${esc(a.name||"")}</h3><button class="btn sm" data-close>✕</button></div><div class="v21-pv big" data-v21bigpv></div><p class="mut small">معاينة بخلفية شفافة كما تظهر في البث — بيانات توضيحية.</p></div>`); m.classList.add("v21-modal");
+ setTimeout(()=>{ const box=m.querySelector("[data-v21bigpv]"); const v=alPreviewMountEl(box,{mute:false}); if(!v) return; alSyncDefs(); const dn=a.event==="donation"; v.aboxPush([{id:"pv:"+Date.now(),alertId:a.id,event:a.event||"gift",test:true,vars:{display_name:"اسم الداعم",username:"user",amount:"25",currency:"USD",currency_symbol:"$",message:dn?"رسالة الداعم تظهر هنا":"",gift_name:"هدية",gift_count:"1",total_likes:"10,000",diamonds:"5000"},over:dn?{hideAv:true,dtx:alDonTxt(v21Lib().don.txt),dshow:{name:true,amount:true,msg:true}}:{}}]) },60) }
+let v21Audio=null;
+function v21Sound(id){ const a=alFind(id); if(v21Audio){ try{ v21Audio.pause() }catch(e){} if(v21Audio.__id===id){ v21Audio=null; return } } const u=a&&(a.audioUrl||a.audioData||((a.kind==="audio"||a.kind==="video")?(a.mediaUrl||a.mediaData):"")); if(!u) return toast("هذا الأليرت بدون صوت");
+ v21Audio=new Audio(u); v21Audio.__id=id; v21Audio.volume=.8; v21Audio.play().catch(()=>toast("المتصفح منع تشغيل الصوت — اضغط مرة ثانية")) }
+
+/* ---------- الأحداث ---------- */
+function v21Modal0(){ return document.querySelector(".v21-modal [data-v21m]") }
+document.addEventListener("click",async e=>{ const b=e.target.closest&&e.target.closest("[data-v21tab],[data-v21sec],[data-v21ctl],[data-v21pv],[data-v21snd],[data-v21cus],[data-v21use],[data-v21fav],[data-v21edit],[data-v21swap],[data-v21try],[data-v21del],[data-v21set],[data-v21gift],[data-v21gdel],[data-v21gadd],[data-v21save],[data-v21mtry],[data-v21swto],[data-v21simt],[data-v21sim-go],[data-v21reset]"); if(!b) return; const d=b.dataset, V=V21(), lib=v21Lib();
+ if(d.v21tab){ V.tab=d.v21tab; return renderPage(true) } if(d.v21sec){ V.sec=d.v21sec; return renderPage(true) }
+ if(d.v21ctl){ send({t:"clock-op",target:"alerts",op:d.v21ctl}); if(d.v21ctl==="mute"||d.v21ctl==="unmute"){ V.muted=d.v21ctl==="mute" } if(d.v21ctl==="pause"||d.v21ctl==="resume") V.paused=d.v21ctl==="pause"; for(const v of liveViews) if(v.aboxCtl) v.aboxCtl(d.v21ctl);
+  toast({skip:"⏭ تم",replay:"🔁 إعادة",pause:"⏸ الأليرتات متوقفة مؤقتاً",resume:"▶ استُكملت",clear:"🧹 مُسحت قائمة الانتظار",mute:"🔇 كُتمت الأصوات",unmute:"🔊 رجعت الأصوات"}[d.v21ctl]||"تم"); return renderPage(true) }
+ if(d.v21pv) return v21Preview(d.v21pv); if(d.v21snd) return v21Sound(d.v21snd);
+ if(d.v21use||d.v21cus){ const id=d.v21use||d.v21cus; await mlAdopt(alFind(id)); return v21Modal(id,null,!!d.v21cus) }
+ if(d.v21fav){ const a=alFind(d.v21fav), on=!(a&&a.my&&a.my.fav)&&!v21Favs().has(d.v21fav); v21FavSet(d.v21fav,on); if(a){ a.my=a.my||{}; a.my.fav=on } if(CFG&&a&&!a.official) alApi("/api/alerts/"+d.v21fav+"/act",{method:"POST",body:{act:"fav"}}); toast(on?"🔖 أُضيف للمفضلة":"أُزيل من المفضلة"); return renderPage(true) }
+ if(d.v21edit){ const t=lib.trig.find(x=>x.id===d.v21edit); if(t) v21Modal(t.alertId,t.id); return } if(d.v21swap) return v21Swap(d.v21swap);
+ if(d.v21swto){ const t=lib.trig.find(x=>x.id===d.tid); if(t){ await mlAdopt(alFind(d.v21swto)); t.alertId=d.v21swto; v21Save() } b.closest(".modal")&&b.closest(".modal").remove(); return toast("🔄 تم تغيير الأليرت") }
+ if(d.v21try){ syncBots(); alSyncDefs(); send({t:"clock-op",target:"alerts",op:"trigtest",id:d.v21try}); return toast("▶ تجربة على البث — بعلامة «تجربة»") }
+ if(d.v21del){ const t=lib.trig.find(x=>x.id===d.v21del); if(!t||!confirm(`حذف قاعدة «${t.label||alTrigText(t)}»؟ الأليرت نفسه يبقى في مكتبتك.`)) return; lib.trig=lib.trig.filter(x=>x.id!==d.v21del); v21Save(); return toast("🗑 حُذفت القاعدة") }
+ if(d.v21reset){ if(!confirm("تجديد العدادات المختارة الآن؟ القواعد والإعدادات لا تُحذف.")) return; send({t:"session-op",op:"reset",keys:[d.v21reset],why:"manual"}); return toast("🔄 تم التجديد") }
+ if(d.v21simt){ V.sim.type=d.v21simt; return renderPage(true) }
+ if(d.hasOwnProperty("v21simGo")){ const s=V.sim, cat=S.catalog||[], g=cat.find(x=>String(x.id)===String(s.gift)), nm=s.name||"تجربة — داعم"; syncBots(); alSyncDefs(); let ev;
+  if(s.type==="donation") ev={type:"donation",amount:+s.amount||0,currency:s.currency,message:s.message,name:nm};
+  else if(s.type==="coins") ev={type:"gift",gift:"دعم تجريبي",giftId:"test",diamonds:+s.coins||0,count:1,name:nm};
+  else if(s.type==="gift"||s.type==="combo"){ if(!g&&s.type==="gift") return toast("اختر الهدية"); ev={type:"gift",gift:g?g.name:"هدية",giftId:g?g.id:"test",diamonds:g?g.diamonds:(+s.coins||1),count:+s.count||1,name:nm} }
+  else if(s.type==="like") ev={type:"like",count:+s.likes||1000,total:+s.likes||1000,name:nm}; else ev={type:s.type,text:s.text,name:nm};
+  send({t:"clock-op",target:"alerts",op:"trigsim",ev}); return toast("🧪 أُرسلت التجربة") }
+ const m=b.closest("[data-v21m]"), M=m&&m.closest(".modal"); if(!M) return; const t=M.__t;
+ if(d.v21set){ const f=d.v21set; if(f==="kind"){ if(t.kind!==d.v) t.mode="min"; t.kind=d.v; if(t.kind==="donation"&&!(t.value>0&&t.value<=100000)) t.value=10; if(t.kind==="likes") t.value=t.value>=1000?t.value:10000; if(t.kind==="coins"&&t.value<1) t.value=5000 } else if(f==="value"&&t.mode==="any") { t[f]=+d.v; t.mode="min" } else t[f]=+d.v; t.at=t.at||0; M.__t=alTrig(t); return v21Body(M) }
+ if(d.v21gift){ const g=(S.catalog||[]).find(x=>String(x.id)===String(d.v21gift)); if(!g) return; const k=String(g.id); t.gifts=t.gifts.some(x=>x.id===k)?t.gifts.filter(x=>x.id!==k):[...t.gifts,{id:k,name:g.name,image:g.image||"",coins:g.diamonds||0}]; return v21Body(M) }
+ if(d.v21gdel){ t.gifts=t.gifts.filter(x=>(x.id||x.name)!==d.v21gdel); return v21Body(M) }
+ if(d.hasOwnProperty("v21gadd")){ const i=M.querySelector("[data-v21gname]"), nm=i&&i.value.trim(); if(nm){ t.gifts.push({id:"",name:nm,image:"",coins:0}); v21Body(M) } return }
+ if(d.hasOwnProperty("v21save")||d.hasOwnProperty("v21mtry")){ const r=v21Commit(M); if(!r) return; M.remove(); if(d.hasOwnProperty("v21mtry")){ syncBots(); alSyncDefs(); setTimeout(()=>send({t:"clock-op",target:"alerts",op:"trigtest",id:r.id}),400) } toast(`✅ تم التفعيل: ${alTrigText(r)}`); if(S.page==="salerts") renderPage(true) } },true);
+document.addEventListener("input",e=>{ const x=e.target, d=x.dataset||{}; if(!d) return;
+ if(d.hasOwnProperty("v21q")){ V21().q=x.value; clearTimeout(v21HTML.t); v21HTML.t=setTimeout(()=>{ renderPage(true); const i=document.querySelector("[data-v21q]"); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length) } },250); return }
+ if(d.hasOwnProperty("v21swq")){ const q=x.value.trim().toLowerCase(); x.closest(".mbox").querySelectorAll("[data-v21nm]").forEach(c=>c.style.display=!q||c.dataset.v21nm.includes(q)?"":"none"); return }
+ if(d.v21sim){ V21().sim[d.v21sim]=x.value; return }
+ const M=x.closest&&x.closest(".v21-modal"); if(!M||!M.__t) return; const t=M.__t;
+ if(d.hasOwnProperty("v21gq")){ M.__gq=x.value; clearTimeout(M.__gt); M.__gt=setTimeout(()=>{ v21Body(M); const i=M.querySelector("[data-v21gq]"); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length) } },200); return }
+ if(d.v21in){ const f=d.v21in; let v=x.type==="checkbox"?x.checked:x.value; if(f==="gvc"){ v21Lib().prio.gvc=v; v21Save(false); return } if(["value","max","count","prio","dur","size","x","y","textDelay"].includes(f)) v=+v||0; if(f==="volume") v=(+v||0)/100;
+  t[f]=v; if(f==="volume"){ const s=M.querySelector("[data-v21vl]"); if(s) s.textContent=Math.round(v*100)+"%" } if(x.type==="range"&&/^(size|x|y)$/.test(f)){ const l=x.previousElementSibling||x.parentElement.querySelector("label"); if(l) l.textContent=l.textContent.replace(/[\d.]+%/,v+"%") }
+  if(e.type==="change"&&x.tagName==="SELECT"&&["mode","scope","cmode","currency"].includes(f)){ M.__t=alTrig(t); v21Body(M) } return }
+ if(d.v21sh){ t.show[d.v21sh]=x.checked; return }
+ if(d.hasOwnProperty("v21own")){ t.txt=x.checked?alDonTxt(v21Lib().don.txt):null; M.__adv=true; return v21Body(M) }
+ if(d.v21tx&&t.txt){ const [a,k]=d.v21tx.split("."); let v=x.value; if(k==="size"||k==="dur"||!k) v=+v; if(k) t.txt[a][k]=v; else t.txt[a]=v; t.txt=alDonTxt(t.txt) } },true);
+document.addEventListener("change",e=>{ const x=e.target, d=x.dataset||{};
+ if(d.v21f){ V21()[d.v21f]=x.value; return renderPage(true) } if(d.v21sim){ V21().sim[d.v21sim]=x.value; return }
+ if(d.hasOwnProperty("v21gvc")){ v21Lib().prio.gvc=x.value; v21Save(false); return toast("✅ حُفظت الأولوية") }
+ if(d.v21on){ const t=v21Lib().trig.find(y=>y.id===d.v21on); if(t){ t.enabled=x.checked; v21Save(); toast(x.checked?"✅ مفعل":"⏸ متوقف") } return }
+ const M=x.closest&&x.closest(".v21-modal"); if(M&&M.__t&&d.v21in&&x.tagName==="SELECT"&&["mode","scope","cmode","currency"].includes(d.v21in)){ M.__t[d.v21in]=x.value; M.__t=alTrig(M.__t); v21Body(M) } },true);
+document.addEventListener("toggle",e=>{ const x=e.target; if(x.matches&&x.matches("[data-v21adv]")){ const M=x.closest(".v21-modal"); if(M) M.__adv=x.open } },true);
+/* «استخدام» في مكتبة الأليرتات القديمة يفتح نفس النافذة الذكية مباشرة */
+document.addEventListener("click",async e=>{ const b=e.target.closest&&e.target.closest("[data-alibuse]"); if(!b) return; e.stopImmediatePropagation(); e.preventDefault(); await mlAdopt(alFind(b.dataset.alibuse)); v21Modal(b.dataset.alibuse) },true);
+function v21Mount(){ const g=document.querySelector("[data-v21grid]"); if(g) alHoverWireEl(g); if(V21().tab==="test") v21MountPv() }
+(function(){ const st=document.createElement("style"); st.textContent=`.v21-tabs{gap:6px;flex-wrap:wrap;margin:10px 0}.v21-ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.v21-ctl b{margin-inline-end:4px}
+.v21-secs{display:flex;gap:6px;flex-wrap:wrap}.v21-secs small{opacity:.6;margin-inline-start:3px}.v21-card .al-th{position:relative}.v21-used{position:absolute;top:6px;inset-inline-start:6px;background:#16a34acc;color:#fff;font:700 11px system-ui;padding:2px 7px;border-radius:999px}
+.v21-nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.v21-acts{gap:4px;margin-top:6px}.v21-acts .pri{margin-inline-start:auto}
+.v21-modal .mbox{max-width:980px;width:96vw}.v21-mb{display:grid;grid-template-columns:220px 1fr;gap:14px;margin-top:10px}@media(max-width:760px){.v21-mb{grid-template-columns:1fr}}.v21-mpv{aspect-ratio:16/10;margin-bottom:6px}
+.v21-kinds{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}.v21-kind{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;border-radius:12px;border:1px solid var(--line,#2a2f45);background:var(--card2,#151a2a);color:inherit;cursor:pointer;text-align:start}.v21-kind small{opacity:.65;font-size:11px}.v21-kind.on{border-color:var(--pri,#7c5cff);box-shadow:0 0 0 2px #7c5cff55;background:#7c5cff22}
+.v21-chips{display:flex;gap:6px;flex-wrap:wrap}.v21-chips a{cursor:pointer;margin-inline-start:4px;opacity:.7}
+.v21-gifts{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px;max-height:260px;overflow:auto;margin-top:6px}.v21-gift{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px;border-radius:10px;border:1px solid var(--line,#2a2f45);background:var(--card2,#151a2a);color:inherit;cursor:pointer}.v21-gift img{width:40px;height:40px;object-fit:contain}.v21-gift b{font-size:11px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.v21-gift small{font-size:10px;opacity:.7}.v21-gift.on{border-color:#f2c443;background:#f2c44322}
+.v21-adv{margin-top:10px;border:1px solid var(--line,#2a2f45);border-radius:12px;padding:8px 10px}.v21-adv summary{cursor:pointer;font-weight:700}.v21-txs{margin-top:8px;display:flex;flex-direction:column;gap:6px}.v21-tx{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.v21-tx input[type=color]{width:34px;height:28px;padding:0;border:0;background:none}
+.v21-tbl{display:flex;flex-direction:column;gap:4px;margin-top:10px}.v21-tr{display:grid;grid-template-columns:2fr 1.1fr 1.4fr .6fr .8fr 2.2fr;gap:8px;align-items:center;padding:8px;border-radius:10px;background:var(--card2,#151a2a)}.v21-th{background:none;font-weight:700;opacity:.7;font-size:12px}.v21-tr.off{opacity:.55}@media(max-width:900px){.v21-tr{grid-template-columns:1fr 1fr}.v21-th{display:none}}
+.v21-mini{width:44px;height:28px;border-radius:6px;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;background:#0005;flex:none}.v21-mini img{width:100%;height:100%;object-fit:cover}
+.v21-pv{position:relative;height:260px;border-radius:12px;background:repeating-conic-gradient(#1a1f2e 0 25%,#141826 0 50%) 0 0/24px 24px;overflow:hidden;margin-top:8px}.v21-pv.big{height:min(60vh,480px)}`; document.head.appendChild(st) })();
 
 </script>
 </body>
