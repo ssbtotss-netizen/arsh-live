@@ -39,7 +39,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log('PAS
   const empty = await p.evaluate(() => [...document.querySelectorAll('[data-dupv]')].filter(h => !h.__v && !h.querySelector('.dpv-sk')).length);
   await p.evaluate(() => document.querySelectorAll('[data-dupv]')[0].scrollIntoView({ block: 'center' })); await p.waitForTimeout(1200);
   const back = await p.evaluate(() => { const h = document.querySelectorAll('[data-dupv]')[0]; return !!(h.__v && (h.__v.du || h.__v.st || h.__v.tt)) });
-  ok(g.n === 180 && g.st === 120 && g.ok >= 90 && empty === 0 && g.err === 0 && back, `7. duration gallery includes all 50 subathon designs: ${g.ok}/${g.n} live (rest kept as loading placeholders, max 96 mounted), ${empty} empty, ${g.err} errors, re-renders on scroll back: ${back}`);
+  ok(g.n === 166 && g.st === 106 && g.ok >= 90 && empty === 0 && g.err === 0 && back, `7. duration gallery includes the 53 count-up-safe subathon designs (7 countdown-fill excluded, V22): ${g.ok}/${g.n} live (rest kept as loading placeholders, max 96 mounted), ${empty} empty, ${g.err} errors, re-renders on scroll back: ${back}`);
   // الإضافة السابقة والتصفير
   const ms0 = await p.evaluate(() => durOf(R.C, Date.now()).ms);
   await p.evaluate(() => send({ t: 'session-op', op: 'durAddPrev', ms: 5 * 3600e3 })); await p.waitForTimeout(300);

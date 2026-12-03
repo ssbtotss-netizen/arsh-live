@@ -14679,6 +14679,40 @@ const MIR_CSS=`
 .wd.mir-o :is(.rk,.lr-rk,.d5-rank){order:var(--o-rank,0)}.wd.mir-o :is(.av,.lr-av,.le-av,.rb-ic,.d5-av){order:var(--o-av,0)}.wd.mir-o :is(.nm,.lr-nm,.d5-name,.rb-what,.le-name){order:var(--o-name,0)}.wd.mir-o :is(.vl,.lr-vl,.d5-amt,.rb-val){order:var(--o-val,0)}
 `;
 
+/* ---- engine/designreg.js ---- */
+// ====== V22 — Universal Design Registry: سجل مركزي واحد لتصاميم المؤقتات ======
+// كل تصميم له مصدر واحد ومعرّف مستقل (uid = المصدر:المعرّف) ويظهر تلقائياً في كل قسم متوافق معه.
+// أي تصميم جديد يُضاف إلى ST_DESIGNS (مؤقتات السابثون) أو DU_DESIGNS (مدة البث) أو CLOCK_DESIGNS يظهر في المكتبة بدون إضافة يدوية.
+
+
+
+const UDR_CATS = [["all", "جميع المؤقتات"], ["subathon", "مؤقتات السابثون"], ["duration", "مؤقتات مدة البث"], ["days", "مؤقتات الأيام والساعات"], ["lux", "الأرقام الفاخرة"], ["clear", "التصاميم الشفافة"], ["hourglass", "الساعة الرملية"], ["interactive", "التصاميم التفاعلية"], ["animated", "التصاميم المتحركة"], ["royal", "التصاميم الملكية"], ["new", "التصاميم الجديدة"], ["favs", "المفضلة"], ["mine", "تصاميمي الخاصة"]];
+/** تصاميم تعتمد تعبئتها على «الوقت المتبقي» — لا تُعرض في المؤقت التصاعدي (مدة البث) حتى يُكيَّف منطقها (تحقق آلي في الاختبارات) */
+const UDR_FILL = new Set(["st_platinumClock", "st_hourglass", "st_liquidTime", "st_batteryTimer", "st_eclipseClock", "st_energyRing", "st_fantasticEvolution"]);
+const ST_CAT = { g0: ["lux", "new"], g1: ["clear"], g2: ["royal"], g3: ["animated"], g4: ["interactive"], g5: ["animated"] };
+const DU_CAT = { v11: ["lux", "new"], clear: ["clear"], panel: [], fx: ["animated"], big: ["lux"] };
+const CLOCK_CAT = (d) => { const s = (d.id + " " + d.name).toLowerCase(); return [/royal|gold|ملك|ذهب/.test(s) ? "royal" : "", /neon|fire|نيون|نار|glitch|pulse/.test(s) ? "animated" : "", /glass|clear|minimal|شفاف|زجاج/.test(s) ? "clear" : ""].filter(Boolean); };
+const UDR_SRC = { st: "مؤقتات السابثون", du: "مدة البث", clock: "المؤقتات الكلاسيكية" };
+const UDR_TYPE_AR = { subathon: "السابثون", timer: "مؤقت", duration: "مدة البث" };
+/** السجل: يُبنى من المصادر الأصلية مباشرة (لا نسخ) */
+function udrTimers() {
+  const st = ST_DESIGNS.map((d) => { const fill = UDR_FILL.has(d.id); return { uid: "st:" + d.id, id: d.id, src: "st", n: d.n, name: d.name, desc: d.desc || "", grp: d.grp, fill, types: fill ? ["subathon", "timer"] : ["subathon", "timer", "duration"], cats: ["subathon", ...(fill ? [] : ["duration", "days"]), ...(ST_CAT[d.grp] || []), ...(d.lay === "hourglass" ? ["hourglass"] : []), ...(fill && d.grp !== "g4" ? ["interactive"] : [])] }; });
+  const du = DU_DESIGNS.map((d) => ({ uid: "du:" + d.id, id: d.id, src: "du", n: d.n, name: d.name, desc: d.desc || "", grp: d.cat, fill: false, types: ["duration"], cats: ["duration", "days", ...(DU_CAT[d.cat] || [])] }));
+  const cl = CLOCK_DESIGNS.map((d, i) => ({ uid: "clock:" + d.id, id: d.id, src: "clock", n: i + 1, name: d.name, desc: d.desc || "", grp: d.shape || "", fill: false, types: ["subathon", "timer"], cats: ["subathon", ...CLOCK_CAT(d)] }));
+  return [...st, ...du, ...cl];
+}
+const udrByUid = (uid) => udrTimers().find((d) => d.uid === uid) || null;
+const udrFits = (d, type) => !!d && d.types.includes(type);
+function udrFilter(list, cat, q, favs, mine) { q = String(q || "").trim().toLowerCase(); const F = new Set(favs || []), M = new Set(mine || []);
+  return list.filter((d) => (cat === "all" || !cat ? true : cat === "favs" ? F.has(d.uid) || F.has(d.id) : cat === "mine" ? M.has(d.uid) : d.cats.includes(cat)) && (!q || (d.n + " " + d.name + " " + d.desc).toLowerCase().includes(q))); }
+/** فحص آلي: تصاميم الأقسام غير الموجودة في السجل، المكررة، بلا اسم، أو لا يصل لها أي تصنيف */
+function udrAudit(extra) { const L = udrTimers(), seen = new Map(), dup = [], noName = [], orphan = [];
+  for (const d of L) { if (seen.has(d.uid)) dup.push(d.uid); seen.set(d.uid, d); if (!String(d.name || "").trim()) noName.push(d.uid); if (!d.cats.some((c) => c !== "favs" && c !== "mine")) orphan.push(d.uid); }
+  const missing = [...ST_DESIGNS.map((d) => "st:" + d.id), ...DU_DESIGNS.map((d) => "du:" + d.id), ...CLOCK_DESIGNS.map((d) => "clock:" + d.id)].filter((u) => !seen.has(u));
+  const crossIds = (() => { const c = {}; for (const d of L) c[d.id] = (c[d.id] || 0) + 1; return Object.keys(c).filter((k) => c[k] > 1); })();
+  const r = { total: L.length, bySrc: { st: ST_DESIGNS.length, du: DU_DESIGNS.length, clock: CLOCK_DESIGNS.length }, missing, dup, noName, orphan, crossIds, ...(extra || {}) };
+  r.ok = !missing.length && !dup.length && !noName.length && !orphan.length && !(r.noPreview || []).length && !(r.broken || []).length; return r; }
+
 const LOGO="data:image/svg+xml;base64,PHN2ZyBjbGFzcz0iYjYtZW1ibGVtIiB2aWV3Qm94PSIwIDAgMTIwIDEyMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiBhcmlhLWxhYmVsPSJCNk82Ij48ZGVmcz4KIDxsaW5lYXJHcmFkaWVudCBpZD0iZW1iMWciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiM5ZmQwZmYiLz48c3RvcCBvZmZzZXQ9Ii41NSIgc3RvcC1jb2xvcj0iIzRkOGRmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzE1NDZjOSIvPjwvbGluZWFyR3JhZGllbnQ+CiA8bGluZWFyR3JhZGllbnQgaWQ9ImVtYjFmIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMGExMjI2Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMDUwOTE0Ii8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+CiAKIDxwYXRoIGQ9Ik02MCA4IDEwMyAzM3Y1NEw2MCAxMTIgMTcgODdWMzNaIiBmaWxsPSJ1cmwoI2VtYjFmKSIgc3Ryb2tlPSJ1cmwoI2VtYjFnKSIgc3Ryb2tlLXdpZHRoPSI1IiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+CiA8cGF0aCBkPSJNNjAgMTkgOTQgMzl2NDJMNjAgMTAxIDI2IDgxVjM5WiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNGQ4ZGZmIiBzdHJva2Utb3BhY2l0eT0iLjIyIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgogPHBhdGggZD0iTTUwIDQydjM2bDI5LTE4WiIgZmlsbD0idXJsKCNlbWIxZykiIHN0cm9rZT0idXJsKCNlbWIxZykiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgogPHBhdGggY2xhc3M9ImVtYi13MSIgZD0iTTg0IDQ0YTIyIDIyIDAgMCAxIDAgMzIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzlmZDBmZiIgc3Ryb2tlLXdpZHRoPSI0IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KIDxwYXRoIGNsYXNzPSJlbWItdzIiIGQ9Ik0zNiA0NGEyMiAyMiAwIDAgMCAwIDMyIiBmaWxsPSJub25lIiBzdHJva2U9IiM5ZmQwZmYiIHN0cm9rZS1vcGFjaXR5PSIuNTUiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiA8L3N2Zz4=";
 /* ================= النقل: نفس المتصفح (BroadcastChannel) أو الخادم (WebSocket) ================= */
 const bus=("BroadcastChannel" in window)?new BroadcastChannel("b6o6-live-v2"):null;
@@ -15006,6 +15040,7 @@ function renderPage(soft){
  }
  else if(p==="library"&&(S.libTab||"gallery")==="gallery"){ S.libTab="gallery";
   h=head("🖼️ معرض تصاميم B6O6","كل التصاميم في مكان واحد — صنّفها حسب الطابع، واختر نوع العنصر منفصلاً، واستخدمها مباشرة",layoutPicker())+libTabsRow("gallery")+galHTML() }
+ else if(p==="library"&&S.libTab==="clocks"){ h=udrHTML() }
  else if(p==="library"){
   const tab=S.libTab;
   const pool=l.widgets.filter(w=>libPool(w,tab));
@@ -15143,7 +15178,7 @@ function widgetQuick(w){ const t=TYPES[w.type];
 /* ---- معرض التصاميم الموحّد: كل عائلات التصاميم بتصنيف «الطابع» (فراشات/بنات/شباب/ملكية/شفافة/متحركة/تتويج/أساسية) منفصلاً عن «نوع العنصر» ----
    التصميم يظهر في أكثر من تصنيف دون تكرار سجله. «متحرك/شفاف» تُقاس من التصميم المرسوم فعلياً وتُحفظ مؤقتاً في المتصفح. */
 const GAL_FAMS={lb:{l:"قوائم الداعمين",t:"lb",list:()=>LB_DESIGNS,ar:4/3},board:{l:"القوائم الأساسية",t:"likes",list:()=>DESIGNS,ar:4/3},le:{l:"آخر التفاعلات",t:"levent",list:()=>LE_DESIGNS,ar:1},
- sg:{l:"أهداف الدعم",t:"sgoal",list:()=>SG_DESIGNS,ar:4/3},fc:{l:"عدادات المتابعين",t:"fcount",list:()=>FC_DESIGNS,ar:2},clock:{l:"السبثون والمؤقتات",t:"subathon",list:()=>CLOCK_DESIGNS,ar:2},rb:{l:"قوانين السبثون",t:"srules",list:()=>RB_DESIGNS,ar:4/3},bt:{l:"التحديات",t:"battle",list:()=>BT_DESIGNS,ar:3}};
+ sg:{l:"أهداف الدعم",t:"sgoal",list:()=>SG_DESIGNS,ar:4/3},fc:{l:"عدادات المتابعين",t:"fcount",list:()=>FC_DESIGNS,ar:2},clock:{l:"السبثون والمؤقتات",t:"subathon",list:()=>[...ST_DESIGNS,...CLOCK_DESIGNS],ar:2},rb:{l:"قوانين السبثون",t:"srules",list:()=>RB_DESIGNS,ar:4/3},bt:{l:"التحديات",t:"battle",list:()=>BT_DESIGNS,ar:3}};
 const GAL_STYLES={all:"الكل",butterfly:"🦋 الفراشات",girls:"🌸 البنات",youth:"⚡ الشباب",royal:"👑 الملكية",clear:"✨ الشفافة",anim:"🎞️ المتحركة",top3:"🏆 قوائم التتويج TOP 3",basic:"🧩 الأساسية",fav:"★ المفضلة"};
 const galKey=(f,d)=>f+":"+d.id;
 const galText=d=>[d.id,d.name,d.ar,d.desc,d.cat,d.frame,d.amb,d.d1,d.cel,d.deco,d.bar,d.pal,d.fill,d.shape].filter(Boolean).join(" ").toLowerCase();
@@ -15226,7 +15261,7 @@ function galClick(t){ const d=t.dataset;
  const c=t.closest&&t.closest(".gal-card"); if(c&&!t.closest("button")){ galBig(c.dataset.galk); return true } return false }
 try{ S.galFav=JSON.parse(localStorage.getItem("b6o6.galFav")||"[]") }catch(e){ S.galFav=[] }
 
-function libTabsRow(tab){ return `<div class="row lib-tabs" style="margin-bottom:12px"><button class="btn sm ${tab==="gallery"?"on":""}" data-libtab="gallery">🖼️ المعرض الشامل</button><span class="mut small">حسب نوع العنصر:</span><button class="btn sm ${tab==="pro"?"on":""}" data-libtab="pro">✨ قوائم الداعمين (${LB_DESIGNS.length})</button><button class="btn sm ${tab==="goals"?"on":""}" data-libtab="goals">🎯 أهداف الدعم (${SG_DESIGNS.length})</button><button class="btn sm ${tab==="nowplay"?"on":""}" data-libtab="nowplay">🎵 الأغنية الحالية (${NP_DESIGNS.length})</button><button class="btn sm ${tab==="uchat"?"on":""}" data-libtab="uchat">💬 الشات الموحد (${UC_DESIGNS.length})</button><button class="btn sm ${tab==="levent"?"on":""}" data-libtab="levent">✨ آخر التفاعلات (${LE_DESIGNS.length})</button><button class="btn sm ${tab==="fcount"?"on":""}" data-libtab="fcount">👥 عدادات المتابعين (${FC_DESIGNS.length})</button><button class="btn sm ${tab==="rules"?"on":""}" data-libtab="rules">📜 قوانين السبثون (${RB_DESIGNS.length})</button><button class="btn sm ${tab==="boards"?"on":""}" data-libtab="boards">🏆 قوائم الترتيب (${DESIGNS.length})</button><button class="btn sm ${tab==="clocks"?"on":""}" data-libtab="clocks">⏳ السبثون والمؤقتات (${CLOCK_DESIGNS.length})</button><button class="btn sm ${tab==="socials"?"on":""}" data-libtab="socials">🌐 الحسابات (${SOCIAL_DESIGNS.length})</button></div>` }
+function libTabsRow(tab){ return `<div class="row lib-tabs" style="margin-bottom:12px"><button class="btn sm ${tab==="gallery"?"on":""}" data-libtab="gallery">🖼️ المعرض الشامل</button><span class="mut small">حسب نوع العنصر:</span><button class="btn sm ${tab==="pro"?"on":""}" data-libtab="pro">✨ قوائم الداعمين (${LB_DESIGNS.length})</button><button class="btn sm ${tab==="goals"?"on":""}" data-libtab="goals">🎯 أهداف الدعم (${SG_DESIGNS.length})</button><button class="btn sm ${tab==="nowplay"?"on":""}" data-libtab="nowplay">🎵 الأغنية الحالية (${NP_DESIGNS.length})</button><button class="btn sm ${tab==="uchat"?"on":""}" data-libtab="uchat">💬 الشات الموحد (${UC_DESIGNS.length})</button><button class="btn sm ${tab==="levent"?"on":""}" data-libtab="levent">✨ آخر التفاعلات (${LE_DESIGNS.length})</button><button class="btn sm ${tab==="fcount"?"on":""}" data-libtab="fcount">👥 عدادات المتابعين (${FC_DESIGNS.length})</button><button class="btn sm ${tab==="rules"?"on":""}" data-libtab="rules">📜 قوانين السبثون (${RB_DESIGNS.length})</button><button class="btn sm ${tab==="boards"?"on":""}" data-libtab="boards">🏆 قوائم الترتيب (${DESIGNS.length})</button><button class="btn sm ${tab==="clocks"?"on":""}" data-libtab="clocks">⏳ السبثون والمؤقتات (${udrTimers().length})</button><button class="btn sm ${tab==="socials"?"on":""}" data-libtab="socials">🌐 الحسابات (${SOCIAL_DESIGNS.length})</button></div>` }
 /* ---- «استوديو القائمة»: إنشاء/تخصيص/نسخ رابط أي قائمة من قسمها الأصلي (بدون فتح الاستوديو) ----
    الرابط مرتبط بمعرّف القائمة الثابت (w.id داخل التخطيط) وليس بالتصميم: أي تعديل يُرسل فوراً (pushLayout) للرابط المفتوح في OBS ويُحفظ في قاعدة البيانات. */
 const LS_EXTRA=new Set(["lb","goal","sgoal","donBoard","donTop","donLatest","donLast5","donCard","donTicker","donText","donGoal"]);
@@ -15398,7 +15433,7 @@ function duHTML(){ const l=L(), ws_=l.widgets.filter(w=>w.type==="duration"), w=
  :`<div class="card" style="margin-top:14px;text-align:center"><p>لا توجد طبقة «مدة البث» في «${esc(l.name)}». اختر تصميماً من المكتبة وتنضاف مباشرة.</p><button class="btn pri" data-add="duration">＋ إضافة للمشهد</button></div>${duGalHTML(null)}`}`+testBar() }
 function duGalHTML(w){ const cur=w?w.design:"", wid=w?w.id:"";
  return `<div class="ttl">✨ مكتبة التصاميم (${DU_DESIGNS.length}) <span class="mut small">مرّر الماوس على التصميم لتشغيل حركته — المثال الأعلى بالساعات والأسفل بالأيام</span></div>
-  ${[...Object.entries(DU_CATS).map(([c,l])=>[c,l,DU_DESIGNS.filter(d=>d.cat===c)]),...Object.entries(ST_GROUPS).map(([g,l])=>["st-"+g,"⏳ من مكتبة المؤقتات: "+l,ST_DESIGNS.filter(d=>d.grp===g).map(d=>({...d,desc:d.desc+" — نفس تصميم السابثون بالخامات والحركات"}))])].map(([cat,lbl,ds])=>{ if(!ds.length) return ""; const fav=S.settings.duFav||[];
+  ${[...Object.entries(DU_CATS).map(([c,l])=>[c,l,DU_DESIGNS.filter(d=>d.cat===c)]),...Object.entries(ST_GROUPS).map(([g,l])=>["st-"+g,"⏳ من مكتبة المؤقتات: "+l,ST_DESIGNS.filter(d=>d.grp===g&&!UDR_FILL.has(d.id)).map(d=>({...d,desc:d.desc+" — نفس تصميم السابثون بالخامات والحركات"}))])].map(([cat,lbl,ds])=>{ if(!ds.length) return ""; const fav=S.settings.duFav||[];
    return `<h4 class="du-gh">${esc(lbl)} <span class="tag">${ds.length}</span></h4><div class="du-gal du-gal2">${ds.map(d=>`<div class="du-gc2 ${cur===d.id?"on":""}"><div class="du-gpv2 dpv" data-dupv="${d.id}" data-ms="h"></div><div class="du-gpv2 dpv" data-dupv="${d.id}" data-ms="d"></div>
     <div class="du-gm"><b>${d.n}. ${esc(d.name)}</b><span class="mut small">${esc(d.desc)}</span></div>
     <div class="row du-ga"><button class="btn xs pri" data-dupick="${d.id}">${cur===d.id?"✓ مستخدم":"استخدام"}</button><button class="btn xs" data-dupick="${d.id}" data-dufocus>🎛️ تخصيص</button><button class="btn xs" data-dufav="${d.id}">${fav.includes(d.id)?"★":"☆"}</button>${wid?`<button class="btn xs" data-copylink="${wid}">🔗 نسخ رابط التراكب</button>`:""}</div></div>`).join("")}</div>` }).join("")}` }
@@ -16178,6 +16213,7 @@ addEventListener("keydown",e=>{ if(S.page!=="studio"||!S.sel||/INPUT|SELECT|TEXT
 /* ---- المكتبة ---- */
 function sample(type){ const n=["نورة","فهد","سارة","عبدالله","ريم","خالد","لمى","سلطان","جود","تركي"]; const base=type==="gifts"?[52000,31000,18500,9900,4200,2600,1500,900,400,120]:[98000,64000,41000,22000,15000,9000,5000,2200,900,300]; return n.map((x,i)=>({k:"s"+i,name:x,av:avatar(x),v:base[i]})) }
 function mountLibrary(){
+ if(S.libTab==="clocks") return udrMount();
  const l=L(), tab=S.libTab;
  try{ if(window.__lbIO) window.__lbIO.disconnect(); window.__lbIO=new IntersectionObserver(es=>es.forEach(en=>en.target.classList.toggle("pv-off",!en.isIntersecting)),{rootMargin:"200px"}); setTimeout(()=>document.querySelectorAll("#lib .pv").forEach(b=>window.__lbIO.observe(b)),0) }catch(e){}
  const pool=l.widgets.filter(w=>libPool(w,tab));
@@ -20642,6 +20678,52 @@ function v21Mount(){ const g=document.querySelector("[data-v21grid]"); if(g) alH
 .v21-tbl{display:flex;flex-direction:column;gap:4px;margin-top:10px}.v21-tr{display:grid;grid-template-columns:2fr 1.1fr 1.4fr .6fr .8fr 2.2fr;gap:8px;align-items:center;padding:8px;border-radius:10px;background:var(--card2,#151a2a)}.v21-th{background:none;font-weight:700;opacity:.7;font-size:12px}.v21-tr.off{opacity:.55}@media(max-width:900px){.v21-tr{grid-template-columns:1fr 1fr}.v21-th{display:none}}
 .v21-mini{width:44px;height:28px;border-radius:6px;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;background:#0005;flex:none}.v21-mini img{width:100%;height:100%;object-fit:cover}
 .v21-note{margin:8px 0;padding:10px 12px;font-size:13px;border:1px dashed #7c5cff88}.v21-pv{position:relative;height:260px;border-radius:12px;background:repeating-conic-gradient(#1a1f2e 0 25%,#141826 0 50%) 0 0/24px 24px;overflow:hidden;margin-top:8px}.v21-pv.big{height:min(60vh,480px)}`; document.head.appendChild(st) })();
+
+/* ====== V22 — مكتبة المؤقتات الموحدة (من السجل المركزي udrTimers) ======
+   قسم «⏳ السبثون والمؤقتات» في مكتبة التصاميم يقرأ من السجل الموحد: مؤقتات السابثون + مدة البث + الكلاسيكية.
+   كل بطاقة: استخدام، تخصيص، تجربة الحركة، الألوان، الخط والأرقام، المفضلة، نسخ الرابط، إضافة للرابط الموحد. */
+function udrFavs(){ return [...new Set([...(S.settings.udrFav||[]),...(S.settings.stFav||[]).map(x=>"st:"+x),...(S.settings.duFav||[]).map(x=>"du:"+x)])] }
+function udrMine(){ const M=new Set(); for(const l of S.layouts||[]) for(const w of l.widgets||[]) if(/^(subathon|timer|duration)$/.test(w.type)&&w.design){ const L=udrTimers(); const d=L.find(x=>x.id===w.design&&udrFits(x,w.type)); if(d) M.add(d.uid) } return [...M] }
+function udrClockWidgets(){ return L().widgets.filter(w=>/^(subathon|timer|duration)$/.test(w.type)) }
+function udrTarget(d){ const ws=udrClockWidgets(), t=ws.find(w=>w.id===S.libTarget); if(t&&udrFits(d,t.type)) return t; for(const ty of d.types){ const x=ws.find(w=>w.type===ty); if(x) return x } return null }
+function udrHTML(){ const all=udrTimers(), cat=S.udrCat||"all", q=S.udrQ||"", favs=udrFavs(), mine=udrMine(), list=udrFilter(all,cat,q,favs,mine), ws=udrClockWidgets(), A=S.udrAudit;
+ return head("🎨 مكتبة التصاميم — المؤقتات","سجل موحد: كل مؤقتات السابثون ومدة البث والمؤقتات الكلاسيكية في مكان واحد — التصميم الجديد يظهر هنا تلقائياً",layoutPicker())+libTabsRow("clocks")+
+ `<div class="card" style="margin-bottom:12px"><div class="row" style="gap:6px;flex-wrap:wrap"><span class="mut">تطبيق على:</span>${ws.length?`<select class="inp" data-act="libTarget" style="width:auto">${ws.map(w=>`<option value="${w.id}" ${w.id===S.libTarget?"selected":""}>${TYPES[w.type].icon} ${esc(w.name)}</option>`).join("")}</select>`:`<span class="mut small">لا يوجد مؤقت في هذا المشهد — «استخدام» يضيفه تلقائياً</span>`}
+  <input class="inp" style="max-width:260px;margin-inline-start:auto" placeholder="🔍 ابحث باسم التصميم أو رقمه" value="${esc(q)}" data-udrq></div>
+  <div class="row udr-cats" style="gap:6px;flex-wrap:wrap;margin-top:8px">${UDR_CATS.map(([k,n])=>{ const c=udrFilter(all,k,"",favs,mine).length; return `<button class="btn sm ${cat===k?"on":""}" data-udrcat="${k}">${n} <span class="tag">${c}</span></button>` }).join("")}</div>
+  <div class="mut small" style="margin-top:8px">🩺 فحص المكتبة: ${A?`${A.total} تصميم · ناقص ${A.missing.length} · مكرر ${A.dup.length} · بدون معاينة ${(A.noPreview||[]).length} · لا يعمل ${(A.broken||[]).length} ${A.ok?"✅":"⚠️"}`:`${all.length} تصميم`} <button class="btn xs" data-udraudit>تشغيل الفحص الكامل</button></div></div>
+ <div class="udr-grid">${list.length?list.map(d=>{ const fav=favs.includes(d.uid), t=udrTarget(d), on=t&&t.design===d.id;
+  return `<div class="card udr-c ${on?"on":""}"><div class="udr-pv" data-udrpv="${esc(d.uid)}"></div>
+   <div class="row" style="justify-content:space-between;gap:6px"><b class="small">${d.n}. ${esc(d.name)}</b><span class="tag">${UDR_SRC[d.src]}</span></div>
+   <div class="mut small udr-ds">${esc(d.desc)}</div><div class="mut small">يصلح لـ: ${d.types.map(x=>UDR_TYPE_AR[x]).join(" · ")}${d.fill?" · <span title='التعبئة تعتمد على الوقت المتبقي'>⏳ تنازلي فقط</span>":""}</div>
+   <div class="row udr-acts"><button class="btn xs pri" data-udruse="${esc(d.uid)}">${on?"✓ مستخدم":"استخدام"}</button><button class="btn xs" data-udrcus="${esc(d.uid)}">🎛️ تخصيص</button><button class="btn xs" data-udrfx="${esc(d.uid)}">▶ تجربة الحركة</button><button class="btn xs" data-udrcol="${esc(d.uid)}">🎨 الألوان</button><button class="btn xs" data-udrfont="${esc(d.uid)}">🔢 الخط والأرقام</button>
+   <button class="btn xs ${fav?"on":""}" data-udrfav="${esc(d.uid)}">${fav?"★":"☆"}</button><button class="btn xs" data-udrlink="${esc(d.uid)}">🔗 نسخ الرابط</button><button class="btn xs" data-udradd="${esc(d.uid)}">➕ للرابط الموحد</button></div></div>` }).join(""):`<div class="empty">لا توجد تصاميم في هذا التصنيف${cat==="favs"?" — اضغط ☆ على أي تصميم":cat==="mine"?" — التصاميم المستخدمة في مشاهدك تظهر هنا":""}</div>`}</div>` }
+function udrPvType(d){ const t=udrTarget(d); return t?t.type:d.types[0] }
+function udrMount(){ dpvObserve("udr","[data-udrpv]",b=>{ const d=udrByUid(b.dataset.udrpv); if(!d) throw new Error("no design"); const type=udrPvType(d), du=type==="duration", cv={w:600,h:du?220:300};
+  const stg=document.createElement("div"); stg.className="stage"; stg.style.cssText=`background:none;width:${cv.w}px;height:${cv.h}px;position:absolute;left:0;top:0;transform-origin:0 0`; b.innerHTML=""; b.appendChild(stg); dpvFit(b,stg,cv.w,cv.h);
+  const t=udrTarget(d), keep=t&&t.type===type?{font:t.font,title:t.title,...(du?{duMode:t.duMode,duLang:t.duLang}:{})}:{};
+  const w=newWidget(type,{...keep,id:"pv_udr_"+d.uid.replace(/\W/g,"_"),design:d.id,x:.04,y:.06,w:.92,h:.88,locked:true,visible:true,...(du?{duDemoMs:(19*3600+22*60+18)*1000,duMsOn:false}:{timerId:t&&t.timerId||"stream"})});
+  const v=new View(w,cv,{data:SRC,globalFx:S.settings.fx,mute:true}); stg.appendChild(v.el); b.__v=v; liveViews.add(v) },b=>{ const v=b.__v; if(v){ liveViews.delete(v); v.el.remove() } b.__v=null; b.innerHTML="" },{hover:true}) }
+/** يجهّز العنصر المناسب: يطبّق على المحدد إن كان متوافقاً، وإلا يضيف عنصراً جديداً بنفس التصميم */
+function udrApply(d,forceNew){ let w=forceNew?null:udrTarget(d); if(w){ w.design=d.id; save(); pushLayout(); refreshView&&refreshView(w) } else { w=addWidget(d.types[0],{design:d.id}) } return w }
+async function udrAuditRun(){ toast("🩺 جاري فحص كل التصاميم…"); const box=document.createElement("div"); box.style.cssText="position:fixed;left:-9999px;top:0;width:600px;height:300px"; document.body.appendChild(box); const noPreview=[], broken=[];
+ for(const d of udrTimers()){ try{ const type=d.types[0], w=newWidget(type,{id:"aud_"+d.uid.replace(/\W/g,"_"),design:d.id,x:0,y:0,w:1,h:1,...(type==="duration"?{duDemoMs:3600000}:{})}); const v=new View(w,{w:600,h:300},{data:SRC,mute:true}); box.appendChild(v.el);
+   if(!(v.st||v.tt||v.du||v.el.querySelector(".clock,.cl,[class*=clk],[class*=clock]")) && !v.el.textContent.trim()) noPreview.push(d.uid); v.el.remove() }catch(e){ broken.push(d.uid+": "+e.message) } }
+ box.remove(); S.udrAudit=udrAudit({noPreview,broken}); renderPage(true); toast(S.udrAudit.ok?"✅ كل التصاميم سليمة":"⚠️ وُجدت مشاكل — التفاصيل في السطر") }
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-udrcat],[data-udruse],[data-udrcus],[data-udrfx],[data-udrcol],[data-udrfont],[data-udrfav],[data-udrlink],[data-udradd],[data-udraudit]"); if(!b) return; e.stopImmediatePropagation(); const k=b.dataset;
+ if(k.udrcat){ S.udrCat=k.udrcat; return renderPage(true) } if(k.hasOwnProperty("udraudit")) return udrAuditRun();
+ const d=udrByUid(k.udruse||k.udrcus||k.udrfx||k.udrcol||k.udrfont||k.udrfav||k.udrlink||k.udradd); if(!d) return;
+ if(k.udrfav){ const f=new Set(S.settings.udrFav||[]); f.has(d.uid)?f.delete(d.uid):f.add(d.uid); S.settings.udrFav=[...f]; if(d.src==="st"){ const s=new Set(S.settings.stFav||[]); f.has(d.uid)?s.add(d.id):s.delete(d.id); S.settings.stFav=[...s] } if(d.src==="du"){ const s=new Set(S.settings.duFav||[]); f.has(d.uid)?s.add(d.id):s.delete(d.id); S.settings.duFav=[...s] } save(); return renderPage(true) }
+ if(k.udrfx){ const h=document.querySelector(`[data-udrpv="${CSS.escape(d.uid)}"]`), v=h&&h.__v; if(v&&v.stPlayDelta){ h.__dpvHot=true; h.classList.remove("dpv-still"); v.stPlayDelta(5*60000,"تجربة",1); setTimeout(()=>{ h.__dpvHot=false },2500) } else if(h){ h.classList.remove("dpv-still"); setTimeout(()=>h.classList.add("dpv-still"),2500) } return toast("▶ تجربة الحركة — بدون تأثير على المؤقت الحقيقي") }
+ if(k.udradd){ const w=udrApply(d,true); toast(`➕ أُضيف «${d.name}» للمشهد — ظاهر في الرابط الموحد`); return renderPage(true) }
+ const w=udrApply(d);
+ if(k.udruse){ toast(`✅ طُبّق «${d.name}» على ${w.name}`); return renderPage(true) }
+ if(k.udrlink){ copy(overlayURL(L(),w.id)); return toast("🔗 نُسخ رابط التراكب — يعمل في OBS وTikTok LIVE Studio") }
+ if(k.udrcol){ return typeof ckOpenStudio==="function"?ckOpenStudio(w.id):(S.sel=w.id,go("studio")) }
+ S.sel=w.id; if(k.udrfont) S.propFocus="font"; return go(w.type==="duration"&&k.udrcus?"duration":"studio") },true);
+document.addEventListener("input",e=>{ const x=e.target; if(!x.dataset||!x.dataset.hasOwnProperty("udrq")) return; S.udrQ=x.value; clearTimeout(udrHTML.t); udrHTML.t=setTimeout(()=>{ renderPage(true); const i=document.querySelector("[data-udrq]"); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length) } },250) });
+(function(){ const st=document.createElement("style"); st.textContent=`.udr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}.udr-c{display:flex;flex-direction:column;gap:6px}.udr-c.on{outline:2px solid var(--pri,#7c5cff)}
+.udr-pv{position:relative;height:170px;border-radius:12px;overflow:hidden;background:repeating-conic-gradient(#1a1f2e 0 25%,#141826 0 50%) 0 0/20px 20px}.udr-ds{min-height:2.4em;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.udr-acts{gap:4px;flex-wrap:wrap}`; document.head.appendChild(st) })();
 
 
 })();

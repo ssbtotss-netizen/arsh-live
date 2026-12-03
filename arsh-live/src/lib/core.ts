@@ -98,3 +98,4 @@ export type LiveEvent =
 export type Widget = { id: string; type: string; x: number; y: number; w: number; h: number; z: number; [k: string]: any };
 export type Layout = { id: string; name: string; canvas: "vertical" | "horizontal" | "square"; widgets: Widget[] };
 export * from "../engine/recap20.js";
+export * from "../engine/designreg.js";
