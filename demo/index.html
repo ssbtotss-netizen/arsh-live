@@ -22359,13 +22359,15 @@ function v21HTML(){ const V=V21(), lib=v21Lib(), on=lib.trig.filter(t=>t.enabled
  (V.tab==="active"?v21ActiveHTML():V.tab==="test"?v21TestHTML():V.tab==="box"?v21BoxHTML():v21LibHTML()) }
 function v21CtlHTML(){ const V=V21(); return `<div class="card v21-ctl"><b>🎛️ تحكم مباشر</b>${[["skip","⏭ تخطي"],["skip","⏹ إيقاف الحالي"],["replay","🔁 إعادة تشغيل"],[V.paused?"resume":"pause",V.paused?"▶ استكمال الأليرتات":"⏸ إيقاف الأليرتات مؤقتاً"],["clear","🧹 مسح قائمة الانتظار"],[V.muted?"unmute":"mute",V.muted?"🔊 إلغاء الكتم":"🔇 كتم الأصوات"]].map(([k,n])=>`<button class="btn sm ${k==="unmute"||k==="resume"?"on":""}" data-v21ctl="${k}">${n}</button>`).join("")}<span class="mut small">لا يؤثر على احتساب الدعم ولا الإحصائيات ولا وقت السابثون.</span></div>` }
 function v21LibHTML(){ const V=V21(), favs=v21Favs(), all=v21Items(), q=(V.q||"").trim();
- const L2=all.filter(a=>v21SecOf(a,V.sec)&&(!V.kind||a.kind===V.kind)&&(!V.cat||a.category===V.cat)&&(!V.dur||(V.dur==="s"?v21Dur(a)<=5:V.dur==="m"?v21Dur(a)>5&&v21Dur(a)<=10:v21Dur(a)>10))&&(!q||alSearch([a],q).length));
+ const inSec=all.filter(a=>v21SecOf(a,V.sec)), gen=!inSec.length&&!/^(mine|favs|all)$/.test(V.sec);
+ const L2=all.filter(a=>(gen||v21SecOf(a,V.sec))&&(!V.kind||a.kind===V.kind)&&(!V.cat||a.category===V.cat)&&(!V.dur||(V.dur==="s"?v21Dur(a)<=5:V.dur==="m"?v21Dur(a)>5&&v21Dur(a)<=10:v21Dur(a)>10))&&(!q||alSearch([a],q).length));
  const used=new Map(); for(const t of v21Lib().trig) if(t.alertId) used.set(t.alertId,(used.get(t.alertId)||0)+1);
  const sel=(k,L,v)=>`<select class="inp" data-v21f="${k}" style="width:auto">${L.map(([x,n])=>`<option value="${x}" ${V[k]===x?"selected":""}>${n}</option>`).join("")}</select>`;
  return `<div class="card"><div class="v21-secs">${V21_SECS.map(([k,n,i])=>`<button class="al-chip ${V.sec===k?"on":""}" data-v21sec="${k}">${i} ${n} <small>${all.filter(a=>v21SecOf(a,k)).length}</small></button>`).join("")}</div>
   <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><input class="inp" style="max-width:240px" placeholder="🔍 ابحث بالاسم أو الوسم" value="${esc(V.q)}" data-v21q>
   ${sel("kind",[["","كل الأنواع"],...Object.entries(V21_KINDLBL)],V.kind)}${sel("dur",[["","كل المدد"],["s","قصير ≤ 5ث"],["m","متوسط 5–10ث"],["l","طويل > 10ث"]],V.dur)}${sel("cat",ALIB_CATS.map(([k,n])=>[k,k?n:"كل التصنيفات"]),V.cat)}
   <button class="btn sm" data-go="alerts" style="margin-inline-start:auto">⬆️ رفع أليرت خاص (فيديو/صوت)</button></div></div>
+ ${gen?`<div class="card v21-note">ℹ️ ما فيه أليرتات مصممة خصيصاً لقسم «${esc((V21_SECS.find(x=>x[0]===V.sec)||[])[1]||"")}» بعد — كل أليرت يصلح لأي نوع دعم. هذي المكتبة كاملة، واضغط «استخدام» على أي أليرت ويُختار نوع الحدث تلقائياً.</div>`:""}
  <div class="al-grid v21-grid" data-v21grid>${L2.length?L2.map(a=>{ const cov=a.coverUrl||a.coverData||((a.kind==="image"||a.kind==="gif")?(a.mediaUrl||a.mediaData):""), fav=!!(a.my&&a.my.fav)||favs.has(a.id), n=used.get(a.id)||0;
   return `<div class="card al-card v21-card"><div class="al-th" data-alhv="${esc(a.id)}">${cov?`<img src="${esc(cov)}" alt="" loading="lazy">`:`<div class="al-acov"><span>${a.official?"✦":a.kind==="audio"?"🔊":"🎬"}</span><b>${esc(a.name||"")}</b></div>`}${n?`<span class="v21-used">✅ مفعّل ×${n}</span>`:""}</div>
    <div class="row" style="justify-content:space-between;gap:6px;margin-top:6px"><b class="small v21-nm">${esc(a.name||"")}</b><span class="tag">${V21_KINDLBL[a.kind]||"أليرت"} · ${v21Dur(a)}ث</span></div>
@@ -22398,8 +22400,9 @@ function v21BoxHTML(){ return mlBoxHTML()+`<div class="card"><h3>🔄 تجديد
  <p class="mut small" style="margin-top:6px">روابط منفصلة اختيارية: أضف صندوقاً آخر من الاستوديو وحدد له نوع أحداث واحد (مثل الدونيشن فقط). الرابط يتحدث مباشرة بدون تغييره، ويدعم OBS وTikTok LIVE Studio والبث العمودي والأفقي.</p></div>` }
 
 /* ---------- نافذة «متى تريد تشغيل هذا الأليرت؟» ---------- */
-function v21Modal(alertId,trigId,adv){ const lib=v21Lib(), a=alFind(alertId)||{id:alertId,name:"أليرت"}, t0=trigId&&lib.trig.find(x=>x.id===trigId);
- const t=alTrig(t0||{alertId,kind:{donation:"donation",gift_value:"coins",gift:"gift",like_total:"likes",follow:"follow",subscribe:"sub",love:"love"}[a.event]||"donation",value:a.event==="gift_value"?5000:a.event==="like_total"?10000:10});
+const V21_SEC_KIND={donation:"donation",coins:"coins",gifts:"gift",strong:"coins",taps:"likes",follow:"follow",subs:"sub",love:"love"};
+function v21Modal(alertId,trigId,adv,hint){ const lib=v21Lib(), a=alFind(alertId)||{id:alertId,name:"أليرت"}, t0=trigId&&lib.trig.find(x=>x.id===trigId), hk=hint&&V21_SEC_KIND[hint];
+ const t=alTrig(t0||(hk?{alertId,kind:hk,value:hk==="coins"?(hint==="strong"?10000:5000):hk==="likes"?10000:10,prio:hint==="strong"?9:0}:null)||{alertId,kind:{donation:"donation",gift_value:"coins",gift:"gift",like_total:"likes",follow:"follow",subscribe:"sub",love:"love"}[a.event]||"donation",value:a.event==="gift_value"?5000:a.event==="like_total"?10000:10});
  const m=modal(`<div class="v21-m" data-v21m><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">متى تريد تشغيل هذا الأليرت؟</h3><button class="btn sm" data-close>✕</button></div>
   <div class="v21-mb"><div><div class="al-th v21-mpv" data-alhv="${esc(a.id)}"></div><b class="small">${esc(a.name||"")}</b> <span class="tag">${v21Dur(a)}ث</span></div><div data-v21body></div></div>
   <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn pri" data-v21save>💾 حفظ وتفعيل</button><button class="btn" data-v21mtry>▶ حفظ وتجربة</button><button class="btn" data-close>إلغاء</button></div></div>`);
@@ -22452,7 +22455,7 @@ document.addEventListener("click",async e=>{ const b=e.target.closest&&e.target.
  if(d.v21ctl){ send({t:"clock-op",target:"alerts",op:d.v21ctl}); if(d.v21ctl==="mute"||d.v21ctl==="unmute"){ V.muted=d.v21ctl==="mute" } if(d.v21ctl==="pause"||d.v21ctl==="resume") V.paused=d.v21ctl==="pause"; for(const v of liveViews) if(v.aboxCtl) v.aboxCtl(d.v21ctl);
   toast({skip:"⏭ تم",replay:"🔁 إعادة",pause:"⏸ الأليرتات متوقفة مؤقتاً",resume:"▶ استُكملت",clear:"🧹 مُسحت قائمة الانتظار",mute:"🔇 كُتمت الأصوات",unmute:"🔊 رجعت الأصوات"}[d.v21ctl]||"تم"); return renderPage(true) }
  if(d.v21pv) return v21Preview(d.v21pv); if(d.v21snd) return v21Sound(d.v21snd);
- if(d.v21use||d.v21cus){ const id=d.v21use||d.v21cus; await mlAdopt(alFind(id)); return v21Modal(id,null,!!d.v21cus) }
+ if(d.v21use||d.v21cus){ const id=d.v21use||d.v21cus; await mlAdopt(alFind(id)); return v21Modal(id,null,!!d.v21cus,S.page==="salerts"?V.sec:"") }
  if(d.v21fav){ const a=alFind(d.v21fav), on=!(a&&a.my&&a.my.fav)&&!v21Favs().has(d.v21fav); v21FavSet(d.v21fav,on); if(a){ a.my=a.my||{}; a.my.fav=on } if(CFG&&a&&!a.official) alApi("/api/alerts/"+d.v21fav+"/act",{method:"POST",body:{act:"fav"}}); toast(on?"🔖 أُضيف للمفضلة":"أُزيل من المفضلة"); return renderPage(true) }
  if(d.v21edit){ const t=lib.trig.find(x=>x.id===d.v21edit); if(t) v21Modal(t.alertId,t.id); return } if(d.v21swap) return v21Swap(d.v21swap);
  if(d.v21swto){ const t=lib.trig.find(x=>x.id===d.tid); if(t){ await mlAdopt(alFind(d.v21swto)); t.alertId=d.v21swto; v21Save() } b.closest(".modal")&&b.closest(".modal").remove(); return toast("🔄 تم تغيير الأليرت") }
@@ -22503,7 +22506,7 @@ function v21Mount(){ const g=document.querySelector("[data-v21grid]"); if(g) alH
 .v21-adv{margin-top:10px;border:1px solid var(--line,#2a2f45);border-radius:12px;padding:8px 10px}.v21-adv summary{cursor:pointer;font-weight:700}.v21-txs{margin-top:8px;display:flex;flex-direction:column;gap:6px}.v21-tx{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.v21-tx input[type=color]{width:34px;height:28px;padding:0;border:0;background:none}
 .v21-tbl{display:flex;flex-direction:column;gap:4px;margin-top:10px}.v21-tr{display:grid;grid-template-columns:2fr 1.1fr 1.4fr .6fr .8fr 2.2fr;gap:8px;align-items:center;padding:8px;border-radius:10px;background:var(--card2,#151a2a)}.v21-th{background:none;font-weight:700;opacity:.7;font-size:12px}.v21-tr.off{opacity:.55}@media(max-width:900px){.v21-tr{grid-template-columns:1fr 1fr}.v21-th{display:none}}
 .v21-mini{width:44px;height:28px;border-radius:6px;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;background:#0005;flex:none}.v21-mini img{width:100%;height:100%;object-fit:cover}
-.v21-pv{position:relative;height:260px;border-radius:12px;background:repeating-conic-gradient(#1a1f2e 0 25%,#141826 0 50%) 0 0/24px 24px;overflow:hidden;margin-top:8px}.v21-pv.big{height:min(60vh,480px)}`; document.head.appendChild(st) })();
+.v21-note{margin:8px 0;padding:10px 12px;font-size:13px;border:1px dashed #7c5cff88}.v21-pv{position:relative;height:260px;border-radius:12px;background:repeating-conic-gradient(#1a1f2e 0 25%,#141826 0 50%) 0 0/24px 24px;overflow:hidden;margin-top:8px}.v21-pv.big{height:min(60vh,480px)}`; document.head.appendChild(st) })();
 
 </script>
 </body>
