@@ -19954,7 +19954,7 @@ function alibHTML(){ const A=ALB(); alibLoad();
   <button class="btn sm pri" style="width:100%;margin-top:6px" data-alibuse="${esc(a.id)}">استخدام</button></div>` }).join(""):`<div class="empty">${A.loading?"جاري التحميل…":"لا توجد آيرتات هنا"}</div>`}</div>` }
 async function alibLoad(force){ const A=ALB(), key=A.sec; if(!force&&A.key===key&&Date.now()-A.at<30000) return; A.key=key; A.at=Date.now(); A.loading=true;
  let items=[]; if(A.sec==="official") items=alibOfficial(); else if(!CFG) items=[...alLocal().map(a=>({...a,mine:true})),...(A.sec==="all"?alibOfficial():[])]; else { const j=await alApi("/api/alerts?section="+A.sec); items=(j.items||[]).concat(A.sec==="all"?alibOfficial():[]); for(const a of items) if(a.id&&!a.official) ALS().cache[a.id]=a }
- A.items=items; A.loading=false; alSyncDefs(); if(S.page==="alib") renderPage(true) }
+ A.items=items; A.loading=false; alSyncDefs(); if(S.page==="alib"||S.page==="salerts") renderPage(true) }
 function alibMount(){ const g=document.querySelector("[data-alibgrid]"); if(g) alHoverWireEl(g) }
 /** كل «صناديق الآيرتات» (الشاشات) في كل المشاهد */
 function actScreens(){ const out=[]; for(const l of S.layouts) for(const w of l.widgets) if(w.type==="abox") out.push({w,l}); return out }
