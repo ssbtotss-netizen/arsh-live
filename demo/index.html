@@ -16364,6 +16364,7 @@ const CK_FAM = {
   l7: { root: "l7", item: ".l7-row", mat: ".l7-art .l7-body", rk: (n) => `.l7-row[data-r="${n}"]`, name: ".l7-name", val: ".l7-v", rank: ".l7-rk", icon: ".l7-ici", avBorder: ".l7-av>svg", ring: ".l7-fxb,.l7-fxm", crown: ".l7-crw", deco: ".l7-art .l7-orn", line: ".l7-art .l7-ul,.l7-art .l7-uldraw,.l7-art .l7-ulflow", fx: ".l7-fxf,.l7-rays,.l7-pass" },
   lb: { root: "lb", item: ".lr", split: /\.lr-card(?![\w-])/, splitItem: ".lr-card", rk: (n) => `.lr.r${n}`, name: ".lr-nm", val: ".lr-vl", rank: ".lr-rk", icon: ".lr-vl svg", avBorder: ".lr-av", ring: ".lr-av::before", crown: ".lr-av .crown", deco: ".lr-deco", line: ".lr-ln", fx: ".lr-fx", accent: "--acc" },
   board: { root: "sh", item: ".rows>.r", split: /\.r(?![\w-])/, rk: (n) => `.rows>.r.r${n}`, name: ".nm", val: ".vl b", rank: ".rk", icon: ".vl svg", avBorder: ".av", ring: ".av::after", crown: ".av .crown", deco: ".deco", line: ".step", fx: ".fxl", accent: "--acc" },
+  rr: { root: "rr", item: ".rr-row", split: /\.rr-row(?![\w-])/, rk: (n) => `.rr-row:nth-child(${n})`, name: ".rr-what", val: ".rr-val", rank: ".rr-eq", icon: ".rr-ic", avBorder: ".rr-ic", ring: ".rr-ic", crown: ".rr-logo", deco: ".rr-bf", line: ".rr-row::after", fx: ".rr-row::before", accent: "--rr-tc" },
   rk: { root: "rk", item: ".rk-it", split: /\.rk-it(?![\w-])/, rk: (n) => `.rk-it:nth-child(${n})`, name: ".rk-nm", val: ".rk-v", rank: ".rk-n", icon: ".rk-v svg", avBorder: ".rk-av", ring: ".rk-av::after", crown: ".rk-crown", deco: ".rk-deco", line: ".rk-line", fx: ".rk-fx", accent: "--rc" },
 };
 /** عائلة العنصر من صنف الجذر */
@@ -16371,6 +16372,7 @@ function ckFamily(el) {
   const c = el && el.classList; if (!c) return null;
   if (c.contains("r6")) return "r6";
   if (el.querySelector && el.querySelector(":scope .l7")) return "l7";
+  if (el.querySelector && el.querySelector(":scope>.rr")) return "rr";
   if (c.contains("rk")) return "rk";
   if (el.querySelector && el.querySelector(":scope .lr")) return "lb";
   if (el.querySelector && el.querySelector(":scope>.in>.rows")) return "board";
@@ -16578,6 +16580,154 @@ function udrAudit(extra) { const L = udrTimers(), seen = new Map(), dup = [], no
   const crossIds = (() => { const c = {}; for (const d of L) c[d.id] = (c[d.id] || 0) + 1; return Object.keys(c).filter((k) => c[k] > 1); })();
   const r = { total: L.length, bySrc: { st: ST_DESIGNS.length, du: DU_DESIGNS.length, clock: CLOCK_DESIGNS.length }, missing, dup, noName, orphan, crossIds, ...(extra || {}) };
   r.ok = !missing.length && !dup.length && !noName.length && !orphan.length && !(r.noPreview || []).length && !(r.broken || []).length; return r; }
+
+/* ---- engine/rotrules.js ---- */
+// ====== V23 — Fantastic Rotating Subathon Rules: القوانين المتبدلة تلقائياً ======
+// وضع جديد في لوحة القوانين (mode="rrot"): قانون واحد/اثنان/ثلاثة في كل مرة ثم التالي، بلا توقف.
+// القوانين والقيم = قواعد السابثون الفعلية (rulesForBoard) — لا قيم تجريبية في البث. التوقيت مشتق من ساعة الخادم
+// فكل نسخ OBS/TikTok LIVE Studio تتبدل معاً. ميزة «إظهار القانون عند وصول الدعم» تعرض نتيجة الاحتساب الفعلية (deltaMs) فقط.
+
+
+
+const RR_DESIGNS = [
+  ["glassBar", "شريط زجاجي شفاف", "زجاج مصنفر بحافة ضوئية رفيعة", "fade"],
+  ["goldBar", "شريط ذهبي ملكي", "ذهب مصقول بإطار مزدوج ولمعة تعبر ببطء", "metal"],
+  ["silverBar", "شريط فضي معدني", "فضة مصقولة بخطوط معدنية أفقية", "metal"],
+  ["blueWave", "موج أزرق انسيابي", "موجة زرقاء تتحرك أسفل الكتابة", "wave"],
+  ["blackSilk", "حرير أسود متحرك", "حرير داكن بانعكاس ناعم يتموّج", "silk"],
+  ["crystalText", "كتابة كريستالية", "كتابة بحواف كريستالية وبدون شريط", "reveal"],
+  ["underline", "كتابة شفافة بخط سفلي", "خلفية شفافة وخط سفلي يمتد مع كل قانون", "reveal"],
+  ["diamond", "انعكاس ألماسي", "أوجه ألماسية تلمع على الأطراف", "metal"],
+  ["platinum", "إطار بلاتيني", "إطار بلاتيني بزوايا مقطوعة", "flip"],
+  ["butterflies", "فراشات ناعمة", "فراشتان صغيرتان تطيران حول الشريط", "fade"],
+  ["pearl", "لؤلؤ أبيض", "لؤلؤ فاتح بكتابة داكنة واضحة", "slideUp"],
+  ["roseGold", "روز قولد", "ذهب وردي دافئ بحواف ناعمة", "silk"],
+  ["velvet", "مخمل ملكي", "مخمل عنابي بتطريز ذهبي", "slideRtl"],
+  ["emerald", "زمرد فاخر", "زمرد عميق بفاصل ذهبي", "flip"],
+  ["cinema", "شريط سينمائي", "شريط عريض بحدّين سينمائيين", "flip"],
+  ["capsule", "كبسولة زجاجية", "كبسولة دائرية الطرفين وأيقونة داخل دائرة", "slideUp"],
+  ["floating", "كتابة عائمة بدون خلفية", "كتابة فقط بظل ناعم تطفو بهدوء", "reveal"],
+  ["twinLines", "شريط بخطين متحركين", "خطان رفيعان يتحركان أعلى وأسفل الكتابة", "slideRtl"],
+  ["iconNum", "أيقونة ورقم فقط", "مختصر جداً: الأيقونة والوقت فقط", "digits"],
+  ["signature", "توقيع بطوط ستريم", "هوية بطوط: بنفسجي ووردي بشعار صغير", "silk"],
+].map(([id, name, desc, tr], i) => ({ id: "rr_" + id, key: id, n: i + 1, name, desc, tr }));
+const RR_BY_ID = Object.fromEntries(RR_DESIGNS.map((d) => [d.id, d]));
+const rrDesignOf = (id) => RR_BY_ID[id] || RR_DESIGNS[0];
+const RR_TRANS = [["fade", "تلاشي ناعم"], ["slideRtl", "انزلاق من اليمين إلى اليسار"], ["slideUp", "انزلاق من الأسفل إلى الأعلى"], ["flip", "تقليب سينمائي"], ["wave", "انتقال بالموج"], ["silk", "انتقال بالحرير"], ["metal", "انعكاس معدني"], ["digits", "تبديل الأرقام بانسيابية"], ["reveal", "ظهور تدريجي للكتابة"], ["none", "بدون مؤثرات"]];
+const RR_DURS = [3, 5, 10, 15, 30];
+const RR_COUNTS = [[1, "قانون واحد"], [2, "قانونان بالتبديل"], [3, "ثلاثة قوانين بالتتابع"]];
+if (!RB_MODES.some((m) => m[0] === "rrot")) RB_MODES.splice(1, 0, ["rrot", "🔁 القوانين المتبدلة تلقائياً"]);
+
+/** الوقت بالعربي: +5 ثوانٍ، +دقيقة، +3 دقائق، +دقيقتان و30 ثانية */
+function rrTime(ms, noSign) { const neg = ms < 0; let s = Math.round(Math.abs(ms) / 1000); const u = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : n <= 10 ? `${n} ${few}` : `${n} ${many}`;
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60, P = [];
+  if (h) P.push(u(h, "ساعة", "ساعتان", "ساعات", "ساعة")); if (m) P.push(u(m, "دقيقة", "دقيقتان", "دقائق", "دقيقة")); if (x || !P.length) P.push(u(x, "ثانية", "ثانيتان", "ثوانٍ", "ثانية"));
+  return (noSign ? "" : neg ? "−" : "+") + P.join(" و"); }
+/** ترتيب وتصفية القوانين: المختارة فقط وبترتيب السحب والإفلات */
+function rrList(w, s) { const all = rbItems({ ...w, maxRules: 0 }, s); const ids = Array.isArray(w.rrIds) ? w.rrIds.filter(Boolean) : []; if (!ids.length) return all;
+  const by = new Map(all.map((x) => [x.id, x])); return ids.map((id) => by.get(id)).filter(Boolean); }
+const rrRand = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+/** الجدول: صفحات من k قوانين، مدة كل صفحة = أطول مدة فيها. العشوائي ثابت لكل دورة (نفس الترتيب في كل نسخ البث) */
+function rrSchedule(w, items, now) { const k = Math.max(1, Math.min(3, +w.rrCount || 1)), pages = []; for (let i = 0; i < items.length; i += k) pages.push(items.slice(i, i + k));
+  if (!pages.length) return null; const base = Math.max(1, Math.min(600, +w.rrDur || 5)), D = w.rrDurs && typeof w.rrDurs === "object" ? w.rrDurs : {};
+  const dur = pages.map((p) => Math.max(...p.map((it) => Math.max(1, Math.min(600, +D[it.id] || base)))) * 1000), total = dur.reduce((a, b) => a + b, 0), cyc = Math.floor(now / total);
+  let order = pages.map((_, i) => i); if (w.rrOrder === "random" && pages.length > 2) { const r = rrRand(cyc + 7); for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; } }
+  let t = now % total, pos = 0; for (; pos < order.length; pos++) { const d = dur[order[pos]]; if (t < d) break; t -= d; } pos = Math.min(pos, order.length - 1);
+  return { page: order[pos], items: pages[order[pos]], key: cyc + ":" + pos, left: dur[order[pos]] - t, pages: pages.length }; }
+const rrRow = (it, w, hit) => { const ic = w.showImg === false || w.noImg ? "" : `<span class="rr-ic">${it.img ? `<img src="${esc(it.img)}" alt="">` : `<b>${esc(it.icon || "")}</b>`}</span>`;
+  const val = hit ? `${hit.ms < 0 ? "تم خصم" : "تمت إضافة"} ${rrTime(hit.ms, true)}${hit.n > 1 ? ` <small>×${hit.n}</small>` : ""}` : rrTime(it.ms);
+  return `<div class="rr-row ${it.ms < 0 ? "neg" : "pos"}${hit ? " rr-hit" : ""}" data-rid="${esc(it.id)}">${ic}${w.rrDesign === "rr_iconNum" ? "" : `<span class="rr-what">${esc(it.what)}</span><span class="rr-eq">${hit ? "—" : "="}</span>`}<span class="rr-val">${val}</span></div>`; };
+const rrSample = [{ id: "s1", icon: "🌹", what: "الوردة", ms: 5000 }, { id: "s2", icon: "❤️", what: "أحبني", ms: 30000 }, { id: "s3", icon: "👤", what: "الفولو", ms: 60000 }, { id: "s4", icon: "💵", what: "دونيشن 1 دولار", ms: 180000 }, { id: "s5", icon: "🪙", what: "100 كوين", ms: 300000 }, { id: "s6", icon: "👆", what: "1,000 تكبيسة", ms: 60000 }];
+const rrReduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const RRP = View.prototype, oBuild = RRP.buildRules, oRefresh = RRP.refreshRules, oHit = RRP.ruleHit;
+Object.assign(RRP, {
+  buildRules(items, silent, force) { if ((this.w.mode || "") !== "rrot") return oBuild.call(this, items, silent, force); rrEnsureCSS(); this.rbLayout(1); this.el.classList.add("rr-host"); const w = this.w, d = rrDesignOf(w.rrDesign), ed = this.opts.editor ? '<div class="rh"></div><div class="lockb">🔒</div>' : "";
+    const cls = ["rr", "rr-d-" + d.key, w.rrIconSide === "l" ? "rr-icl" : "", w.rrTextOnly ? "rr-txt" : "", w.rrDeco === false ? "rr-nodeco" : "", "rr-k" + Math.max(1, Math.min(3, +w.rrCount || 1))].filter(Boolean).join(" ");
+    const col = (c) => /^#[0-9a-f]{3,8}$/i.test(c || "") ? c : "", st = [["--rr-nc", col(w.nameColor)], ["--rr-tc", col(w.timeColor)], ["--rr-bg", col(w.rrBg)], ["--rr-fr", col(w.rrFrame)], ["--rr-op", w.rrOp != null && w.rrOp !== "" ? String(Math.max(.1, Math.min(1, +w.rrOp))) : ""], ["--rr-fs", (+w.fontScale || 1) + ""], ["--rr-is", (+w.iconScale || 1) + ""], ["--rr-sp", String(Math.max(.3, Math.min(3, +w.rrSpeed || 1)))], ["--rr-ff", w.rrFont ? `"${String(w.rrFont).replace(/"/g, "")}"` : ""]].filter((x) => x[1]).map(([k, v]) => `${k}:${v}`).join(";");
+    this.el.innerHTML = `<div class="${cls}" style="${st}"><div class="rr-stage">${items.length ? "" : `<div class="rr-pg"><div class="rr-row"><span class="rr-what">لا توجد قوانين مفعّلة</span></div></div>`}</div>${d.key === "butterflies" ? '<i class="rr-bf a"></i><i class="rr-bf b"></i>' : ""}${d.key === "signature" ? '<i class="rr-logo">B6O6</i>' : ""}</div>` + ed;
+    this.rrKey = null; this.rrItems = items; },
+  refreshRules(src, silent) { const w = this.w; if ((w.mode || "") !== "rrot") return oRefresh.call(this, src, silent); const s = src && src.C && src.C.subathon; if (!this.rbG) return;
+    let items = s ? rrList(w, s) : []; if (!items.length && this.opts.rrSample) items = rrSample;
+    const sig = JSON.stringify([items.map((x) => [x.id, x.what, x.ms, x.icon, x.img]), w.rrDesign, w.rrCount, w.rrIconSide, w.rrTextOnly, w.rrDeco, w.nameColor, w.timeColor, w.rrBg, w.rrFrame, w.rrOp, w.fontScale, w.iconScale, w.rrSpeed, w.rrFont, w.showImg, w.noImg]);
+    if (sig !== this.rbSig) { this.rbSig = sig; this.rbItems = items; this.buildRules(items, silent) } else this.rrItems = items;
+    if (this.rrHitBusy || !items.length) return; const sc = rrSchedule(w, items, Date.now() + ((src && src.skew) || 0)); if (sc && sc.key !== this.rrKey) { this.rrKey = sc.key; this.rrShow(sc.items.map((it) => rrRow(it, w)).join(""), silent) } },
+  /** تبديل بلا فراغ: الجديد يدخل فوق القديم في نفس اللحظة، ثم يُزال القديم بعد انتهاء الحركة */
+  rrShow(html, silent) { const st = this.el.querySelector(".rr-stage"); if (!st) return; const w = this.w, tr = RR_TRANS.some((t) => t[0] === w.rrTr) ? w.rrTr : rrDesignOf(w.rrDesign).tr, still = silent || tr === "none" || rrReduced() || this.el.classList.contains("rb-still");
+    const pg = document.createElement("div"); pg.className = "rr-pg"; pg.innerHTML = html; const old = [...st.children];
+    if (still) { old.forEach((o) => o.remove()); st.appendChild(pg); return; }
+    const ms = Math.round(700 / Math.max(.3, Math.min(3, +w.rrSpeed || 1))); pg.classList.add("rr-in", "rr-t-" + tr); st.appendChild(pg);
+    old.forEach((o) => { o.classList.remove("rr-in"); o.classList.add("rr-out", "rr-t-" + tr); setTimeout(() => o.remove(), ms + 40); }); setTimeout(() => pg.classList.remove("rr-in", "rr-t-" + tr), ms + 40); },
+  /** إظهار القانون عند وصول الدعم: يعرض نتيجة الاحتساب الفعلية فقط، ويجمع المتكرر، ولا تتداخل الحركات */
+  ruleHit(l) { const w = this.w; if ((w.mode || "") !== "rrot") return oHit && oHit.call(this, l); if (w.rrHit === false || !l || !l.ruleId || !l.deltaMs) return;
+    const id = l.kind === "donation" ? (l.ruleId + (l.deltaMs < 0 ? "_1" : "_0")) : l.ruleId, it = (this.rrItems || []).find((x) => x.id === id || x.rid === l.ruleId); if (!it) return;
+    const C = this.rrCur; if (this.rrHitBusy && C && C.it.id === it.id) { C.n++; C.ms += +l.deltaMs || 0; const pg = this.el.querySelector(".rr-stage .rr-pg:last-child"); if (pg) pg.innerHTML = rrRow(C.it, this.w, C); clearTimeout(this.rrHT); this.rrHT = setTimeout(() => { if (this.el.isConnected) this.rrNextHit(); else this.rrHitBusy = false; }, Math.max(1500, (+this.w.rrHitSec || 4) * 1000)); return; }
+    const Q = this.rrQ || (this.rrQ = []), q = Q.find((x) => x.it.id === it.id); if (q) { q.n++; q.ms += +l.deltaMs || 0; } else if (Q.length < 12) Q.push({ it, n: 1, ms: +l.deltaMs || 0 }); if (!this.rrHitBusy) this.rrNextHit(); },
+  rrNextHit() { const Q = this.rrQ || [], h = Q.shift(); this.rrCur = h || null; if (!h) { this.rrHitBusy = false; this.rrKey = null; return; } this.rrHitBusy = true; this.rrShow(rrRow(h.it, this.w, h), false);
+    clearTimeout(this.rrHT); this.rrHT = setTimeout(() => { if (this.el.isConnected) this.rrNextHit(); else this.rrHitBusy = false; }, Math.max(1500, (+this.w.rrHitSec || 4) * 1000)); },
+});
+
+let rrCss = false;
+function rrEnsureCSS() { if (rrCss || typeof document === "undefined") return; rrCss = true; const st = document.createElement("style"); st.id = "b6o6-rr"; st.textContent = rrCSS(); document.head.appendChild(st); }
+/** CSS: كل الحركات transform/opacity/clip-path فقط — خفيفة على الجهاز */
+function rrCSS() { return `
+.rr{position:absolute;inset:0;direction:rtl;display:flex;align-items:center;justify-content:center;font-family:var(--rr-ff,"Readex Pro"),"Changa",Tahoma,sans-serif;opacity:var(--rr-op,1);--rr-d:calc(.7s / var(--rr-sp,1))}
+.rr-stage{position:relative;width:100%;height:100%;overflow:hidden}
+.rr-pg{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:6%;padding:0 4%}
+.rr-row{position:relative;display:flex;align-items:center;gap:.5em;flex:0 1 auto;min-height:0;font-size:calc(var(--fs,24px) * var(--rr-fs,1));padding:.35em .9em;border-radius:.5em;color:#fff;white-space:nowrap;overflow:hidden}
+.rr-k2 .rr-row{font-size:calc(min(var(--fs,24px), var(--rh,60px) * .22) * var(--rr-fs,1))}.rr-k3 .rr-row{font-size:calc(min(var(--fs,24px), var(--rh,60px) * .15) * var(--rr-fs,1))}
+.rr-host{background:none!important;border:0!important;box-shadow:none!important;outline:0!important}.rr-host::before,.rr-host::after{display:none!important}
+.rr-ic{flex:none;display:grid;place-items:center;width:calc(1.25em * var(--rr-is,1));height:calc(1.25em * var(--rr-is,1))}.rr-ic img{width:100%;height:100%;object-fit:contain}.rr-ic b{font-size:calc(1em * var(--rr-is,1));line-height:1}
+.rr-icl .rr-row{flex-direction:row-reverse}
+.rr-what{color:var(--rr-nc,currentColor);font-weight:700;overflow:hidden;text-overflow:ellipsis}.rr-eq{opacity:.55;font-weight:400}.rr-val{color:var(--rr-tc,#7CFFB2);font-weight:800;direction:rtl;unicode-bidi:isolate}.rr-row.neg .rr-val{color:var(--rr-tc,#ff8a8a)}.rr-val small{opacity:.8;font-size:.7em}
+.rr-hit .rr-val{color:var(--rr-tc,#ffe27a)}
+/* الانتقالات (دخول/خروج متزامنان — بلا شاشة فارغة) */
+.rr-in,.rr-out{animation-duration:var(--rr-d);animation-fill-mode:both;animation-timing-function:cubic-bezier(.3,.8,.3,1)}
+.rr-in.rr-t-fade{animation-name:rrFi}.rr-out.rr-t-fade{animation-name:rrFo}@keyframes rrFi{from{opacity:0}}@keyframes rrFo{to{opacity:0}}
+.rr-in.rr-t-slideRtl{animation-name:rrRi}.rr-out.rr-t-slideRtl{animation-name:rrRo}@keyframes rrRi{from{transform:translateX(60%);opacity:0}}@keyframes rrRo{to{transform:translateX(-60%);opacity:0}}
+.rr-in.rr-t-slideUp{animation-name:rrUi}.rr-out.rr-t-slideUp{animation-name:rrUo}@keyframes rrUi{from{transform:translateY(70%);opacity:0}}@keyframes rrUo{to{transform:translateY(-70%);opacity:0}}
+.rr-in.rr-t-flip{animation-name:rrPi}.rr-out.rr-t-flip{animation-name:rrPo}@keyframes rrPi{from{transform:perspective(600px) rotateX(-80deg);opacity:0}}@keyframes rrPo{to{transform:perspective(600px) rotateX(80deg);opacity:0}}
+.rr-in.rr-t-wave{animation-name:rrWi}.rr-out.rr-t-wave{animation-name:rrWo}@keyframes rrWi{from{clip-path:ellipse(0% 120% at 100% 50%)}to{clip-path:ellipse(160% 160% at 100% 50%)}}@keyframes rrWo{from{opacity:1}to{opacity:0;transform:translateY(-12%)}}
+.rr-in.rr-t-silk{animation-name:rrSi}.rr-out.rr-t-silk{animation-name:rrSo}@keyframes rrSi{from{transform:skewX(-14deg) translateX(18%);opacity:0}}@keyframes rrSo{to{transform:skewX(14deg) translateX(-18%);opacity:0}}
+.rr-in.rr-t-metal{animation-name:rrMi}.rr-out.rr-t-metal{animation-name:rrFo}@keyframes rrMi{from{opacity:0;transform:scale(.96)}}.rr-in.rr-t-metal .rr-row::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.55) 50%,transparent 70%);animation:rrMs var(--rr-d) ease-out both;pointer-events:none}@keyframes rrMs{from{transform:translateX(110%)}to{transform:translateX(-110%)}}
+.rr-in.rr-t-digits{animation-name:rrFi}.rr-out.rr-t-digits{animation-name:rrFo}.rr-in.rr-t-digits .rr-val{animation:rrDg var(--rr-d) cubic-bezier(.2,.9,.3,1.2) both}@keyframes rrDg{from{transform:translateY(90%);opacity:0}}
+.rr-in.rr-t-reveal{animation-name:rrVi}.rr-out.rr-t-reveal{animation-name:rrFo}@keyframes rrVi{from{clip-path:inset(0 0 0 100%)}to{clip-path:inset(0 0 0 0)}}
+/* التصاميم العشرون — شكل وخامة وحركة مختلفة */
+.rr-d-glassBar .rr-row{background:var(--rr-bg,rgba(255,255,255,.12));backdrop-filter:blur(10px);border:1px solid var(--rr-fr,rgba(255,255,255,.35));box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 6px 20px rgba(0,0,0,.25)}
+.rr-d-goldBar .rr-row{background:var(--rr-bg,linear-gradient(180deg,#3a2a0c,#1b1305));border:2px solid var(--rr-fr,#e8c46a);outline:1px solid rgba(232,196,106,.45);outline-offset:3px;--rr-tc:#ffe7a0;--rr-nc:#fff6dc}
+.rr-d-goldBar .rr-row::before{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 40%,rgba(255,236,170,.35) 50%,transparent 60%);animation:rrSheen 5.5s linear infinite}
+@keyframes rrSheen{from{transform:translateX(120%)}to{transform:translateX(-120%)}}
+.rr-d-silverBar .rr-row{background:var(--rr-bg,repeating-linear-gradient(180deg,#d9dee6 0 2px,#b7bec9 2px 4px));color:#1b2230;--rr-nc:#1b2230;--rr-tc:#0b5d2c;border:1px solid var(--rr-fr,#f4f6fa);box-shadow:0 2px 0 #7d8594,0 6px 16px rgba(0,0,0,.35)}
+.rr-d-blueWave .rr-row{background:var(--rr-bg,linear-gradient(90deg,#062a52,#0a3f7a));border-radius:.4em .4em 1.2em 1.2em;--rr-tc:#8fe3ff}
+.rr-d-blueWave .rr-row::after{content:"";position:absolute;left:-50%;right:-50%;bottom:-.2em;height:.55em;background:radial-gradient(circle at 10px -4px,transparent 9px,rgba(120,200,255,.55) 10px) 0 0/20px 12px repeat-x;animation:rrWave 3.2s linear infinite}
+@keyframes rrWave{to{transform:translateX(20px)}}
+.rr-d-blackSilk .rr-row{background:var(--rr-bg,linear-gradient(115deg,#050505,#232323 40%,#0b0b0b 60%,#2a2a2a));background-size:220% 100%;animation:rrSilk 7s ease-in-out infinite alternate;border-radius:1.2em .3em;--rr-tc:#e9d8a6}
+@keyframes rrSilk{to{background-position:100% 0}}
+.rr-d-crystalText .rr-row{background:none;--rr-tc:#bfe9ff;text-shadow:0 0 .35em rgba(160,220,255,.9),0 0 1px #fff}.rr-d-crystalText .rr-what{-webkit-text-stroke:.6px rgba(255,255,255,.8)}
+.rr-d-underline .rr-row{background:none;border-radius:0;text-shadow:0 2px 6px rgba(0,0,0,.6)}.rr-d-underline .rr-row::after{content:"";position:absolute;right:.9em;left:.9em;bottom:.12em;height:2px;background:var(--rr-fr,linear-gradient(90deg,transparent,#fff,transparent));transform-origin:right;animation:rrLine var(--rr-d) ease-out both}
+@keyframes rrLine{from{transform:scaleX(0)}}
+.rr-d-diamond .rr-row{background:var(--rr-bg,linear-gradient(135deg,#0d1b2e,#1c3556));clip-path:polygon(4% 0,96% 0,100% 50%,96% 100%,4% 100%,0 50%);padding:.35em 1.4em;--rr-tc:#c8f1ff}
+.rr-d-diamond .rr-row::before{content:"◆";position:absolute;right:.35em;color:#bdefff;text-shadow:0 0 8px #bdefff;animation:rrTw 2.4s ease-in-out infinite}.rr-d-diamond .rr-row::after{content:"◆";position:absolute;left:.35em;color:#bdefff;animation:rrTw 2.4s 1.2s ease-in-out infinite}
+@keyframes rrTw{50%{opacity:.25;transform:scale(.7)}}
+.rr-d-platinum .rr-row{background:var(--rr-bg,rgba(14,16,22,.82));border:2px solid var(--rr-fr,#cfd5df);clip-path:polygon(.6em 0,calc(100% - .6em) 0,100% .6em,100% calc(100% - .6em),calc(100% - .6em) 100%,.6em 100%,0 calc(100% - .6em),0 .6em);--rr-tc:#e6ecf5}
+.rr-d-butterflies .rr-row{background:var(--rr-bg,linear-gradient(90deg,rgba(60,30,90,.75),rgba(110,60,150,.75)));border-radius:2em;--rr-tc:#ffd6f3}
+.rr-bf{position:absolute;width:1.1em;height:1.1em;font-size:calc(var(--fs,24px)*.9);pointer-events:none}.rr-bf::before{content:"🦋";filter:hue-rotate(260deg) saturate(.7);opacity:.85}.rr-bf.a{top:4%;right:6%;animation:rrBf 6s ease-in-out infinite}.rr-bf.b{bottom:4%;left:8%;animation:rrBf 7s 1.5s ease-in-out infinite reverse}
+@keyframes rrBf{50%{transform:translate(-18px,-8px) rotate(-12deg)}}
+.rr-d-pearl .rr-row{background:var(--rr-bg,radial-gradient(120% 140% at 30% 20%,#ffffff,#efe7dc 60%,#d9cfc2));color:#2a2016;--rr-nc:#2a2016;--rr-tc:#8a5a12;border:1px solid var(--rr-fr,#fff);box-shadow:0 4px 14px rgba(0,0,0,.25);border-radius:2em}
+.rr-d-roseGold .rr-row{background:var(--rr-bg,linear-gradient(135deg,#f6c7b6,#c98b7d 55%,#f3d1c4));color:#3d1d18;--rr-nc:#3d1d18;--rr-tc:#5e1a12;border-radius:.9em}
+.rr-d-velvet .rr-row{background:var(--rr-bg,radial-gradient(120% 200% at 50% 0,#6b0f2e,#2a0512));border:1px dashed var(--rr-fr,rgba(232,196,106,.7));outline:2px solid rgba(232,196,106,.35);outline-offset:-6px;--rr-tc:#f3cf72}
+.rr-d-emerald .rr-row{background:var(--rr-bg,linear-gradient(135deg,#043b2a,#0b6b4a));--rr-tc:#ffe39a}.rr-d-emerald .rr-eq{color:#e8c46a;opacity:1}.rr-d-emerald .rr-row::before{content:"";position:absolute;top:15%;bottom:15%;right:0;width:4px;background:#e8c46a;border-radius:2px}
+.rr-d-cinema .rr-row{background:var(--rr-bg,#0a0a0a);border-radius:0;border-top:4px solid var(--rr-fr,#111);border-bottom:4px solid var(--rr-fr,#111);box-shadow:0 -3px 0 #3a3a3a,0 3px 0 #3a3a3a;letter-spacing:.04em;--rr-tc:#ffd36b}
+.rr-d-capsule .rr-row{background:var(--rr-bg,rgba(255,255,255,.14));backdrop-filter:blur(8px);border-radius:999px;border:1px solid var(--rr-fr,rgba(255,255,255,.4));padding:.25em .9em .25em .3em}.rr-d-capsule .rr-ic{background:rgba(255,255,255,.22);border-radius:50%;padding:.12em}
+.rr-d-floating .rr-row{background:none;text-shadow:0 3px 10px rgba(0,0,0,.75);animation:rrFl 4s ease-in-out infinite}@keyframes rrFl{50%{transform:translateY(-6%)}}
+.rr-d-twinLines .rr-row{background:var(--rr-bg,rgba(0,0,0,.35));border-radius:0}.rr-d-twinLines .rr-row::before,.rr-d-twinLines .rr-row::after{content:"";position:absolute;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--rr-fr,#9fd0ff),transparent);background-size:50% 100%;background-repeat:no-repeat;animation:rrTl 3s linear infinite}.rr-d-twinLines .rr-row::before{top:0}.rr-d-twinLines .rr-row::after{bottom:0;animation-direction:reverse}
+@keyframes rrTl{from{background-position:-50% 0}to{background-position:150% 0}}
+.rr-d-iconNum .rr-row{background:var(--rr-bg,rgba(0,0,0,.45));border-radius:.6em;gap:.35em;padding:.25em .6em}.rr-d-iconNum .rr-val{font-size:1.05em}
+.rr-d-signature .rr-row{background:var(--rr-bg,linear-gradient(90deg,#1b0f3a,#3b1258));border:1px solid var(--rr-fr,rgba(255,45,111,.6));box-shadow:0 0 18px rgba(124,92,255,.35);--rr-tc:#ff9cc4}
+.rr-logo{position:absolute;bottom:3%;left:3%;font:800 calc(var(--fs,24px)*.32)/1 "Oswald",sans-serif;letter-spacing:.1em;color:rgba(255,255,255,.45);font-style:normal}
+.rr-txt .rr-row{background:none!important;border:0!important;outline:0!important;box-shadow:none!important;clip-path:none!important;backdrop-filter:none!important;text-shadow:0 2px 6px rgba(0,0,0,.7)}.rr-txt .rr-row::before,.rr-txt .rr-row::after,.rr-txt .rr-bf,.rr-nodeco .rr-row::before,.rr-nodeco .rr-row::after,.rr-nodeco .rr-bf,.rr-nodeco .rr-logo{display:none!important}
+.rb-still .rr *{animation:none!important}
+`; }
 
 const LOGO="data:image/svg+xml;base64,PHN2ZyBjbGFzcz0iYjYtZW1ibGVtIiB2aWV3Qm94PSIwIDAgMTIwIDEyMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiBhcmlhLWxhYmVsPSJCNk82Ij48ZGVmcz4KIDxsaW5lYXJHcmFkaWVudCBpZD0iZW1iMWciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiM5ZmQwZmYiLz48c3RvcCBvZmZzZXQ9Ii41NSIgc3RvcC1jb2xvcj0iIzRkOGRmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzE1NDZjOSIvPjwvbGluZWFyR3JhZGllbnQ+CiA8bGluZWFyR3JhZGllbnQgaWQ9ImVtYjFmIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMGExMjI2Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMDUwOTE0Ii8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+CiAKIDxwYXRoIGQ9Ik02MCA4IDEwMyAzM3Y1NEw2MCAxMTIgMTcgODdWMzNaIiBmaWxsPSJ1cmwoI2VtYjFmKSIgc3Ryb2tlPSJ1cmwoI2VtYjFnKSIgc3Ryb2tlLXdpZHRoPSI1IiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+CiA8cGF0aCBkPSJNNjAgMTkgOTQgMzl2NDJMNjAgMTAxIDI2IDgxVjM5WiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNGQ4ZGZmIiBzdHJva2Utb3BhY2l0eT0iLjIyIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgogPHBhdGggZD0iTTUwIDQydjM2bDI5LTE4WiIgZmlsbD0idXJsKCNlbWIxZykiIHN0cm9rZT0idXJsKCNlbWIxZykiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgogPHBhdGggY2xhc3M9ImVtYi13MSIgZD0iTTg0IDQ0YTIyIDIyIDAgMCAxIDAgMzIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzlmZDBmZiIgc3Ryb2tlLXdpZHRoPSI0IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KIDxwYXRoIGNsYXNzPSJlbWItdzIiIGQ9Ik0zNiA0NGEyMiAyMiAwIDAgMCAwIDMyIiBmaWxsPSJub25lIiBzdHJva2U9IiM5ZmQwZmYiIHN0cm9rZS1vcGFjaXR5PSIuNTUiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiA8L3N2Zz4=";
 /* ================= النقل: نفس المتصفح (BroadcastChannel) أو الخادم (WebSocket) ================= */
@@ -16907,6 +17057,7 @@ function renderPage(soft){
  else if(p==="library"&&(S.libTab||"gallery")==="gallery"){ S.libTab="gallery";
   h=head("🖼️ معرض تصاميم B6O6","كل التصاميم في مكان واحد — صنّفها حسب الطابع، واختر نوع العنصر منفصلاً، واستخدمها مباشرة",layoutPicker())+libTabsRow("gallery")+galHTML() }
  else if(p==="library"&&S.libTab==="clocks"){ h=udrHTML() }
+ else if(p==="library"&&S.libTab==="rrot"){ h=rrLibHTML() }
  else if(p==="library"){
   const tab=S.libTab;
   const pool=l.widgets.filter(w=>libPool(w,tab));
@@ -16946,7 +17097,7 @@ function renderPage(soft){
   ${p==="gifts"?`<div class="ttl">آخر الداعمين</div>${userTable((D.recentGifts||[]).slice(0,8),[["القيمة",r=>fmt(r.v)]])}`:""}
   ${p==="comments"?`<div class="ttl">آخر التعليقات</div><div class="feed">${D.feed.slice(0,20).map(f=>`<div><b>${esc(f.name)}:</b> ${esc(f.text)}</div>`).join("")||'<div class="mut">لا توجد تعليقات</div>'}</div><div class="ttl">آخر المتابعين</div>${userTable((D.recentFollows||[]).slice(0,8),[["الوقت",r=>dt(r.t)]])}`:""}</div></div>`+testBar();
  }
- else if(p==="subathon"){ h=subathonHTML() }
+ else if(p==="subathon"){ h=subathonHTML()+rrSaCard() }
  else if(p==="duration"){ h=duHTML() }
  else if(p==="chatcfg"){ h=ccHTML() }
  else if(p==="perf"){ h=pmHTML() }
@@ -17127,7 +17278,7 @@ function galClick(t){ const d=t.dataset;
  const c=t.closest&&t.closest(".gal-card"); if(c&&!t.closest("button")){ galBig(c.dataset.galk); return true } return false }
 try{ S.galFav=JSON.parse(localStorage.getItem("b6o6.galFav")||"[]") }catch(e){ S.galFav=[] }
 
-function libTabsRow(tab){ return `<div class="row lib-tabs" style="margin-bottom:12px"><button class="btn sm ${tab==="gallery"?"on":""}" data-libtab="gallery">🖼️ المعرض الشامل</button><span class="mut small">حسب نوع العنصر:</span><button class="btn sm ${tab==="pro"?"on":""}" data-libtab="pro">✨ قوائم الداعمين (${LB_DESIGNS.length})</button><button class="btn sm ${tab==="goals"?"on":""}" data-libtab="goals">🎯 أهداف الدعم (${SG_DESIGNS.length})</button><button class="btn sm ${tab==="nowplay"?"on":""}" data-libtab="nowplay">🎵 الأغنية الحالية (${NP_DESIGNS.length})</button><button class="btn sm ${tab==="uchat"?"on":""}" data-libtab="uchat">💬 الشات الموحد (${UC_DESIGNS.length})</button><button class="btn sm ${tab==="levent"?"on":""}" data-libtab="levent">✨ آخر التفاعلات (${LE_DESIGNS.length})</button><button class="btn sm ${tab==="fcount"?"on":""}" data-libtab="fcount">👥 عدادات المتابعين (${FC_DESIGNS.length})</button><button class="btn sm ${tab==="rules"?"on":""}" data-libtab="rules">📜 قوانين السبثون (${RB_DESIGNS.length})</button><button class="btn sm ${tab==="boards"?"on":""}" data-libtab="boards">🏆 قوائم الترتيب (${DESIGNS.length})</button><button class="btn sm ${tab==="clocks"?"on":""}" data-libtab="clocks">⏳ السبثون والمؤقتات (${udrTimers().length})</button><button class="btn sm ${tab==="socials"?"on":""}" data-libtab="socials">🌐 الحسابات (${SOCIAL_DESIGNS.length})</button></div>` }
+function libTabsRow(tab){ return `<div class="row lib-tabs" style="margin-bottom:12px"><button class="btn sm ${tab==="gallery"?"on":""}" data-libtab="gallery">🖼️ المعرض الشامل</button><span class="mut small">حسب نوع العنصر:</span><button class="btn sm ${tab==="pro"?"on":""}" data-libtab="pro">✨ قوائم الداعمين (${LB_DESIGNS.length})</button><button class="btn sm ${tab==="goals"?"on":""}" data-libtab="goals">🎯 أهداف الدعم (${SG_DESIGNS.length})</button><button class="btn sm ${tab==="nowplay"?"on":""}" data-libtab="nowplay">🎵 الأغنية الحالية (${NP_DESIGNS.length})</button><button class="btn sm ${tab==="uchat"?"on":""}" data-libtab="uchat">💬 الشات الموحد (${UC_DESIGNS.length})</button><button class="btn sm ${tab==="levent"?"on":""}" data-libtab="levent">✨ آخر التفاعلات (${LE_DESIGNS.length})</button><button class="btn sm ${tab==="fcount"?"on":""}" data-libtab="fcount">👥 عدادات المتابعين (${FC_DESIGNS.length})</button><button class="btn sm ${tab==="rules"?"on":""}" data-libtab="rules">📜 قوانين السبثون (${RB_DESIGNS.length})</button><button class="btn sm ${tab==="boards"?"on":""}" data-libtab="boards">🏆 قوائم الترتيب (${DESIGNS.length})</button><button class="btn sm ${tab==="clocks"?"on":""}" data-libtab="clocks">⏳ السبثون والمؤقتات (${udrTimers().length})</button><button class="btn sm ${tab==="rrot"?"on":""}" data-libtab="rrot">🔁 قوانين السابثون المتبدلة (${RR_DESIGNS.length})</button><button class="btn sm ${tab==="socials"?"on":""}" data-libtab="socials">🌐 الحسابات (${SOCIAL_DESIGNS.length})</button></div>` }
 /* ---- «استوديو القائمة»: إنشاء/تخصيص/نسخ رابط أي قائمة من قسمها الأصلي (بدون فتح الاستوديو) ----
    الرابط مرتبط بمعرّف القائمة الثابت (w.id داخل التخطيط) وليس بالتصميم: أي تعديل يُرسل فوراً (pushLayout) للرابط المفتوح في OBS ويُحفظ في قاعدة البيانات. */
 const LS_EXTRA=new Set(["lb","goal","sgoal","donBoard","donTop","donLatest","donLast5","donCard","donTicker","donText","donGoal"]);
@@ -18079,7 +18230,7 @@ addEventListener("keydown",e=>{ if(S.page!=="studio"||!S.sel||/INPUT|SELECT|TEXT
 /* ---- المكتبة ---- */
 function sample(type){ const n=["نورة","فهد","سارة","عبدالله","ريم","خالد","لمى","سلطان","جود","تركي"]; const base=type==="gifts"?[52000,31000,18500,9900,4200,2600,1500,900,400,120]:[98000,64000,41000,22000,15000,9000,5000,2200,900,300]; return n.map((x,i)=>({k:"s"+i,name:x,av:avatar(x),v:base[i]})) }
 function mountLibrary(){
- if(S.libTab==="clocks") return udrMount();
+ if(S.libTab==="clocks") return udrMount(); if(S.libTab==="rrot") return rrLibMount();
  const l=L(), tab=S.libTab;
  try{ if(window.__lbIO) window.__lbIO.disconnect(); window.__lbIO=new IntersectionObserver(es=>es.forEach(en=>en.target.classList.toggle("pv-off",!en.isIntersecting)),{rootMargin:"200px"}); setTimeout(()=>document.querySelectorAll("#lib .pv").forEach(b=>window.__lbIO.observe(b)),0) }catch(e){}
  const pool=l.widgets.filter(w=>libPool(w,tab));
@@ -20880,7 +21031,7 @@ function rbSndPick(title,onPick){ const st={q:"",cat:"",tab:"lib"}; sndLoadIndex
  draw(); return m }
 
 /* ---------------- ⚙️ خصائص لوحة القوانين (التصميم + الإخفاء + الخط السفلي + محرك المؤثرات) ---------------- */
-function rbPropsHTML2(w,sel,rng){ if(RB_ALIASES[w.design]) w.design=RB_ALIASES[w.design]; const d=rbDesignOf(w.design), L=R.C.subathon.rules.list.filter(r=>r.enabled&&r.show!==false), hid=new Set(w.hideKinds||[]), ae=rbAE(w);
+function rbPropsHTML2(w,sel,rng){ if(RB_ALIASES[w.design]) w.design=RB_ALIASES[w.design]; if(w.mode==="rrot") return sel("mode","الوضع",RB_MODES,w.mode)+rrPropsHTML(w); const d=rbDesignOf(w.design), L=R.C.subathon.rules.list.filter(r=>r.enabled&&r.show!==false), hid=new Set(w.hideKinds||[]), ae=rbAE(w);
  const ck=(f,label,on)=>`<label class="row small" style="gap:6px"><input type="checkbox" data-rbf="${f}" data-wid="${w.id}" ${on?"checked":""}> ${label}</label>`;
  const col=(f,label,def)=>`<div class="fld" style="margin:0"><label>${label}</label><input type="color" data-rbf="${f}" data-wid="${w.id}" value="${w[f]||def}"></div>`;
  const rs=(f,label,a,b,st,v,fmt)=>`<div class="fld" style="margin:0"><label>${label} <b class="mut">${fmt(v)}</b></label><input type="range" min="${a}" max="${b}" step="${st}" value="${v}" data-rbf="${f}" data-wid="${w.id}"></div>`;
@@ -22590,6 +22741,80 @@ document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closes
 document.addEventListener("input",e=>{ const x=e.target; if(!x.dataset||!x.dataset.hasOwnProperty("udrq")) return; S.udrQ=x.value; clearTimeout(udrHTML.t); udrHTML.t=setTimeout(()=>{ renderPage(true); const i=document.querySelector("[data-udrq]"); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length) } },250) });
 (function(){ const st=document.createElement("style"); st.textContent=`.udr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}.udr-c{display:flex;flex-direction:column;gap:6px}.udr-c.on{outline:2px solid var(--pri,#7c5cff)}
 .udr-pv{position:relative;height:170px;border-radius:12px;overflow:hidden;background:repeating-conic-gradient(#1a1f2e 0 25%,#141826 0 50%) 0 0/20px 20px}.udr-ds{min-height:2.4em;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.udr-acts{gap:4px;flex-wrap:wrap}`; document.head.appendChild(st) })();
+
+/* ====== V23 — واجهة القوانين المتبدلة تلقائياً: الإعدادات داخل لوحة القوانين + مكتبة «قوانين السابثون المتبدلة» + الربط أسفل المؤقت ====== */
+const RR_FONTS=[["","خط التصميم"],["Readex Pro","Readex Pro"],["Alexandria","Alexandria"],["Changa","Changa"],["Cairo","Cairo"],["Tajawal","Tajawal"],["Amiri","Amiri — عربي فاخر"],["IBM Plex Sans Arabic","IBM Plex Arabic"]];
+function rrRulesAll(w){ try{ return rbItems({...w,maxRules:0,hideKinds:[]},R.C.subathon) }catch(e){ return [] } }
+function rrPropsHTML(w){ const id=w.id, all=rrRulesAll(w), ids=Array.isArray(w.rrIds)&&w.rrIds.length?w.rrIds:all.map(x=>x.id), on=new Set(ids), D=w.rrDurs||{}, base=+w.rrDur||5;
+ const ordered=[...ids.map(i=>all.find(x=>x.id===i)).filter(Boolean),...all.filter(x=>!on.has(x.id))];
+ const sel=(f,l,L,v)=>`<div class="fld" style="margin:0"><label>${l}</label><select class="inp" data-rrf="${f}" data-wid="${id}">${L.map(([k,t])=>`<option value="${esc(k)}" ${String(v??"")===String(k)?"selected":""}>${esc(t)}</option>`).join("")}</select></div>`;
+ const col=(f,l)=>`<div class="fld" style="margin:0"><label>${l}</label><div class="row" style="gap:4px"><input type="color" data-rrf="${f}" data-wid="${id}" value="${/^#[0-9a-f]{6}$/i.test(w[f]||"")?w[f]:"#ffffff"}">${w[f]?`<button class="btn xs" data-rrclr="${f}" data-wid="${id}" title="لون التصميم">↺</button>`:`<span class="mut small">تصميم</span>`}</div></div>`;
+ const rs=(f,l,a,b,st,v,fm)=>`<div class="fld" style="margin:0"><label>${l} <b class="mut">${fm(v)}</b></label><input type="range" min="${a}" max="${b}" step="${st}" value="${v}" data-rrf="${f}" data-wid="${id}"></div>`;
+ const ck=(f,l,v)=>`<label class="row small" style="gap:6px"><input type="checkbox" data-rrf="${f}" data-wid="${id}" ${v?"checked":""}> ${l}</label>`;
+ return `<div class="rrp"><div class="rrp-h"><b>🔁 القوانين المتبدلة تلقائياً</b><span class="mut small">القوانين والقيم من إعدادات السابثون الفعلية — التبديل متزامن في كل نسخ البث</span></div>
+ <div class="grid g2" style="gap:8px">${sel("rrDesign","التصميم",RR_DESIGNS.map(d=>[d.id,d.n+". "+d.name]),w.rrDesign||RR_DESIGNS[0].id)}<div class="fld" style="margin:0;align-self:end"><button class="btn sm" data-rrlib="${id}">🎨 مكتبة القوانين المتبدلة (${RR_DESIGNS.length})</button></div>
+ ${sel("rrCount","طريقة العرض",RR_COUNTS,w.rrCount||1)}${sel("rrOrder","التبديل",[["seq","بالترتيب"],["random","عشوائي"]],w.rrOrder||"seq")}</div>
+ <p class="mut small" style="margin:4px 0">لعرض جميع القوانين بالطريقة التقليدية اختر وضع «الكل» من القائمة أعلاه.</p>
+ <div class="fld"><label>مدة ظهور كل قانون</label><div class="row" style="gap:4px;flex-wrap:wrap">${RR_DURS.map(s=>`<button class="btn xs ${base===s?"on":""}" data-rrdur="${s}" data-wid="${id}">${s} ث</button>`).join("")}<input class="inp" type="number" min="1" max="600" step="1" style="width:80px" data-rrf="rrDur" data-wid="${id}" value="${base}" title="مدة مخصصة بالثواني"></div></div>
+ <div class="grid g2" style="gap:8px">${sel("rrTr","حركة الانتقال",[["","حركة التصميم"],...RR_TRANS],w.rrTr||"")}${rs("rrSpeed","سرعة حركة الانتقال",.3,3,.1,+w.rrSpeed||1,v=>"×"+v)}</div>
+ <div class="fld"><label>القوانين الظاهرة وترتيبها — اسحب ⠿ لتغيير الترتيب، ومدة خاصة لكل قانون (اختياري)</label><div class="rrp-list" data-rrlist="${id}">${ordered.length?ordered.map(it=>`<div class="rrp-it ${on.has(it.id)?"":"off"}" draggable="true" data-rrit="${esc(it.id)}"><span class="rrp-drag">⠿</span><input type="checkbox" data-rron="${esc(it.id)}" data-wid="${id}" ${on.has(it.id)?"checked":""}><span>${esc(it.icon||"")} ${esc(it.what)}</span><b class="mut small">${esc(rrTime(it.ms))}</b><select class="inp" data-rrd1="${esc(it.id)}" data-wid="${id}" style="width:auto;margin-inline-start:auto"><option value="">المدة العامة</option>${RR_DURS.map(s=>`<option value="${s}" ${+D[it.id]===s?"selected":""}>${s} ث</option>`).join("")}</select></div>`).join(""):`<div class="mut small">لا توجد قوانين مفعّلة في السابثون بعد.</div>`}</div></div>
+ <div class="row" style="gap:12px;flex-wrap:wrap">${ck("rrHit","⚡ إظهار القانون فور وصول الدعم مع الوقت المضاف فعلياً",w.rrHit!==false)}${w.rrHit!==false?sel("rrHitSec","مدة إظهاره",[[3,"3 ث"],[4,"4 ث"],[5,"5 ث"],[8,"8 ث"]],w.rrHitSec||4):""}</div>
+ <h4>التخصيص</h4><div class="grid g3" style="gap:8px">${col("nameColor","لون اسم القانون")}${col("timeColor","لون مدة الزيادة/النقصان")}${col("rrBg","لون الخلفية")}${col("rrFrame","لون الإطار")}${sel("rrFont","نوع الخط",RR_FONTS,w.rrFont||"")}
+ ${rs("fontScale","حجم الخط",.5,2,.05,+w.fontScale||1,v=>"×"+v)}${rs("iconScale","حجم صورة الهدية",.5,2.5,.05,+w.iconScale||1,v=>"×"+v)}${sel("rrIconSide","موقع الأيقونة",[["r","يمين"],["l","يسار"]],w.rrIconSide||"r")}${rs("rrOp","الشفافية",.1,1,.05,w.rrOp!=null&&w.rrOp!==""?+w.rrOp:1,v=>Math.round(v*100)+"%")}</div>
+ <div class="row" style="gap:12px;flex-wrap:wrap;margin-top:6px">${ck("rrShowIc","إظهار الأيقونة",w.showImg!==false)}${ck("rrTextOnly","كتابة فقط بخلفية شفافة 100%",!!w.rrTextOnly)}${ck("rrDeco","الخطوط والزخارف",w.rrDeco!==false)}</div>
+ <p class="mut small">عرض الشريط وارتفاعه: اسحب أطراف العنصر في الاستوديو.</p>
+ <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-rrck="${id}">🎨 تناسق الألوان</button><button class="btn sm" data-rrsnap="${id}">⏳ ربط أسفل مؤقت السابثون</button><button class="btn sm" data-rrtest="${id}">🎁 تجربة إظهار قانون عند الدعم</button></div></div>` }
+function rrSave(w){ save(); pushLayout(); try{ refreshView(w) }catch(e){} renderPage(true) }
+function rrIdsOf(w){ return Array.isArray(w.rrIds)&&w.rrIds.length?[...w.rrIds]:rrRulesAll(w).map(x=>x.id) }
+/** ربط أسفل المؤقت: نفس العرض ومحاذاة تحته مباشرة، وتصميم بنفس الخامة */
+const RR_MATCH={g0:"rr_goldBar",g1:"rr_glassBar",g2:"rr_velvet",g3:"rr_twinLines",g4:"rr_capsule",g5:"rr_cinema"};
+function rrSnap(w){ const l=L(), t=l.widgets.find(x=>x.type==="subathon"&&x.id===S.saW)||l.widgets.find(x=>x.type==="subathon"); if(!t){ toast("أضف مؤقت سابثون أولاً"); return false }
+ w.x=t.x; w.w=t.w; w.h=Math.max(.05,Math.min(.14,t.h*.42)); w.y=Math.min(1-w.h,t.y+t.h+.004); w.pos="custom"; w.rrAttach=t.id; const sd=(typeof ST_BY_ID!=="undefined"&&ST_BY_ID[t.design])||null; if(sd&&RR_MATCH[sd.grp]&&!w.rrPicked) w.rrDesign=RR_MATCH[sd.grp]; return true }
+function rrNewWidget(extra){ const w=addWidget("srules",{mode:"rrot",rrDesign:RR_DESIGNS[0].id,rrCount:1,rrDur:5,title:"",showTitle:false,w:.5,h:.08,...(extra||{})}); return w }
+document.addEventListener("change",e=>{ const t=e.target, d=t.dataset||{}; if(!d.wid||!(d.rrf||d.rron||d.rrd1)) return; const w=findW(d.wid); if(!w) return;
+ if(d.rrf){ const f=d.rrf; let v=t.type==="checkbox"?t.checked:t.value; if(f==="rrShowIc"){ w.showImg=!!v; w.noImg=!v } else if(["rrCount","rrDur","rrSpeed","fontScale","iconScale","rrOp","rrHitSec"].includes(f)) w[f]=+v; else if(f==="rrDesign"){ w.rrDesign=v; w.rrPicked=true } else w[f]=v; return rrSave(w) }
+ if(d.rron){ const all=rrRulesAll(w).map(x=>x.id); let ids=rrIdsOf(w); if(t.checked){ if(!ids.includes(d.rron)) ids.push(d.rron) } else ids=ids.filter(x=>x!==d.rron); w.rrIds=ids.length===all.length&&ids.every((x,i)=>x===all[i])?[]:ids; if(!ids.length) w.rrIds=["__none__"]; return rrSave(w) }
+ if(d.rrd1){ const D={...(w.rrDurs||{})}; if(t.value) D[d.rrd1]=+t.value; else delete D[d.rrd1]; w.rrDurs=D; return rrSave(w) } },true);
+document.addEventListener("input",e=>{ const t=e.target, d=t.dataset||{}; if(!d.rrf||t.type!=="range"&&t.type!=="color") return; const w=findW(d.wid); if(!w) return; w[d.rrf]=t.type==="range"?+t.value:t.value; save(); try{ refreshView(w) }catch(_){} const b=t.closest(".fld")&&t.closest(".fld").querySelector("label b"); if(b&&t.type==="range") b.textContent=d.rrf==="rrOp"?Math.round(t.value*100)+"%":"×"+t.value },true);
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-rrdur],[data-rrclr],[data-rrlib],[data-rrck],[data-rrsnap],[data-rrtest],[data-rruse],[data-rrfav],[data-rrlink],[data-rradd],[data-rrcus],[data-rrattach]"); if(!b) return; const d=b.dataset; e.stopImmediatePropagation();
+ if(d.rrdur){ const w=findW(d.wid); if(w){ w.rrDur=+d.rrdur; rrSave(w) } return } if(d.rrclr){ const w=findW(d.wid); if(w){ delete w[d.rrclr]; rrSave(w) } return }
+ if(d.rrlib){ S.rrTarget=d.rrlib; S.libTab="rrot"; return go("library") }
+ if(d.rrck){ return typeof ckOpenStudio==="function"?ckOpenStudio(d.rrck):toast("غير متاح") }
+ if(d.rrsnap){ const w=findW(d.rrsnap); if(w&&rrSnap(w)){ rrSave(w); toast("⏳ القوانين أسفل مؤقت السابثون مباشرة — بنفس العرض والخامة") } return }
+ if(d.rrtest){ const w=findW(d.rrtest), v=[...liveViews].find(x=>x.w&&x.w.id===d.rrtest); const it=(v&&v.rrItems||[])[0]; if(!v||!it) return toast("لا توجد قوانين للتجربة"); v.ruleHit({ruleId:it.rid||it.id,kind:it.kind||"gift",deltaMs:it.ms}); return toast("🎁 تجربة عرض فقط — لا يُضاف وقت للسابثون") }
+ const des=d.rruse||d.rrfav||d.rrlink||d.rradd||d.rrcus||d.rrattach; if(!des) return; const D=RR_BY_ID[des]; if(!D) return;
+ if(d.rrfav){ const f=new Set(S.settings.rrFav||[]); f.has(des)?f.delete(des):f.add(des); S.settings.rrFav=[...f]; save(); return renderPage(true) }
+ let w=d.rradd?null:(findW(S.rrTarget)||L().widgets.find(x=>x.type==="srules"&&x.mode==="rrot"));
+ if(!w){ w=rrNewWidget({rrDesign:des,rrPicked:true}); if(d.rrattach) rrSnap(w) } else { w.mode="rrot"; w.rrDesign=des; w.rrPicked=true; if(d.rrattach) rrSnap(w) }
+ S.rrTarget=w.id; save(); pushLayout(); try{ refreshView(w) }catch(_){}
+ if(d.rrlink){ copy(overlayURL(L(),w.id)); return toast("🔗 نُسخ الرابط — شفاف ويعمل في OBS وTikTok LIVE Studio") }
+ if(d.rrcus){ S.sel=w.id; return go("studio") }
+ toast(d.rradd?"➕ أُضيفت القوانين المتبدلة للمشهد — تظهر في الرابط الموحد":d.rrattach?"⏳ رُبطت أسفل مؤقت السابثون":`✅ طُبّق «${D.name}»`); renderPage(true) },true);
+/* السحب والإفلات لترتيب القوانين */
+let rrDragId=null;
+document.addEventListener("dragstart",e=>{ const it=e.target.closest&&e.target.closest("[data-rrit]"); if(!it) return; rrDragId=it.dataset.rrit; e.dataTransfer.effectAllowed="move"; it.classList.add("drag") });
+document.addEventListener("dragover",e=>{ const it=e.target.closest&&e.target.closest("[data-rrit]"); if(!it||!rrDragId) return; e.preventDefault() });
+document.addEventListener("drop",e=>{ const it=e.target.closest&&e.target.closest("[data-rrit]"), list=it&&it.closest("[data-rrlist]"); if(!it||!list||!rrDragId) return; e.preventDefault(); const w=findW(list.dataset.rrlist); if(!w) return;
+ const order=[...list.querySelectorAll("[data-rrit]")].map(x=>x.dataset.rrit), from=order.indexOf(rrDragId), to=order.indexOf(it.dataset.rrit); if(from<0||to<0||from===to) return; order.splice(to,0,order.splice(from,1)[0]);
+ const on=new Set(rrIdsOf(w)); w.rrIds=order.filter(x=>on.has(x)); rrDragId=null; rrSave(w) });
+document.addEventListener("dragend",()=>{ rrDragId=null });
+/* مكتبة «قوانين السابثون المتبدلة» */
+function rrLibHTML(){ const favs=new Set(S.settings.rrFav||[]), t=findW(S.rrTarget)||L().widgets.find(x=>x.type==="srules"&&x.mode==="rrot"), only=S.rrFavOnly, list=RR_DESIGNS.filter(d=>!only||favs.has(d.id));
+ return head("🔁 قوانين السابثون المتبدلة","قانون واحد في كل مرة ثم التالي — بقيمك الفعلية من إعدادات السابثون. المعاينة بقوانين توضيحية إذا لم تضف قوانين بعد",layoutPicker())+libTabsRow("rrot")+
+ `<div class="card" style="margin-bottom:12px"><div class="row" style="gap:6px;flex-wrap:wrap"><span class="mut">تطبيق على:</span>${t?`<b>${esc(t.name)}</b>`:`<span class="mut small">لا توجد لوحة قوانين متبدلة — «استخدام» تضيفها</span>`}<button class="btn sm ${only?"on":""}" data-rrfavonly>★ المفضلة (${favs.size})</button><button class="btn sm" data-go="subathon" style="margin-inline-start:auto">⏳ قسم السابثون</button></div></div>
+ <div class="udr-grid">${list.map(d=>`<div class="card udr-c ${t&&t.rrDesign===d.id?"on":""}"><div class="udr-pv rr-pvh" data-rrpv="${d.id}"></div><div class="row" style="justify-content:space-between"><b class="small">${d.n}. ${esc(d.name)}</b><span class="tag">${esc((RR_TRANS.find(x=>x[0]===d.tr)||[])[1]||"")}</span></div><div class="mut small">${esc(d.desc)}</div>
+  <div class="row udr-acts"><button class="btn xs pri" data-rruse="${d.id}">${t&&t.rrDesign===d.id?"✓ مستخدم":"استخدام"}</button><button class="btn xs" data-rrcus="${d.id}">🎛️ تخصيص</button><button class="btn xs ${favs.has(d.id)?"on":""}" data-rrfav="${d.id}">${favs.has(d.id)?"★":"☆"}</button><button class="btn xs" data-rrlink="${d.id}">🔗 نسخ الرابط</button><button class="btn xs" data-rradd="${d.id}">➕ للرابط الموحد</button><button class="btn xs" data-rrattach="${d.id}">⏳ أسفل المؤقت</button></div></div>`).join("")}</div>` }
+function rrLibMount(){ dpvObserve("rrlib","[data-rrpv]",b=>{ const cv={w:640,h:120}, stg=document.createElement("div"); stg.className="stage"; stg.style.cssText=`background:none;width:${cv.w}px;height:${cv.h}px;position:absolute;left:0;top:0;transform-origin:0 0`; b.innerHTML=""; b.appendChild(stg); dpvFit(b,stg,cv.w,cv.h);
+  const t=findW(S.rrTarget), w=newWidget("srules",{...(t?{rrIds:t.rrIds,rrDurs:{},nameColor:t.nameColor,timeColor:t.timeColor,rrFont:t.rrFont}:{}),id:"pv_rr_"+b.dataset.rrpv,mode:"rrot",rrDesign:b.dataset.rrpv,rrCount:1,rrDur:2,x:.02,y:.05,w:.96,h:.9,locked:true,visible:true,showTitle:false});
+  const v=new View(w,cv,{data:SRC,globalFx:S.settings.fx,mute:true,rrSample:true}); stg.appendChild(v.el); b.__v=v; liveViews.add(v); try{ v.refresh(SRC(),true) }catch(_){} },b=>{ const v=b.__v; if(v){ liveViews.delete(v); v.el.remove() } b.__v=null; b.innerHTML="" },{hover:false}) }
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-rrfavonly]"); if(!b) return; S.rrFavOnly=!S.rrFavOnly; renderPage(true) });
+/* قسم السابثون: بطاقة القوانين المتبدلة */
+function rrSaCard(){ const ws=L().widgets.filter(w=>w.type==="srules"&&w.mode==="rrot");
+ return `<div class="card" style="margin-top:14px"><h3>🔁 القوانين المتبدلة تلقائياً <span class="tag">${RR_DESIGNS.length} تصميم</span></h3><p class="mut small">قانون واحد في كل مرة ثم التالي بلا توقف — بقيم قوانينك الفعلية، ويظهر القانون فوراً عند وصول الدعم مع الوقت المضاف فعلياً.</p>
+ <div class="row" style="gap:6px;flex-wrap:wrap">${ws.length?ws.map(w=>`<button class="btn sm" data-edit="${w.id}">🎛️ ${esc(w.name)} — ${esc(rrDesignOf(w.rrDesign).name)}</button>`).join(""):""}<button class="btn sm pri" data-rrattach="${RR_DESIGNS[0].id}">⏳ إضافة أسفل المؤقت</button><button class="btn sm" data-rradd="${RR_DESIGNS[0].id}">➕ إضافة مستقلة</button><button class="btn sm" data-rrlib="">🎨 مكتبة التصاميم (${RR_DESIGNS.length})</button></div></div>` }
+(function(){ const st=document.createElement("style"); st.textContent=`.rrp{border:1px solid var(--line,#2a2f45);border-radius:12px;padding:10px;margin:8px 0;display:flex;flex-direction:column;gap:8px}.rrp-h{display:flex;flex-direction:column;gap:2px}
+.rrp-list{display:flex;flex-direction:column;gap:4px;max-height:280px;overflow:auto}.rrp-it{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;background:var(--card2,#151a2a);cursor:grab}.rrp-it.off{opacity:.5}.rrp-it.drag{outline:1px dashed #7c5cff}.rrp-drag{opacity:.6;font-size:16px}
+.rr-pvh{height:110px}`; document.head.appendChild(st) })();
 
 </script>
 </body>

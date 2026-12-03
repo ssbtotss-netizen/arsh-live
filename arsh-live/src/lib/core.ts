@@ -99,3 +99,4 @@ export type Widget = { id: string; type: string; x: number; y: number; w: number
 export type Layout = { id: string; name: string; canvas: "vertical" | "horizontal" | "square"; widgets: Widget[] };
 export * from "../engine/recap20.js";
 export * from "../engine/designreg.js";
+export * from "../engine/rotrules.js";

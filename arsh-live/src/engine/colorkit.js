@@ -32,6 +32,7 @@ export const CK_FAM = {
   l7: { root: "l7", item: ".l7-row", mat: ".l7-art .l7-body", rk: (n) => `.l7-row[data-r="${n}"]`, name: ".l7-name", val: ".l7-v", rank: ".l7-rk", icon: ".l7-ici", avBorder: ".l7-av>svg", ring: ".l7-fxb,.l7-fxm", crown: ".l7-crw", deco: ".l7-art .l7-orn", line: ".l7-art .l7-ul,.l7-art .l7-uldraw,.l7-art .l7-ulflow", fx: ".l7-fxf,.l7-rays,.l7-pass" },
   lb: { root: "lb", item: ".lr", split: /\.lr-card(?![\w-])/, splitItem: ".lr-card", rk: (n) => `.lr.r${n}`, name: ".lr-nm", val: ".lr-vl", rank: ".lr-rk", icon: ".lr-vl svg", avBorder: ".lr-av", ring: ".lr-av::before", crown: ".lr-av .crown", deco: ".lr-deco", line: ".lr-ln", fx: ".lr-fx", accent: "--acc" },
   board: { root: "sh", item: ".rows>.r", split: /\.r(?![\w-])/, rk: (n) => `.rows>.r.r${n}`, name: ".nm", val: ".vl b", rank: ".rk", icon: ".vl svg", avBorder: ".av", ring: ".av::after", crown: ".av .crown", deco: ".deco", line: ".step", fx: ".fxl", accent: "--acc" },
+  rr: { root: "rr", item: ".rr-row", split: /\.rr-row(?![\w-])/, rk: (n) => `.rr-row:nth-child(${n})`, name: ".rr-what", val: ".rr-val", rank: ".rr-eq", icon: ".rr-ic", avBorder: ".rr-ic", ring: ".rr-ic", crown: ".rr-logo", deco: ".rr-bf", line: ".rr-row::after", fx: ".rr-row::before", accent: "--rr-tc" },
   rk: { root: "rk", item: ".rk-it", split: /\.rk-it(?![\w-])/, rk: (n) => `.rk-it:nth-child(${n})`, name: ".rk-nm", val: ".rk-v", rank: ".rk-n", icon: ".rk-v svg", avBorder: ".rk-av", ring: ".rk-av::after", crown: ".rk-crown", deco: ".rk-deco", line: ".rk-line", fx: ".rk-fx", accent: "--rc" },
 };
 /** عائلة العنصر من صنف الجذر */
@@ -39,6 +40,7 @@ export function ckFamily(el) {
   const c = el && el.classList; if (!c) return null;
   if (c.contains("r6")) return "r6";
   if (el.querySelector && el.querySelector(":scope .l7")) return "l7";
+  if (el.querySelector && el.querySelector(":scope>.rr")) return "rr";
   if (c.contains("rk")) return "rk";
   if (el.querySelector && el.querySelector(":scope .lr")) return "lb";
   if (el.querySelector && el.querySelector(":scope>.in>.rows")) return "board";

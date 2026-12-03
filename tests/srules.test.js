@@ -28,8 +28,8 @@ const url='file:///home/claude/najd/demo/index.html';
  const logs=await p.evaluate(()=>window.__arsh.R().logs.slice(0,1)); ok(logs[0].ruleId===fid&&logs[0].test===true,'log has rule id + test mark');
  // دونيشن زيد/نقص
  const b2=(await A()).rem;
- await p.evaluate(()=>window.__arsh.send({t:"sim",ev:{id:"dz1",type:"donation",provider:"test",test:true,name:"خالد",amount:5,currency:"SAR",message:"نقص"}})); await p.waitForTimeout(200);
- const d1=(await A()).rem-b2; ok(d1<-290000&&d1>-310000,'donation 5 SAR + نقص → -5m ('+Math.round(d1/1000)+'s)');
+ await p.evaluate(()=>window.__arsh.send({t:"sim",ev:{id:"dz1",type:"donation",provider:"test",test:true,name:"خالد",amount:5,currency:"USD",message:"نقص"}})); await p.waitForTimeout(200);
+ const d1=(await A()).rem-b2; ok(d1<-290000&&d1>-310000,'donation $5 + نقص → -5m ('+Math.round(d1/1000)+'s)');
  // تعطيل القاعدة يخفيها من اللوحة
  await p.click('.nav [data-go="subathon"]'); await p.evaluate(()=>document.querySelectorAll('details[data-sadet]').forEach(d=>d.open=true)); await p.waitForTimeout(60); await p.waitForTimeout(250);
  const lion=(await A()).list.find(r=>r.giftId===6369).id;

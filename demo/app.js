@@ -326,6 +326,7 @@ function renderPage(soft){
  else if(p==="library"&&(S.libTab||"gallery")==="gallery"){ S.libTab="gallery";
   h=head("🖼️ معرض تصاميم B6O6","كل التصاميم في مكان واحد — صنّفها حسب الطابع، واختر نوع العنصر منفصلاً، واستخدمها مباشرة",layoutPicker())+libTabsRow("gallery")+galHTML() }
  else if(p==="library"&&S.libTab==="clocks"){ h=udrHTML() }
+ else if(p==="library"&&S.libTab==="rrot"){ h=rrLibHTML() }
  else if(p==="library"){
   const tab=S.libTab;
   const pool=l.widgets.filter(w=>libPool(w,tab));
@@ -365,7 +366,7 @@ function renderPage(soft){
   ${p==="gifts"?`<div class="ttl">آخر الداعمين</div>${userTable((D.recentGifts||[]).slice(0,8),[["القيمة",r=>fmt(r.v)]])}`:""}
   ${p==="comments"?`<div class="ttl">آخر التعليقات</div><div class="feed">${D.feed.slice(0,20).map(f=>`<div><b>${esc(f.name)}:</b> ${esc(f.text)}</div>`).join("")||'<div class="mut">لا توجد تعليقات</div>'}</div><div class="ttl">آخر المتابعين</div>${userTable((D.recentFollows||[]).slice(0,8),[["الوقت",r=>dt(r.t)]])}`:""}</div></div>`+testBar();
  }
- else if(p==="subathon"){ h=subathonHTML() }
+ else if(p==="subathon"){ h=subathonHTML()+rrSaCard() }
  else if(p==="duration"){ h=duHTML() }
  else if(p==="chatcfg"){ h=ccHTML() }
  else if(p==="perf"){ h=pmHTML() }
@@ -546,7 +547,7 @@ function galClick(t){ const d=t.dataset;
  const c=t.closest&&t.closest(".gal-card"); if(c&&!t.closest("button")){ galBig(c.dataset.galk); return true } return false }
 try{ S.galFav=JSON.parse(localStorage.getItem("b6o6.galFav")||"[]") }catch(e){ S.galFav=[] }
 
-function libTabsRow(tab){ return `<div class="row lib-tabs" style="margin-bottom:12px"><button class="btn sm ${tab==="gallery"?"on":""}" data-libtab="gallery">🖼️ المعرض الشامل</button><span class="mut small">حسب نوع العنصر:</span><button class="btn sm ${tab==="pro"?"on":""}" data-libtab="pro">✨ قوائم الداعمين (${LB_DESIGNS.length})</button><button class="btn sm ${tab==="goals"?"on":""}" data-libtab="goals">🎯 أهداف الدعم (${SG_DESIGNS.length})</button><button class="btn sm ${tab==="nowplay"?"on":""}" data-libtab="nowplay">🎵 الأغنية الحالية (${NP_DESIGNS.length})</button><button class="btn sm ${tab==="uchat"?"on":""}" data-libtab="uchat">💬 الشات الموحد (${UC_DESIGNS.length})</button><button class="btn sm ${tab==="levent"?"on":""}" data-libtab="levent">✨ آخر التفاعلات (${LE_DESIGNS.length})</button><button class="btn sm ${tab==="fcount"?"on":""}" data-libtab="fcount">👥 عدادات المتابعين (${FC_DESIGNS.length})</button><button class="btn sm ${tab==="rules"?"on":""}" data-libtab="rules">📜 قوانين السبثون (${RB_DESIGNS.length})</button><button class="btn sm ${tab==="boards"?"on":""}" data-libtab="boards">🏆 قوائم الترتيب (${DESIGNS.length})</button><button class="btn sm ${tab==="clocks"?"on":""}" data-libtab="clocks">⏳ السبثون والمؤقتات (${udrTimers().length})</button><button class="btn sm ${tab==="socials"?"on":""}" data-libtab="socials">🌐 الحسابات (${SOCIAL_DESIGNS.length})</button></div>` }
+function libTabsRow(tab){ return `<div class="row lib-tabs" style="margin-bottom:12px"><button class="btn sm ${tab==="gallery"?"on":""}" data-libtab="gallery">🖼️ المعرض الشامل</button><span class="mut small">حسب نوع العنصر:</span><button class="btn sm ${tab==="pro"?"on":""}" data-libtab="pro">✨ قوائم الداعمين (${LB_DESIGNS.length})</button><button class="btn sm ${tab==="goals"?"on":""}" data-libtab="goals">🎯 أهداف الدعم (${SG_DESIGNS.length})</button><button class="btn sm ${tab==="nowplay"?"on":""}" data-libtab="nowplay">🎵 الأغنية الحالية (${NP_DESIGNS.length})</button><button class="btn sm ${tab==="uchat"?"on":""}" data-libtab="uchat">💬 الشات الموحد (${UC_DESIGNS.length})</button><button class="btn sm ${tab==="levent"?"on":""}" data-libtab="levent">✨ آخر التفاعلات (${LE_DESIGNS.length})</button><button class="btn sm ${tab==="fcount"?"on":""}" data-libtab="fcount">👥 عدادات المتابعين (${FC_DESIGNS.length})</button><button class="btn sm ${tab==="rules"?"on":""}" data-libtab="rules">📜 قوانين السبثون (${RB_DESIGNS.length})</button><button class="btn sm ${tab==="boards"?"on":""}" data-libtab="boards">🏆 قوائم الترتيب (${DESIGNS.length})</button><button class="btn sm ${tab==="clocks"?"on":""}" data-libtab="clocks">⏳ السبثون والمؤقتات (${udrTimers().length})</button><button class="btn sm ${tab==="rrot"?"on":""}" data-libtab="rrot">🔁 قوانين السابثون المتبدلة (${RR_DESIGNS.length})</button><button class="btn sm ${tab==="socials"?"on":""}" data-libtab="socials">🌐 الحسابات (${SOCIAL_DESIGNS.length})</button></div>` }
 /* ---- «استوديو القائمة»: إنشاء/تخصيص/نسخ رابط أي قائمة من قسمها الأصلي (بدون فتح الاستوديو) ----
    الرابط مرتبط بمعرّف القائمة الثابت (w.id داخل التخطيط) وليس بالتصميم: أي تعديل يُرسل فوراً (pushLayout) للرابط المفتوح في OBS ويُحفظ في قاعدة البيانات. */
 const LS_EXTRA=new Set(["lb","goal","sgoal","donBoard","donTop","donLatest","donLast5","donCard","donTicker","donText","donGoal"]);
@@ -1498,7 +1499,7 @@ addEventListener("keydown",e=>{ if(S.page!=="studio"||!S.sel||/INPUT|SELECT|TEXT
 /* ---- المكتبة ---- */
 function sample(type){ const n=["نورة","فهد","سارة","عبدالله","ريم","خالد","لمى","سلطان","جود","تركي"]; const base=type==="gifts"?[52000,31000,18500,9900,4200,2600,1500,900,400,120]:[98000,64000,41000,22000,15000,9000,5000,2200,900,300]; return n.map((x,i)=>({k:"s"+i,name:x,av:avatar(x),v:base[i]})) }
 function mountLibrary(){
- if(S.libTab==="clocks") return udrMount();
+ if(S.libTab==="clocks") return udrMount(); if(S.libTab==="rrot") return rrLibMount();
  const l=L(), tab=S.libTab;
  try{ if(window.__lbIO) window.__lbIO.disconnect(); window.__lbIO=new IntersectionObserver(es=>es.forEach(en=>en.target.classList.toggle("pv-off",!en.isIntersecting)),{rootMargin:"200px"}); setTimeout(()=>document.querySelectorAll("#lib .pv").forEach(b=>window.__lbIO.observe(b)),0) }catch(e){}
  const pool=l.widgets.filter(w=>libPool(w,tab));

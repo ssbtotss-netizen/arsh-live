@@ -32,14 +32,14 @@ for(let i=0;i<10;i++) subathonOnEvent(sp,{type:"comment",user:{id:"x"+i,name:"x"
 // الدونيشن
 const d=s.rules.list.find((r:any)=>r.kind==="donation");
 ok(donationAction(d,{message:"زيد يا وحش"})==="add"&&donationAction(d,{message:"نقص"})==="sub"&&donationAction(d,{message:"شكرا"})==="add","donation words + default add");
-s=mk(); subathonOnDonation(s,{type:"donation",amount:10,currency:"SAR",message:"زيد",name:"زيد"},T0); ok(rem(s)-base===1200000,"10 SAR + زيد → +20m");
-s=mk(); subathonOnDonation(s,{type:"donation",amount:10,currency:"SAR",message:"نقص"},T0); ok(rem(s)-base===-600000,"10 SAR + نقص → -10m");
-s=mk(); s.rules.list.find((r:any)=>r.kind==="donation").defaultAction="none"; subathonOnDonation(s,{type:"donation",amount:10,currency:"SAR",message:"شكرا"},T0); ok(rem(s)===base,"default none → no change");
-s=mk(); subathonOnDonation(s,{type:"donation",amount:10,currency:"USD",message:"زيد"},T0); ok(rem(s)===base,"other currency not counted with SAR rule");
+s=mk(); subathonOnDonation(s,{type:"donation",amount:10,currency:"USD",message:"زيد",name:"زيد"},T0); ok(rem(s)-base===1200000,"$10 + زيد → +20m");
+s=mk(); subathonOnDonation(s,{type:"donation",amount:10,currency:"USD",message:"نقص"},T0); ok(rem(s)-base===-600000,"$10 + نقص → -10m");
+s=mk(); s.rules.list.find((r:any)=>r.kind==="donation").defaultAction="none"; subathonOnDonation(s,{type:"donation",amount:10,currency:"USD",message:"شكرا"},T0); ok(rem(s)===base,"default none → no change");
+s=mk(); subathonOnDonation(s,{type:"donation",amount:37.5,currency:"SAR",message:"زيد"},T0); ok(rem(s)-base===1200000,"37.5 SAR converted to $10 for the USD rule → +20m");
 // الغرفة: منع التكرار + الدونيشن
 const R=newRoom(); subathonOp(R.C.subathon,{op:"start"},T0); const b0=remaining(R.C.subathon,T0);
-roomEvent(R,{type:"donation",id:"don1",provider:"test",test:true,name:"a",amount:5,currency:"SAR",message:"زيد"},T0);
-roomEvent(R,{type:"donation",id:"don1",provider:"test",test:true,name:"a",amount:5,currency:"SAR",message:"زيد"},T0);
+roomEvent(R,{type:"donation",id:"don1",provider:"test",test:true,name:"a",amount:5,currency:"USD",message:"زيد"},T0);
+roomEvent(R,{type:"donation",id:"don1",provider:"test",test:true,name:"a",amount:5,currency:"USD",message:"زيد"},T0);
 ok(remaining(R.C.subathon,T0)-b0===600000,"room: donation +10m once (duplicate ignored)");
 roomEvent(R,{type:"follow",id:"fx",user:u},T0); roomEvent(R,{type:"follow",id:"fx",user:u},T0); ok(remaining(R.C.subathon,T0)-b0===660000,"room: duplicate follow ignored");
 // لا ينزل تحت الصفر
