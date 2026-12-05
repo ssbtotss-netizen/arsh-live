@@ -6,11 +6,12 @@ import { signedMediaUrl } from "@/server/alert-sign";
 
 export async function GET(_: Request, ctx: { params: Promise<{ token: string }> }) {
   const { token } = await ctx.params;
-  const u = await prisma.user.findUnique({ where: { overlayToken: token }, select: { id: true, bots: true } });
+  const u = await prisma.user.findUnique({ where: { overlayToken: token }, select: { id: true, bots: true, donCfg: true } });
   if (!u) return NextResponse.json({ error: "not found" }, { status: 404 });
   const cfg = alCfg((u.bots as any)?.alerts || {}), base = cfg.lib ? alLibAlertIds(cfg.lib) : [...new Set(cfg.rules.filter(r => r.enabled && r.alertId).map(r => r.alertId))]; // مكتبة الأقسام تحل محل القواعد القديمة
   // آيرتات الإجراءات التلقائية (إجراء «عرض آيرت من المكتبة») — بنفس شروط الترخيص بالأسفل
   const actIds: string[] = []; for (const r of (Array.isArray((u.bots as any)?.actions) ? (u.bots as any).actions : [])) if (r && r.enabled !== false) for (const a of (Array.isArray(r.actions) ? r.actions : [])) if (a && a.t === "alert" && typeof a.alertId === "string" && a.alertId.length <= 80) actIds.push(a.alertId);
+  for (const g of (Array.isArray((u as any).donCfg?.goals) ? (u as any).donCfg.goals : [])) if (g && g.fx && g.fx.on !== false && typeof g.fx.alertId === "string" && g.fx.alertId.length <= 80) actIds.push(g.fx.alertId); // V24: أليرت مراحل هدف الدونيشن
   const ids = [...new Set([...base, ...actIds])].slice(0, 400);
   const defs: Record<string, any> = {}, skipped: string[] = [];
   for (const id of ids.filter(alIsOfficial)) defs[id] = alOfficialDef(id);

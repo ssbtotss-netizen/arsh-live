@@ -13,7 +13,7 @@ don(2); ok(P().current===37,"$2 counted");
 don(13); ok(P().reached&&P().pct===100,"reaching 100%");
 don(30); const o=P(); ok(o.pct===100&&o.over===30&&o.rawPct===160,"over target: fill capped at 100%, extra $30 reported");
 ok(!applyDonation(DN,{type:"donation",id:"streamlabs:1",amount:10,currency:"USD"}),"same donation id again (reconnect/resend) → not counted twice");
-const before=P().current; don(10,"USD",{test:true,id:"test:x"}); const t=P(); ok(t.current===before+10&&t.real===before&&t.tests===10,"test donation moves the bar but real total excludes it");
+const before=P().current; don(10,"USD",{test:true,id:"test:x"}); const t=P(); ok(t.current===before&&t.real===before&&t.tests===10,"V24: test donation does not move the goal (reported separately)");
 applyDonation(DN,{type:"donation_clear_tests"}); ok(P().current===before,"clear tests restores real amount");
 const g2=newGoal({id:"g2",target:100,currency:"SAR"}); const D2=emptyDonations();
 applyDonation(D2,{type:"donation",id:"a",amount:10,currency:"USD",t:1}); applyDonation(D2,{type:"donation",id:"b",amount:10,currency:"SAR",t:2});

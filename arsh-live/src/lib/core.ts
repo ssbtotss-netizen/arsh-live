@@ -100,3 +100,5 @@ export type Layout = { id: string; name: string; canvas: "vertical" | "horizonta
 export * from "../engine/recap20.js";
 export * from "../engine/designreg.js";
 export * from "../engine/rotrules.js";
+export * from "../engine/dgoalcore.js";
+export * from "../engine/dgoal24.js";

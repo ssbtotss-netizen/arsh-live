@@ -17,7 +17,8 @@ import { alCfg, alFill, alNewState, alertsOnEvent, alertsOnLogs, alertsOnLive, a
 import { giftStreak, glogPush } from "./giftstreak.js";
 import { modState, modApply, modPin, modCheck, modAutoState, modAutoCfg, modKey } from "./chatmod.js";
 import { chatMsgOf } from "./chat.js";
-import { sndCfg, sndNewState, sndOnEvent, sndOnLogs, sndSessionReset, sndManual, SND_EVENTS } from "./sounds.js";
+import { sndCfg, sndNewState, sndOnEvent, sndOnLogs, sndSessionReset, sndManual, SND_EVENTS, sndRef } from "./sounds.js";
+import { dgFxOnDonation } from "./dgoalcore.js";
 import { liveState, sessDecide, sessOpen, sessClose, sessPublic, okStart, sessStats } from "./session.js";
 import { statsState, statsOnEvent, statsViewers, statsOffline } from "./livestats.js";
 import { newClockState, giftCoins, subathonOp, subathonOnEvent, subathonOnDonation, migrateRules, subathonTick, timerOp, timerTick, newTimer } from "./clock.js";
@@ -43,7 +44,7 @@ export function roomEvent(R,ev,now){
   const out=[{t:"event",ev}], logs=ev.type==="donation"?subathonOnDonation(R.C.subathon,ev,now):[]; keep(R,logs); if(logs.length) out.push({t:"clock",C:R.C,now,logs});
  roomActions(R,ev,now,out); if(ev.type==="donation"){ const nm=String(ev.name||""), cur=String(ev.currency||"").toUpperCase(); ev.donorTotal=nm&&!ev.anonymous?R.DN.list.filter(d=>d.name===nm&&d.currency===cur&&!d.test).reduce((a,d)=>a+Math.max(0,d.amount-(d.refunded||0)),0):""; }
  if((ev.type==="donation"||ev.type==="donation_refund")&&statsOnEvent(R.C,ev,now)) out.push({t:"stats",ST:R.C.stats});
- roomAlerts(R,ev,logs,now,out); roomSounds(R,ev,logs,now,out); botOut(R,ev,now,out); return {out,logs} }
+ roomAlerts(R,ev,logs,now,out); roomSounds(R,ev,logs,now,out); if(ev.type==="donation"&&!ev.test) roomDgFx(R,now,out); botOut(R,ev,now,out); return {out,logs} }
  // هدايا TikTok: السلاسل ترسل عدداً تراكمياً — نحتسب الزيادة الجديدة فقط (وسجل الهدايا يوضح كل حدث)
  let gdiag=null;
  if(ev.type==="gift"){ const g=giftStreak(R.C,ev,now); gdiag=g.diag; if(!g.ev){ const it=glogPush(R.C,gdiag); return {out:[{t:"glog",it}],logs:[],gsdup:true} } ev=g.ev }
@@ -98,6 +99,12 @@ function roomSoundCfg(R){ const raw=R.botCfg&&R.botCfg.sounds; if(!raw) return n
 function roomSoundGoals(R){ const L=R.botCtx&&R.botCtx.layout, v=R.D&&R.D.tot?R.D.tot.likes:0; return (L&&Array.isArray(L.widgets)?L.widgets:[]).filter(w=>w&&w.type==="goal"&&+w.target>0).map(w=>({id:"lk:"+w.id+":"+w.target,kind:"likes",target:+w.target,value:v})) }
 /** تغيّر المتصدّر في التكبيس أو الدعم ← حدث «rank_top» لصوت التتويج (من مكتبة الأصوات) */
 function roomTopChange(R,ev,now){ if(ev.type!=="like"&&ev.type!=="gift") return null; const sc=ev.type==="like"?"likes":"gifts", B=R.D&&R.D[sc]; if(!B) return null; let top=null; for(const r of Object.values(B)) if(!top||r.v>top.v) top=r; R.TOP=R.TOP||{}; const prev=R.TOP[sc]; R.TOP[sc]=top&&top.k; if(!top||!prev||prev===top.k) return null; return {id:"rt:"+sc+":"+top.k+":"+now,type:"rank_top",scope:sc,user:{id:top.k,name:top.name,avatar:top.av},test:!!ev.test} }
+/** V24: مؤثرات مراحل هدف الدونيشن (25/50/75/100%) — على الخادم مرة واحدة لكل مرحلة، فلا تتكرر مع تحديث الصفحة أو إعادة الاتصال */
+function roomDgFx(R,now,out){ try{ const DC=(R.botCtx||{}).donCfg; if(!DC||!Array.isArray(DC.goals)||!DC.goals.some(g=>g&&g.fx&&g.fx.on!==false)) return; R.DGM=R.DGM||{}; const tm=(R.C.timers||[]).find(t=>t.id==="stream");
+  const F=dgFxOnDonation(DC,R.DN,R.DGM,{now,tz:DC.tz,weekStart:DC.weekStart,streamStart:tm&&(tm.startedAt||tm.startAt),epoch:R.DN&&R.DN.gEpoch});
+  for(const f of F){ out.push({t:"dgfx",goalId:f.goalId,m:f.m,stage:f.stage,stages:f.stages,fx:{text:f.fx.text,celebrate:f.fx.celebrate}});
+   if(f.fx.alertId) out.push({t:"alert",items:[{id:"dg:"+f.goalId+":"+f.stage+":"+f.m+":"+now,ruleId:"dg:"+f.goalId,alertId:String(f.fx.alertId).slice(0,80),event:"donation",level:"goal",priority:20,vars:{display_name:f.m>=100?"تم تحقيق الهدف 🎉":`${f.m}% من الهدف`,message:f.name||"",amount:String(f.cur),currency:f.currency,goal:String(f.target)},over:{hideAv:true}}]});
+   if(f.fx.soundId) out.push({t:"snd",items:[{id:"dg:"+f.goalId+":"+f.m+":"+now,rule:"dg:"+f.goalId,ev:"goal",s:sndRef({src:f.fx.soundId,vol:100}),prio:50,at:now,merged:0,test:false,low:false}]}) } }catch(e){} }
 function roomSounds(R,ev,logs,now,out){ const c0=roomSoundCfg(R), c=c0&&c0.on?c0:null; R.SND=R.SND||sndNewState(); if(!c&&!(logs&&logs.length)) return; try{
   const ac=roomAlertCfg(R), ctx={totalLikes:R.D&&R.D.tot?R.D.tot.likes:0,goals:roomSoundGoals(R),explore:!!R.explore,rates:ac&&ac.don&&ac.don.rates};
   const items=[...(ev&&c?sndOnEvent(c,R.SND,ev,now,ctx):[]),...sndOnLogs(c,R.SND,logs||[],now,{rules:R.C&&R.C.subathon&&R.C.subathon.rules&&R.C.subathon.rules.list,soundsOff:R.C&&R.C.subathon&&R.C.subathon.soundsOff})]; if(items.length) out.push({t:"snd",items}) }catch(e){} }
@@ -302,7 +309,7 @@ export function roomStats(R,platform,data,now){ const ch=data&&data.offline?stat
    تجديد العدادات = دورة احتساب جديدة للجلسة الحالية. تُصفّر قيم العرض المختارة فقط على الخادم (مصدر الحقيقة) ثم تصل لقطة كاملة لكل
    الروابط. لا يُلمس: وقت السبثون، مدة البث، الدونيشن المالي وسجله، سجل الهدايا (H)، منع التكرار (seen)، سلاسل الهدايا، الإعدادات والقوانين.
    أحداث الدورة السابقة لا تُعاد ولا تُحتسب مرتين: لا إعادة تشغيل لأي حدث، ومعرّفات الأحداث المعالجة تبقى. */
-export const RESET15_KEYS=[["likesTotal","إجمالي التكبيس"],["likers","قائمة أعلى المكبسين"],["lastLiker","آخر مكبس"],["likeStages","مراحل التكبيس"],["likeGoals","أهداف التكبيس"],["gifters","أعلى الداعمين"],["lastGifter","آخر داعم"],["lastFollower","آخر متابع"],["followsCount","عداد المتابعين الجدد أثناء البث"],["giftsCount","عداد الهدايا خلال الجلسة"],["alerts","عدادات تشغيل التنبيهات"],["alertTaps","مراحل تكبيس الأليرتات"],["alertCoins","مراحل دعم الكوينز في الأليرتات"],["giftGoals","مراحل وأهداف الدعم"],["stats","إحصائيات الجلسة الحالية"],["comments","التعليقات وأكثر المعلقين"]];
+export const RESET15_KEYS=[["likesTotal","إجمالي التكبيس"],["likers","قائمة أعلى المكبسين"],["lastLiker","آخر مكبس"],["likeStages","مراحل التكبيس"],["likeGoals","أهداف التكبيس"],["gifters","أعلى الداعمين"],["lastGifter","آخر داعم"],["lastFollower","آخر متابع"],["followsCount","عداد المتابعين الجدد أثناء البث"],["giftsCount","عداد الهدايا خلال الجلسة"],["alerts","عدادات تشغيل التنبيهات"],["alertTaps","مراحل تكبيس الأليرتات"],["donGoal","هدف الدونيشن (بدون مسح سجلات الدعم)"],["alertCoins","مراحل دعم الكوينز في الأليرتات"],["giftGoals","مراحل وأهداف الدعم"],["stats","إحصائيات الجلسة الحالية"],["comments","التعليقات وأكثر المعلقين"]];
 export const RESET15_IDS=new Set(RESET15_KEYS.map(k=>k[0]));
 export const RESET15_PRESETS={likes:["likesTotal","likers","lastLiker","likeStages","likeGoals"],full:RESET15_KEYS.map(k=>k[0])};
 export const RESET15_POLICIES=[["ask","اسألني عند كل اتصال (مع التجديد عند بث جديد فعلياً)"],["new_stream","عند بدء بث جديد فعلياً فقط"],["reconnect","عند الفصل والاتصال يدوياً"],["keep","الاحتفاظ بالعدادات دائماً (تراكمي)"],["manual","التجديد اليدوي فقط"]];
@@ -329,6 +336,7 @@ export function roomCounterReset(R,now,keys,o={}){ const L=liveState(R.C), D=R.D
  if(K.has("lastFollower")){ delete C.latest.follow; D.recentFollows=[] }
  if(K.has("followsCount")){ D.tot.follows=0; const f=C.followers&&C.followers.tiktok; if(f) f.session=0 } // الرقم الكلي للمتابعين لا يُلمس — فقط عداد هذا البث
  if(K.has("giftsCount")){ D.tot.gifts=0; D.tot.giftCount=0 }
+ if(K.has("donGoal")&&R.DN&&typeof R.DN==="object"){ R.DN.gEpoch=now; R.DGM={} } // V24: تجديد هدف الدونيشن فقط — سجلات الدعم المالية لا تُلمس
  if(K.has("alerts")&&R.AL&&typeof R.AL==="object"){ const k=R.AL; R.AL={...alNewState(),last:k.last||{},...(k.libIds?{libIds:k.libIds}:{}),...(k.seq?{seq:k.seq}:{}),...(k.tu?{tu:k.tu}:{}),...(k.fol?{fol:k.fol}:{}),...(k.lgs?{lgs:k.lgs}:{})} }
  if(!K.has("alerts")&&R.AL&&typeof R.AL==="object"){ const A=R.AL, tf=A.tf||{}; if(K.has("alertTaps")){ delete A.taps; delete A.tl; delete A.tlk; for(const x of Object.keys(tf)) if(/^l:/.test(x)) delete tf[x] } if(K.has("alertCoins")){ A.tc={}; A.cb={}; for(const x of Object.keys(tf)) if(/^c:.*:(y|cb[^:]*)$/.test(x)) delete tf[x] } } // V21: تجديد جزئي — القواعد والملفات لا تُلمس // ملفات وإعدادات الآيرتات لا تُلمس — عدادات التشغيل فقط
  if(K.has("giftGoals")){ D.giftTot={}; if(R.ACT&&R.botCfg&&Array.isArray(R.botCfg.actions)) for(const a of R.botCfg.actions){ const tr=a.trigger||{}; if(tr.type==="goal"&&tr.metric!=="likes"&&R.ACT.goalsHit) delete R.ACT.goalsHit[a.id] } }

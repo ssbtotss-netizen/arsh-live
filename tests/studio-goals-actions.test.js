@@ -11,7 +11,7 @@ const url='file:///home/claude/najd/demo/index.html';
 
  // 1. صفحة الأهداف
  await p.evaluate(()=>go('kgoals')); await p.waitForTimeout(700);
- const cards=await p.evaluate(()=>[...document.querySelectorAll('[data-goalcard]')].map(c=>c.dataset.goalcard).join(',')); ok(cards==='follow,love,gifts,likes','1. four goal cards ('+cards+')');
+ const cards=await p.evaluate(()=>[...document.querySelectorAll('[data-goalcard]')].map(c=>c.dataset.goalcard).join(',')); ok(cards==='follow,love,gifts,likes,don','1. goal cards incl. V24 donation ('+cards+')');
  await p.click('[data-gx="save"][data-s="follow"]'); await p.click('[data-gx="save"][data-s="love"]'); await p.waitForTimeout(300);
  const ids=await p.evaluate(()=>({f:goalW('follow').id,l:goalW('love').id,lay:kitLay().id}));
  const of=await obsOf(ids.lay,ids.f), ol=await obsOf(ids.lay,ids.l);
@@ -40,7 +40,7 @@ const url='file:///home/claude/najd/demo/index.html';
  // 7. مكتبة الأليرتات → نموذج إجراء معبّأ
  await p.evaluate(()=>go('alib')); await p.waitForTimeout(900);
  const n=await p.evaluate(()=>document.querySelectorAll('[data-alibuse]').length); ok(n>10,'7. alert library grid ('+n+' alerts) with hover preview hooks');
- const first=await p.evaluate(()=>{ const b=document.querySelector('[data-alibuse]'); return b.dataset.alibuse }); await p.click(`[data-alibuse="${first}"]`); await p.waitForTimeout(400);
+ const first=await p.evaluate(()=>{ const b=document.querySelector('[data-alibuse]'); return b.dataset.alibuse }); await p.click(`[data-alibuse="${first}"]`); await p.waitForTimeout(400); await p.click(`[data-v21act="${first}"]`); await p.waitForTimeout(400); /* V21: «استخدام» يفتح النافذة الذكية — والإجراء المتقدم من زرها */
  const pre=await p.evaluate(()=>{ const m=document.querySelector('.alib-m'); const v=k=>m.querySelector(`[data-af2="${k}"]`).value; return {name:v('name'),dur:v('dur'),scr:v('screen')} });
  ok(!!pre.name&&+pre.dur>0&&pre.scr==='__new','7. form auto-filled with name + duration; screen defaults to new '+JSON.stringify(pre));
  await p.selectOption('.alib-m [data-af2="ttype"]','gift'); await p.fill('.alib-m [data-af2="tval"]','Rose'); await p.fill('.alib-m [data-af2="group"]','الورود'); await p.fill('.alib-m [data-af2="ucd"]','30'); await p.click('.alib-m [data-af2="tts"]');

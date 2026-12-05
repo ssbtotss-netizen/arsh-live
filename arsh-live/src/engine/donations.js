@@ -73,7 +73,7 @@ export function goalProgress(g,DN,now,rates){
  let cur=+g.base||0, real=+g.base||0, tests=0, skipped=0; const conv=[];
  if(g.auto&&!g.paused) for(const d of DN.list){ const dt=+d.t||0; if(g.startAt&&dt<g.startAt) continue; if(g.endAt&&dt>g.endAt) continue; if(g.countedFrom&&dt<g.countedFrom) continue;
   let v=net(d); if(d.currency!==g.currency){ const c=alConvert(v,d.currency,g.currency,rates&&rates.rates); if(c==null){ skipped++; continue } conv.push({id:d.id,from:d.currency,amount:v,to:c}); v=c }
-  cur+=v; if(d.test) tests+=v; else real+=v }
+  if(d.test){ tests+=v; if(!g.countTests) continue; cur+=v; continue } cur+=v; real+=v } // V24: مبالغ التجربة لا تدخل الهدف (إلا إذا فُعّل countTests صراحةً)
  const target=Math.max(0.01,+g.target||1), c2=Math.round(cur*100)/100;
  return {current:c2,real:Math.round(real*100)/100,tests:Math.round(tests*100)/100,over:Math.max(0,Math.round((cur-target)*100)/100),target,pct:Math.min(100,cur/target*100),rawPct:cur/target*100,remaining:Math.max(0,target-cur),reached:cur>=target,converted:conv,skipped,rateSrc:rates&&rates.source||"",rateAt:rates&&rates.at||""};
 }
