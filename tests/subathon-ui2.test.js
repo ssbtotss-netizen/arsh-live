@@ -2,7 +2,7 @@
 const {chromium}=require('/opt/npm-tools/node_modules/playwright'); const path=require('path');
 let pass=0,fail=0; const ok=(c,m)=>{ c?pass++:(fail++,console.log('FAIL',m)) };
 (async()=>{ const b=await chromium.launch({executablePath:'/usr/bin/google-chrome'}); const ctx=await b.newContext({viewport:{width:1440,height:1000}}); const p=await ctx.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message)); p.on('dialog',d=>d.accept());
- await p.goto('file://'+path.resolve(__dirname,'../demo/index.html')); await p.evaluate(()=>localStorage.clear()); await p.reload();
+ await p.goto('file://'+path.resolve(__dirname,'../demo/index.html?v271=0')); await p.evaluate(()=>localStorage.clear()); await p.reload();
  await p.evaluate(()=>window.__arsh.receive({t:"gifts",gifts:[{id:5655,name:"Rose",diamonds:1,image:"https://p16-webcast.tiktokcdn.com/img/x/rose.png"},{id:7934,name:"Heart Me",diamonds:1,image:""}]}));
  await p.click('.nav [data-go="subathon"]'); await p.waitForTimeout(500);
  const R=()=>p.evaluate(()=>window.__arsh.R().C.subathon);
@@ -74,6 +74,6 @@ let pass=0,fail=0; const ok=(c,m)=>{ c?pass++:(fail++,console.log('FAIL',m)) };
  await p.click('#sa-s1 [data-sa-end]'); await p.waitForTimeout(250); ok((await R()).status==="running"&&!!(await p.$('.modal [data-ok]')),'end asks for confirmation first'); await p.click('.modal [data-ok]'); await p.waitForTimeout(400); ok((await R()).status==="ended",'end after confirmation');
  // الجوال: بدون تمرير أفقي
  const m=await (await b.newContext({viewport:{width:390,height:844},isMobile:true})).newPage(); m.on('pageerror',e=>errs.push(e.message));
- await m.goto('file://'+path.resolve(__dirname,'../demo/index.html')); await m.evaluate(()=>window.__arsh.go?window.__arsh.go("subathon"):0); await m.evaluate(()=>{ const b=document.querySelector('[data-go="subathon"]'); if(b) b.click() }); await m.waitForTimeout(600);
+ await m.goto('file://'+path.resolve(__dirname,'../demo/index.html?v271=0')); await m.evaluate(()=>window.__arsh.go?window.__arsh.go("subathon"):0); await m.evaluate(()=>{ const b=document.querySelector('[data-go="subathon"]'); if(b) b.click() }); await m.waitForTimeout(600);
  const ov=await m.evaluate(()=>{ const s=document.querySelector('.sa2'); return s?[...s.querySelectorAll('.sa2-sec')].map(x=>x.scrollWidth-x.clientWidth).filter(x=>x>2).length:-1 }); ok(ov===0,'mobile: sections fit the screen (overflow count '+ov+')');
  ok(errs.length===0,'no page errors '+errs.slice(0,3).join('|')); console.log(`subathon-ui2: ${pass} passed, ${fail} failed`); await b.close(); process.exit(fail?1:0) })();

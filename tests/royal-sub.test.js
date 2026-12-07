@@ -2,7 +2,7 @@
 const { chromium } = require('/opt/npm-tools/node_modules/playwright'); const path=require('path');
 let pass=0,fail=0; const ok=(c,m)=>{ c?pass++:(fail++,console.log('FAIL',m)) };
 (async()=>{ const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']}); const p=await b.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
- await p.goto('file://'+path.resolve(__dirname,'../demo/index.html')); await p.waitForTimeout(400);
+ await p.goto('file://'+path.resolve(__dirname,'../demo/index.html?v271=0')); await p.waitForTimeout(400);
  const r=await p.evaluate(async()=>{ document.body.innerHTML='<div id="g" style="position:relative;width:900px;height:500px"></div>';
   const C=newClockState(), s=C.subathon; subathonOp(s,{op:"start"},Date.now()); const LG=[];
   LG.push({subathonId:"old",deltaMs:99e6,user:"قديم"}); // سبثون سابق لا يُحسب

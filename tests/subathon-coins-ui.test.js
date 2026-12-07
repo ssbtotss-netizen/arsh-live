@@ -2,7 +2,7 @@
 const {chromium}=require('/opt/npm-tools/node_modules/playwright'); const path=require('path');
 let pass=0,fail=0; const ok=(c,m)=>{ c?pass++:(fail++,console.log('FAIL',m)) };
 (async()=>{ const b=await chromium.launch({executablePath:'/usr/bin/google-chrome'}); const ctx=await b.newContext({viewport:{width:1440,height:1000}}); const p=await ctx.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message)); p.on('dialog',d=>d.accept());
- await p.goto('file://'+path.resolve(__dirname,'../demo/index.html')); await p.evaluate(()=>localStorage.clear()); await p.reload();
+ await p.goto('file://'+path.resolve(__dirname,'../demo/index.html?v271=0')); await p.evaluate(()=>localStorage.clear()); await p.reload();
  // قائمة هدايا TikTok الحقيقية كما يرسلها الخادم بعد الاتصال (صور + قيم)
  const CAT=[{id:5655,name:"Rose",diamonds:1,image:"https://p16-webcast.tiktokcdn.com/img/test/rose.png"},{id:5487,name:"أحبني",diamonds:1,image:""},{id:6369,name:"Lion",diamonds:29999,image:""},{id:5879,name:"Doughnut",diamonds:30,image:""},{id:6064,name:"Giraffe",diamonds:500,image:""}];
  await p.evaluate(c=>window.__arsh.receive({t:"gifts",gifts:c}),CAT);

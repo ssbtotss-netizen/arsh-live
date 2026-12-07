@@ -1,6 +1,6 @@
 // V10 — Visual Preview Engine Fix: لا بطاقات فارغة في أي مكتبة تصاميم (كمبيوتر + جوال)
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
-const url = 'file:///home/claude/najd/demo/index.html';
+const url = 'file:///home/claude/najd/demo/index.html?v271=0';
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log('PASS ' + m) } else { fail++; console.log('FAIL ' + m); process.exitCode = 1 } };
 async function sweep(p, sel) { // يمرّ على كل البطاقات كما يفعل المستخدم ثم يعدّ الفارغة
   const n = await p.evaluate(s => document.querySelectorAll(s).length, sel);

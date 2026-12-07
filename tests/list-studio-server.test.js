@@ -5,7 +5,7 @@ let pass=0,fail=0; const ok=(c,m)=>{ c?pass++:(fail++,console.log('FAIL',m)) };
  await p.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:'{}'}));
  await p.addInitScript(()=>{ window.__saved=[]; window.__copied=[]; navigator.clipboard&&(navigator.clipboard.writeText=t=>{ window.__copied.push(t); return Promise.resolve() });
   window.B6O6_CONFIG={layouts:null,activeLayoutId:null,settings:{},profile:{name:"اختبار",sub:{state:"trial",full:true,daysLeft:20}},providers:{},donCfg:{},bots:null,socials:null,wsUrl:"",room:"r1",key:"EDIT_SECRET",persist:async b=>{ window.__saved.push(JSON.parse(JSON.stringify(b))); return {ok:true} },api:async()=>({}),overlayURL:(l,only)=>`https://b6o6.example/overlay/ov_PUBLIC?layout=${l}${only?"&only="+only:""}`} });
- await p.goto('file://'+path.resolve(__dirname,'../demo/index.html')); await p.waitForTimeout(500);
+ await p.goto('file://'+path.resolve(__dirname,'../demo/index.html?v271=0')); await p.waitForTimeout(500);
  await p.click('.nav [data-go="likes"]'); await p.waitForTimeout(300); await p.click('[data-lsadd="likes"]'); await p.waitForTimeout(1200);
  const id=await p.evaluate(()=>S.lsOpen), u1=await p.evaluate(()=>document.querySelector('[data-lsurl]').value);
  ok(/^https:\/\/b6o6\.example\/overlay\/ov_PUBLIC\?layout=[^&]+&only=/.test(u1)&&u1.endsWith('only='+id),'link = overlay token + layout + list id');

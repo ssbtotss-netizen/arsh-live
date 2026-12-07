@@ -2,7 +2,7 @@
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
 (async()=>{ const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m); if(!c) process.exitCode=1};
  const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']}); const p=await (await b.newContext({viewport:{width:1440,height:1000}})).newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
- const U='file:///home/claude/najd/demo/index.html'; await p.goto(U); await p.evaluate(()=>localStorage.clear()); await p.goto(U); await p.waitForTimeout(500);
+ const U='file:///home/claude/najd/demo/index.html?v271=0'; await p.goto(U); await p.evaluate(()=>localStorage.clear()); await p.goto(U); await p.waitForTimeout(500);
  await p.evaluate(()=>go("kgoals")); await p.waitForTimeout(900);
  const cards=await p.$$eval('[data-goalcard]',e=>e.map(x=>x.dataset.goalcard)); ok(cards.join(',')==='follow,love,gifts,likes,don','donation card added after existing goals (order kept): '+cards.join(','));
  ok(await p.$eval('[data-goalcard="don"]',e=>/هدف الدونيشن/.test(e.textContent)&&!!e.querySelector('.dg-sum')&&!!e.querySelector('.dg-mini')),'card: name, current/target, bar, %');

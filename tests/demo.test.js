@@ -1,6 +1,6 @@
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
 const path = require('path');
-const url = 'file://' + path.resolve(__dirname, '../demo/index.html');
+const url = 'file://' + path.resolve(__dirname, '../demo/index.html?v271=0');
 (async () => {
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });

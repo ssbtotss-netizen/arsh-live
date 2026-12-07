@@ -4,7 +4,7 @@ const { chromium } = require('/opt/npm-tools/node_modules/playwright');
  const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});
  const ctx=await b.newContext({viewport:{width:1440,height:1000},acceptDownloads:true}); await ctx.grantPermissions(['clipboard-read','clipboard-write']);
  const p=await ctx.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
- await p.goto('file:///home/claude/najd/demo/index.html'); await p.evaluate(()=>localStorage.clear()); await p.goto('file:///home/claude/najd/demo/index.html');
+ await p.goto('file:///home/claude/najd/demo/index.html?v271=0'); await p.evaluate(()=>localStorage.clear()); await p.goto('file:///home/claude/najd/demo/index.html?v271=0');
  await p.click('.nav [data-go="studio"]'); await p.waitForTimeout(300);
  ok(await p.$('[data-lyshare]')&&await p.$('[data-lyimp]'),'studio: «📤 مشاركة التصميم» + «📥 استيراد تصميم»');
  const orig=await p.evaluate(()=>{ const l=L(); l.widgets.forEach((w,i)=>{ w.x=.05+i*.1; w.y=.1+i*.05; w.nameColor="#ff00aa" }); save(); return {id:l.id,n:l.widgets.length,canvas:l.canvas,pos:l.widgets.map(w=>[w.type,w.x,w.y,w.w,w.h,w.z,w.design])} });
@@ -66,7 +66,7 @@ const { chromium } = require('/opt/npm-tools/node_modules/playwright');
  const bad=await p.evaluate(()=>{ const r=lsValidate({format:"b6o6.layout",v:1,scenes:[{canvas:"vertical",widgets:[{type:"likes",title:"<img src=x onerror=alert(1)>",design:"javascript:alert(1)",frameImg:"https://evil.x/a.png"}]}]}); const w=r.value.scenes[0].widgets[0]; return {t:w.title,d:w.design,f:w.frameImg} });
  ok(!/onerror|javascript|evil/.test(JSON.stringify(bad)),'malicious code & untrusted links stripped on import');
  // الجوال
- const m=await (await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true})).newPage(); await m.goto('file:///home/claude/najd/demo/index.html'); await m.evaluate(()=>{ S.page="layouts"; renderPage() }); await m.waitForTimeout(600);
+ const m=await (await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true})).newPage(); await m.goto('file:///home/claude/najd/demo/index.html?v271=0'); await m.evaluate(()=>{ S.page="layouts"; renderPage() }); await m.waitForTimeout(600);
  ok(await m.evaluate(()=>document.documentElement.scrollWidth<=400&&document.querySelectorAll('.ly-card').length>0),'mobile: library usable, no overflow');
  ok(errs.length===0,'no page errors '+errs.slice(0,3).join(' / '));
  await b.close();

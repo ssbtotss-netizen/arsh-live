@@ -5,7 +5,7 @@ const { chromium } = require('/opt/npm-tools/node_modules/playwright');
  const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']});
  const ctx=await b.newContext({viewport:{width:1440,height:1000}}); await ctx.grantPermissions(['clipboard-read','clipboard-write']);
  const p=await ctx.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
- await p.goto('file:///home/claude/najd/demo/index.html'); await p.evaluate(()=>localStorage.clear()); await p.goto('file:///home/claude/najd/demo/index.html');
+ await p.goto('file:///home/claude/najd/demo/index.html?v271=0'); await p.evaluate(()=>localStorage.clear()); await p.goto('file:///home/claude/najd/demo/index.html?v271=0');
  await p.click('.nav [data-go="donalerts"]'); await p.waitForTimeout(400);
  ok((await p.$$('.dn-step')).length===4&&(await p.$$('.dn-step.done')).length===1,'4 step cards; only «levels defined» done (4 default levels)');
  ok((await p.$$('[data-dnhelp]')).length>=3&&await p.$('[data-dnguide]'),'help (?) buttons + «كيف أضبط الدونيشن؟»');
@@ -50,7 +50,7 @@ const { chromium } = require('/opt/npm-tools/node_modules/playwright');
  await o.waitForTimeout(1200); const ot=await o.evaluate(()=>{ const r=document.querySelector('.ab-root'); return {tx:[...document.querySelectorAll('.ab-tx,.ab-dn-t')].map(e=>e.textContent).join('|'),vid:!!document.querySelector('video'),left:r&&r.style.left} });
  ok(/سارة/.test(ot.tx)&&/60/.test(ot.tx)&&ot.vid&&ot.left==="25%",'real $60 donation shows the legendary clip on the OBS box: '+JSON.stringify(ot));
  // الجوال
- const m=await (await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true})).newPage(); await m.goto('file:///home/claude/najd/demo/index.html'); await m.evaluate(()=>{ S.page="donalerts"; renderPage() }); await m.waitForTimeout(400);
+ const m=await (await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true})).newPage(); await m.goto('file:///home/claude/najd/demo/index.html?v271=0'); await m.evaluate(()=>{ S.page="donalerts"; renderPage() }); await m.waitForTimeout(400);
  ok(await m.evaluate(()=>getComputedStyle(document.querySelector('.dn-grid')).gridTemplateColumns.split(' ').length===1&&document.documentElement.scrollWidth<=400),'mobile: single column, no horizontal overflow');
  await m.evaluate(()=>{ S.page="alerts"; renderPage() }); await m.waitForTimeout(300);
  ok(await m.evaluate(()=>document.documentElement.scrollWidth<=400&&document.querySelectorAll('[data-mlsec]').length>=4),'mobile: alerts library sections fit the screen');

@@ -5,7 +5,7 @@ let pass=0,fail=0; const ok=(c,m)=>{ c?pass++:(fail++,console.log('FAIL',m)) };
 const rows=(pg,sel)=>pg.evaluate(s=>{ const e=document.querySelector(s); if(!e) return -1; const r=e.querySelector('.rows'); if(r) return [...r.children].filter(x=>x.offsetParent!==null&&!x.classList.contains('ghost')).length; return e.querySelectorAll('.lbr,.lba-tok,[data-k="row"]').length },sel);
 (async()=>{ const b=await chromium.launch({executablePath:'/usr/bin/google-chrome'}); const ctx=await b.newContext({viewport:{width:1500,height:1000}}); const p=await ctx.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message)); p.on('dialog',d=>d.accept());
  await p.addInitScript(()=>{ window.__copied=[]; navigator.clipboard&&(navigator.clipboard.writeText=t=>{ window.__copied.push(t); return Promise.resolve() }) });
- await p.goto('file://'+path.resolve(__dirname,'../demo/index.html')); await p.evaluate(()=>localStorage.clear()); await p.reload();
+ await p.goto('file://'+path.resolve(__dirname,'../demo/index.html?v271=0')); await p.evaluate(()=>localStorage.clear()); await p.reload();
  // 1-3: القسم ← + قائمة التكبيس ← صور التصاميم
  await p.click('.nav [data-go="likes"]'); await p.waitForTimeout(300); const before=await p.evaluate(()=>L().widgets.length);
  await p.click('[data-lsadd="likes"]'); await p.waitForTimeout(1500);

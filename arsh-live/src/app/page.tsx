@@ -1,5 +1,6 @@
 // الصفحة الرئيسية العامة لبطوط ستريم: تعريف بالمنصة وصورها وميزاتها والسعر قبل التسجيل أو التحميل
 import { SITE } from "./site";
+import WinButton from "@/components/WinButton";
 import { billingCfg } from "@/engine/plans.js";
 export const revalidate = 300;
 
@@ -20,7 +21,8 @@ export default async function Home() {
     <header className="lp-hero"><div>
       <h1>بطوط ستريم<small>B6O6 Streaming</small></h1>
       <p>كل أدوات بثك المباشر على TikTok LIVE في منصة عربية واحدة — تنبيهات متحركة، عدادات، قوائم داعمين، سبثون، بوتات وقارئ صوتي، وروابط OBS شفافة تشتغل فوراً.</p>
-      <div className="lp-cta"><a className="lp-btn" href="/login">ابدأ مجاناً {cfg.trialEnabled && cfg.trialDays ? `${cfg.trialDays} يوماً` : ""}</a><a className="lp-btn ghost" href="/try">جرّب بدون حساب</a><a className="lp-btn ghost" href="/download">⬇️ برنامج ويندوز</a></div>
+      <div className="lp-cta"><a className="lp-btn" href="/login">ابدأ مجاناً {cfg.trialEnabled && cfg.trialDays ? `${cfg.trialDays} يوماً` : ""}</a><a className="lp-btn ghost" href="/try">جرّب بدون حساب</a></div>
+      <div style={{ marginTop: 14 }}><WinButton /></div>
       <p className="lp-mini">بدون بطاقة للتجربة · عربي بالكامل · يعمل مع OBS وTikTok LIVE Studio</p></div>
       <img className="lp-heroimg" src="/shots/follower-alerts.jpg" alt="تنبيه متابعة جديد في منصة بطوط ستريم" width={1440} height={900} /></header>
     <section id="features"><h2>ماذا تقدّم المنصة؟</h2><div className="lp-grid">{FEATURES.map(([i, t, d]) => <div className="lp-card" key={t}><span>{i}</span><h3>{t}</h3><p>{d}</p></div>)}</div></section>

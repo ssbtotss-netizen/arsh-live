@@ -13,7 +13,7 @@ const { chromium } = require('/opt/npm-tools/node_modules/playwright');
    st.pub[bd.platform]={channel:bd.channel.replace(/^.*twitch\.tv\//,'').toLowerCase(),status:'connecting',lastError:null}; setTimeout(()=>{ st.pub[bd.platform].status='connected'; st.pub[bd.platform].lastEventAt=new Date().toISOString() },1200); return route.fulfill({json:{ok:true,channel:'ninja'}}) }
   if(u.pathname==='/api/connections/public'&&m==='DELETE'){ const pl=u.searchParams.get('platform'); st.dels.push(pl); st.pub[pl]=null; return route.fulfill({json:{ok:true}}) }
   return route.fulfill({json:{}}) });
- await p.goto('file:///home/claude/najd/demo/index.html'); await p.waitForTimeout(400);
+ await p.goto('file:///home/claude/najd/demo/index.html?v271=0'); await p.waitForTimeout(400);
  await p.evaluate(()=>{ S.page="connections"; renderPage(true) }); await p.waitForTimeout(800);
  ok(await p.$('[data-pub="twitch"]')&&await p.$('[data-pub="youtube"]')&&await p.$('[data-pub="kick"]')&&!(await p.$('[data-pub="tiktok"]')),'قسم قراءة الشات لكل من Twitch وYouTube وKick (وليس TikTok)');
  ok((await p.textContent('[data-pubst="twitch"]')).includes('غير مربوط'),'Twitch: «غير مربوط» قبل الربط — لا حالة وهمية');

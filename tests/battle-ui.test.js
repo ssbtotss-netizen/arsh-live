@@ -2,7 +2,7 @@
 const {chromium}=require('/opt/npm-tools/node_modules/playwright'); const path=require('path');
 let pass=0,fail=0; const ok=(c,m)=>{ c?pass++:(fail++,console.log('FAIL',m)) };
 (async()=>{ const b=await chromium.launch({executablePath:'/usr/bin/google-chrome'}); const p=await b.newPage({viewport:{width:1440,height:1000}}); const errs=[]; p.on('pageerror',e=>errs.push(e.message)); p.on('dialog',d=>d.accept());
- await p.goto('file://'+path.resolve(__dirname,'../demo/index.html')); await p.evaluate(()=>localStorage.clear()); await p.reload();
+ await p.goto('file://'+path.resolve(__dirname,'../demo/index.html?v271=0')); await p.evaluate(()=>localStorage.clear()); await p.reload();
  await p.click('.nav [data-go="studio"]'); await p.selectOption('select[data-act="addW"]','battle'); await p.waitForTimeout(400);
  ok(await p.evaluate(()=>S.layouts.some(l=>l.widgets.some(w=>w.type==="battle"))),'battle widget added');
  ok(await p.$('[data-btstatus]')!==null,'settings panel shown'); ok(/لم يبدأ/.test(await p.textContent('[data-btstatus]')),'idle status');

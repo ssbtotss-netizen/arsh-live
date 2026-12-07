@@ -4,7 +4,7 @@ const { chromium } = require('/opt/npm-tools/node_modules/playwright');
  const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});
  const ctx=await b.newContext({viewport:{width:1440,height:1000}}); await ctx.grantPermissions(['clipboard-read','clipboard-write']);
  const p=await ctx.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
- await p.goto('file:///home/claude/najd/demo/index.html'); await p.evaluate(()=>localStorage.clear()); await p.goto('file:///home/claude/najd/demo/index.html');
+ await p.goto('file:///home/claude/najd/demo/index.html?v271=0'); await p.evaluate(()=>localStorage.clear()); await p.goto('file:///home/claude/najd/demo/index.html?v271=0');
  const st=await p.evaluate(()=>{ const A=LB_ART_DESIGNS; const sig=A.map(d=>[d.arr,d.frame,d.rk,d.nm,d.amb,d.d1].join("|"));
   return {n:A.length,ids:new Set(A.map(d=>d.id)).size,uniq:new Set(sig).size,arrs:new Set(A.map(d=>d.arr)).size,cats:Object.fromEntries(["legRoyal","legFlower","legGaming","legGalaxy","legMinimal","legSaudi"].map(c=>[c,A.filter(d=>d.cat===c).length])),cels:Object.keys(LB_CELS).length,total:LB_DESIGNS.length,
    minDiff:Math.min(...A.flatMap((x,i)=>A.slice(i+1).map(y=>["arr","frame","rk","nm","amb","d1"].filter(k=>x[k]!==y[k]).length)))} });

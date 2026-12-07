@@ -5,7 +5,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
   const p = await (await b.newContext({ viewport: { width: 1440, height: 1000 } })).newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
-  const U = 'file:///home/claude/najd/demo/index.html'; await p.goto(U); await p.evaluate(() => localStorage.clear()); await p.goto(U); await p.waitForTimeout(400);
+  const U = 'file:///home/claude/najd/demo/index.html?v271=0'; await p.goto(U); await p.evaluate(() => localStorage.clear()); await p.goto(U); await p.waitForTimeout(400);
   // 1) مسار البيانات: نموذج الدونيشن → الحدث → عنصر التنبيه (الرسالة كانت تُفقد هنا: طبقة الرسالة مخفية افتراضياً ولا يفعّلها قسم الدونيشن)
   const it = await p.evaluate(() => { const cfg = { enabled: true, lib: alLib({ don: { currency: 'USD', levels: [{ id: 'd5', min: 5, clips: [{ id: 'c', alertId: 'x1' }] }] } }) }; const out = alertsOnEvent(cfg, alNewState(), { type: 'donation', test: true, id: 'e1', name: 'سارة', amount: 25, currency: 'USD', message: 'شكراً على البث 🌟' }, Date.now()); return out[0] });
   ok(it && it.vars.message === 'شكراً على البث 🌟' && it.vars.display_name === 'سارة' && it.over.hideAv && it.over.dtx && it.over.dshow.msg, '1. message travels from the donation to the alert item (text-only settings attached)');

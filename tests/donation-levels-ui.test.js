@@ -4,7 +4,7 @@ const { chromium } = require('/opt/npm-tools/node_modules/playwright');
  const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m); if(!c) process.exitCode=1};
  const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']});
  const p=await (await b.newContext({viewport:{width:1440,height:1000}})).newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
- const U='file:///home/claude/najd/demo/index.html';
+ const U='file:///home/claude/najd/demo/index.html?v271=0';
  await p.goto(U); await p.evaluate(()=>localStorage.clear()); await p.goto(U);
  // مستخدم قديم بأربعة مستويات (يجب أن تبقى كما هي)
  await p.click('.nav [data-go="alerts"]'); await p.waitForTimeout(300);

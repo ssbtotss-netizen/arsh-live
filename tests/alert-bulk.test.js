@@ -1,6 +1,6 @@
 // رفع عدة مقاطع دفعة واحدة (خادم مُحاكى): 20 فيديو + صوت + أحجام مختلفة، رفع متوازٍ، انقطاع واستكمال تلقائي، إعادة محاولة الفاشل فقط، كشف المكرر، لا رسالة امتلاء
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
-const url='file:///home/claude/najd/demo/index.html';
+const url='file:///home/claude/najd/demo/index.html?v271=0';
 (async()=>{
  const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m); if(!c) process.exitCode=1};
  const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});

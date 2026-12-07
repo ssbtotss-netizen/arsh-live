@@ -7,7 +7,7 @@ const { chromium } = require('/opt/npm-tools/node_modules/playwright');
  await p.screenshot({path:'/tmp/v272/01_subathon.png'});
  // الحماية
  await p.click('[data-sa2="shield"]'); await p.waitForTimeout(300); ok(!!(await p.$('.sh2')),'shield window opens');
- await p.click('[data-sh2ms="180000"]'); await p.waitForTimeout(200); await p.check('[data-sh2on]'); await p.waitForTimeout(300);
+ await p.click('[data-sh2ms="180000"]'); await p.waitForTimeout(200); await p.click('.sh2-main .m71-sw'); await p.waitForTimeout(300);
  ok(await p.evaluate(()=>R.C.subathon.shield.on&&R.C.subathon.shield.ms===180000),'enable shield last 3 min (saved on the subathon)');
  await p.click('.sh2-adv summary'); await p.waitForTimeout(150); await p.screenshot({path:'/tmp/v272/02_shield.png',fullPage:false});
  await p.click('[data-sh2custom]'); await p.fill('[data-sh2n]','45'); await p.selectOption('[data-sh2u]','1000'); await p.click('[data-sh2set]'); await p.waitForTimeout(300);

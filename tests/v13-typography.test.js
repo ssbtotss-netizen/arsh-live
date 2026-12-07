@@ -1,6 +1,6 @@
 // V13 Luxury Typography: 10 نماذج أرقام فاخرة مشتركة بين السابثون ومدة البث والمؤقتات
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
-const url = 'file:///home/claude/najd/demo/index.html';
+const url = 'file:///home/claude/najd/demo/index.html?v271=0';
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log('PASS ' + m) } else { fail++; console.log('FAIL ' + m); process.exitCode = 1 } };
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });

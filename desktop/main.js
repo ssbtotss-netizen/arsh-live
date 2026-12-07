@@ -2,7 +2,7 @@
 // الشات العائم: فوق كل النوافذ (مستوى screen-saver) · وضع اللعب: تمرير الماوس للعبة (setIgnoreMouseEvents) · اختصارات عامة قابلة للتعديل
 // حفظ المكان والحجم لكل شاشة · نقل بين الشاشات · استبعاد من التقاط الشاشة (setContentProtection — Windows 10 2004+) · تحديثات آمنة من GitHub Releases
 // بدون أي حقن داخل الألعاب: نافذة عادية فوق اللعبة (Borderless/Windowed). ملء الشاشة الحصري (Exclusive Fullscreen) لا يسمح لأي نافذة بالظهور فوقه.
-const { app, BrowserWindow, shell, Menu, Tray, globalShortcut, ipcMain, screen, nativeImage } = require("electron");
+const { app, BrowserWindow, shell, Menu, Tray, globalShortcut, ipcMain, screen, nativeImage, dialog, net } = require("electron");
 const path = require("path"), fs = require("fs");
 const cfg = require("./config.json");
 const BASE = String(cfg.url || "").replace(/\/$/, "");
@@ -16,7 +16,7 @@ const HIDDEN = process.argv.includes("--hidden");
 try { S = { ...S, ...JSON.parse(fs.readFileSync(STATE_FILE(), "utf8")) }; S.keys = { ...DEF_KEYS, ...(S.keys || {}) }; } catch {}
 let saveT; const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { fs.writeFileSync(STATE_FILE(), JSON.stringify(S, null, 1)); } catch {} }, 400); };
 let mainWin = null, floatWin = null, tray = null;
-const pub = () => ({ onTop: S.onTop, clickThrough: S.clickThrough, locked: S.locked, privacy: S.privacy, visible: S.visible, keys: S.keys, hk: { count: (S.hk || []).length, failed: hkFailed, paused: !!S.hkPaused, autostart: !!S.autostart, global: true } });
+const pub = () => ({ onTop: S.onTop, clickThrough: S.clickThrough, locked: S.locked, privacy: S.privacy, visible: S.visible, keys: S.keys, version: app.getVersion(), hk: { count: (S.hk || []).length, failed: hkFailed, paused: !!S.hkPaused, autostart: !!S.autostart, global: true } });
 const broadcast = () => { for (const w of [mainWin, floatWin]) if (w && !w.isDestroyed()) w.webContents.send("b6o6:state", pub()); updateTray(); };
 const sameOrigin = url => { try { return new URL(url).origin === new URL(BASE).origin; } catch { return false; } };
 const webPrefs = () => ({ contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, "preload.js") });
@@ -116,8 +116,33 @@ else {
     try { tray = new Tray(nativeImage.createFromPath(path.join(__dirname, "icon.png")).resize({ width: 16, height: 16 })); tray.on("click", () => toggle("visible")); updateTray(); } catch {}
     if (S.visible && S.bounds) openFloat(); // يعود الشات العائم لنفس المكان عند تشغيل البرنامج
     // تحديثات آمنة: ملفات موقّعة بالتحقق (sha512) من GitHub Releases الرسمي للمشروع فقط
-    try { const { autoUpdater } = require("electron-updater"); autoUpdater.autoDownload = true; autoUpdater.checkForUpdatesAndNotify().catch(() => {}); setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 6 * 3600e3); } catch {}
+    setupUpdater();
   });
+}
+/* V28 — التحديث التلقائي الآمن: من GitHub Releases الرسمي فقط، مع تحقق SHA-512 (electron-updater).
+   ينزل بالخلفية، ثم يسأل: تحديث الآن / لاحقاً (يتثبت عند الإغلاق) / عرض المميزات. لا يعيد التشغيل أثناء بث شغال بدون موافقة. الإعدادات في userData تبقى كما هي. */
+let isLive = false, updShown = false;
+ipcMain.handle("b6o6:live", (e, on) => { if (okSender(e)) isLive = !!on; return true; });
+async function relInfo() { try { const r = await net.fetch(BASE + "/api/release", { cache: "no-store" }); if (r.ok) return await r.json(); } catch {} return null; }
+function setupUpdater() {
+  let autoUpdater; try { ({ autoUpdater } = require("electron-updater")); } catch { return; }
+  autoUpdater.autoDownload = true; autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on("update-downloaded", info => askUpdate(autoUpdater, info).catch(() => {}));
+  autoUpdater.checkForUpdates().catch(() => {}); setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 3 * 3600e3);
+}
+async function askUpdate(autoUpdater, info) {
+  if (updShown) return; updShown = true;
+  const rel = await relInfo(), ann = (rel && rel.ann) || {}, notes = Array.isArray(ann.notes) ? ann.notes : [];
+  const msg = ann.updateMsg || "يا عسل، نزل تحديث جديد لبطوط ستريم! حدث البرنامج واستمتع بالمميزات الجديدة 💙";
+  const parent = mainWin && !mainWin.isDestroyed() && mainWin.isVisible() ? mainWin : undefined;
+  for (;;) {
+    const r = await dialog.showMessageBox(parent, { type: "info", title: "تحديث بطوط ستريم", message: msg, detail: `الإصدار الجديد: ${info.version} — الإصدار الحالي: ${app.getVersion()}\nإعداداتك واختصاراتك تبقى كما هي.`, buttons: ["تحديث الآن", "التحديث لاحقاً", "عرض مميزات التحديث"], defaultId: 0, cancelId: 1, noLink: true });
+    if (r.response === 2) { await dialog.showMessageBox(parent, { type: "none", title: "مميزات التحديث", message: "الجديد في بطوط ستريم", detail: notes.length ? notes.map(n => "• " + n).join("\n") : "تحسينات وإصلاحات.", buttons: ["رجوع"], noLink: true }); continue; }
+    if (r.response === 1) { updShown = false; return; } // يتثبت تلقائياً عند إغلاق البرنامج
+    if (isLive) { const c = await dialog.showMessageBox(parent, { type: "warning", title: "بثك شغال", message: "عندك بث أو سابثون شغال الآن.", detail: "التحديث يقفل البرنامج ثواني ويرجع يفتح. روابط OBS وTikTok LIVE Studio والسابثون على الخادم ما تتأثر، بس الاختصارات تتوقف لحظات.", buttons: ["حدّث الآن", "بعد البث"], defaultId: 1, cancelId: 1, noLink: true });
+      if (c.response !== 0) { updShown = false; return; } }
+    app.isQuitting = true; autoUpdater.quitAndInstall(false, true); return;
+  }
 }
 app.on("before-quit", () => { app.isQuitting = true; });
 app.on("will-quit", () => globalShortcut.unregisterAll());

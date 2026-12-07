@@ -3,7 +3,7 @@ const {chromium}=require('/opt/npm-tools/node_modules/playwright'); const path=r
 let pass=0,fail=0; const ok=(c,m)=>{ c?pass++:(fail++,console.log('FAIL',m)) };
 const MSGS=["السلام عليكم يا بطوط","Hello everyone","🔥❤️😂","السلام عليكم جميعاً، كيف حالكم اليوم؟ "+"رسالة طويلة جداً ".repeat(8),"!شغل اسم الأغنية",`<img src=x onerror=alert(1)> & "رموز" <b>x</b>`];
 (async()=>{ const b=await chromium.launch({executablePath:'/usr/bin/google-chrome'}); const ctx=await b.newContext({viewport:{width:1440,height:1000}}); const p=await ctx.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message)); let alerted=false; p.on('dialog',d=>{ alerted=true; d.dismiss() });
- await p.goto('file://'+path.resolve(__dirname,'../demo/index.html')); await p.evaluate(()=>localStorage.clear()); await p.reload();
+ await p.goto('file://'+path.resolve(__dirname,'../demo/index.html?v271=0')); await p.evaluate(()=>localStorage.clear()); await p.reload();
  const wid=await p.evaluate(()=>{ const A=window.__arsh; const w=A.addWidget("uchat",{}); w.max=12; A.save(); A.pushLayout(); return w.id });
  const url=await p.evaluate(id=>window.__arsh.overlayURL(window.__arsh.L(),id),wid);
  const o=await ctx.newPage(); o.on('pageerror',e=>errs.push(e.message)); o.on('dialog',d=>{ alerted=true; d.dismiss() }); await o.goto(url); await o.waitForTimeout(800);

@@ -5,7 +5,7 @@ const FX='/tmp/alfx/';
  const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m); if(!c) process.exitCode=1};
  const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']});
  const ctx=await b.newContext({viewport:{width:1440,height:1000}}); const p=await ctx.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
- const U='file:///home/claude/najd/demo/index.html';
+ const U='file:///home/claude/najd/demo/index.html?v271=0';
  await p.goto(U); await p.evaluate(()=>localStorage.clear()); await p.goto(U);
  await p.click('.nav [data-go="alerts"]'); await p.waitForTimeout(400);
  const secs=await p.$$eval('[data-mlsec]',e=>e.map(x=>x.dataset.mlsec).filter(Boolean));

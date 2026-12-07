@@ -1,7 +1,7 @@
 // تكلفة كل تصميم في وضع الخمول: 4 نسخ لكل تصميم، 2.5 ثانية، قياس CPU وFPS
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
 (async()=>{ const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']}); const p=await b.newPage({viewport:{width:900,height:700}});
- await p.goto('file:///home/claude/najd/demo/index.html'); await p.waitForTimeout(300); const cdp=await p.context().newCDPSession(p); await cdp.send('Performance.enable');
+ await p.goto('file:///home/claude/najd/demo/index.html?v271=0'); await p.waitForTimeout(300); const cdp=await p.context().newCDPSession(p); await cdp.send('Performance.enable');
  const ids=await p.evaluate(()=>LE_DESIGNS.map(d=>d.id)); const out=[];
  for(const id of ids){
   await p.evaluate(id=>{ document.body.innerHTML='<div id="g" style="display:grid;grid-template-columns:repeat(2,420px)"></div>'; const g=document.getElementById('g');

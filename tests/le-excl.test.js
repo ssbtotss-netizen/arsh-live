@@ -2,7 +2,7 @@
 const {chromium}=require('/opt/npm-tools/node_modules/playwright'); const path=require('path');
 let pass=0,fail=0; const ok=(c,m)=>{ c?pass++:(fail++,console.log('FAIL',m)) };
 (async()=>{ const b=await chromium.launch({executablePath:'/usr/bin/google-chrome'}); const p=await b.newPage({viewport:{width:1500,height:1000}}); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
- await p.goto('file://'+path.resolve(__dirname,'../demo/index.html')); await p.evaluate(()=>localStorage.clear()); await p.reload();
+ await p.goto('file://'+path.resolve(__dirname,'../demo/index.html?v271=0')); await p.evaluate(()=>localStorage.clear()); await p.reload();
  const r=await p.evaluate(()=>({n:LE_X_IDS.length, reg:LE_X_IDS.every(id=>{ const d=LE_DESIGNS.find(x=>x.id===id); return d&&d.cat==="excl"&&isProDesign(id)&&typeof d.back==="function" }), uniqN:new Set(LE_DESIGNS.map(d=>d.n)).size===LE_DESIGNS.length, uniqId:new Set(LE_DESIGNS.map(d=>d.id)).size===LE_DESIGNS.length, grp:LE_GROUPS.excl, plan:LE_PLAN.excl&&LE_PLAN.excl.length}));
  ok(r.n===30,'30 exclusive designs'); ok(r.reg,'registered, PRO, own artwork'); ok(r.uniqN&&r.uniqId,'unique ids/numbers'); ok(r.grp&&r.plan===30,'library group "excl" with plan 30');
  // كل تصميم يعمل مع كل نوع نشاط بدون أخطاء

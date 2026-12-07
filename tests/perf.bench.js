@@ -1,6 +1,6 @@
 // قياس أداء فعلي: مشهد 15 عنصراً + ضغط أحداث (30 حدث/ث) لكل وضع أداء
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
-const url='file:///home/claude/najd/demo/index.html';
+const url='file:///home/claude/najd/demo/index.html?v271=0';
 (async()=>{
  const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--disable-renderer-backgrounding','--disable-background-timer-throttling']});
  const ctx=await b.newContext({viewport:{width:1280,height:900}}); const p=await ctx.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));

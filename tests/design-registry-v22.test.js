@@ -2,7 +2,7 @@
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
 (async()=>{ const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m); if(!c) process.exitCode=1};
  const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']}); const p=await (await b.newContext({viewport:{width:1440,height:1000}})).newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
- const U='file:///home/claude/najd/demo/index.html'; await p.goto(U); await p.evaluate(()=>localStorage.clear()); await p.goto(U); await p.waitForTimeout(500);
+ const U='file:///home/claude/najd/demo/index.html?v271=0'; await p.goto(U); await p.evaluate(()=>localStorage.clear()); await p.goto(U); await p.waitForTimeout(500);
  const A=await p.evaluate(()=>udrAudit()); ok(A.missing.length===0&&A.dup.length===0&&A.noName.length===0&&A.orphan.length===0,`audit: total ${A.total} (st ${A.bySrc.st}, du ${A.bySrc.du}, clock ${A.bySrc.clock}) — cross-source same ids handled: ${A.crossIds.join(',')}`);
  // كل تصميم في ST_DESIGNS موجود بالسجل — حتى لو أضيف تصميم جديد لاحقاً
  const auto=await p.evaluate(()=>{ ST_DESIGNS.push({...ST_DESIGNS[0],id:"st_zzNew",n:999,name:"New Test"}); const has=udrTimers().some(d=>d.uid==="st:st_zzNew"); ST_DESIGNS.pop(); return has }); ok(auto,'new subathon design appears in the library automatically');

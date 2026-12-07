@@ -4,7 +4,7 @@ let pass=0,fail=0; const ok=(c,m)=>{ c?pass++:(fail++,console.log('FAIL',m)) };
 async function run(sub,persistErr){ const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']}); const p=await (await b.newContext({viewport:{width:1400,height:900}})).newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
  await p.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(r.request().url().includes('/api/billing')?{status:sub,cfg:{trialDays:30,priceUsd:7,months:[1,3,12],perks:[],limits:{}}}:{})}));
  await p.addInitScript(([sub,persistErr])=>{ window.B6O6_CONFIG={layouts:null,activeLayoutId:null,settings:{},profile:{name:"اختبار",sub},providers:{},donCfg:{},bots:null,socials:null,wsUrl:"",room:"r1",key:"k",persist:async()=>{ if(persistErr) throw new Error(persistErr); return {ok:true} },api:async()=>({}),overlayURL:()=>"#"} },[sub,persistErr]);
- await p.goto('file://'+path.resolve(__dirname,'../demo/index.html')); await p.waitForTimeout(500); return {b,p,errs} }
+ await p.goto('file://'+path.resolve(__dirname,'../demo/index.html?v271=0')); await p.waitForTimeout(500); return {b,p,errs} }
 (async()=>{
  // 1) منتهي: شارة 🔒 PRO + رفض الاختيار
  { const {b,p,errs}=await run({state:"expired",label:"انتهت فترة التجربة",full:false});

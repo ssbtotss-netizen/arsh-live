@@ -18,6 +18,7 @@ const api = {
   setHotkeys: list => ipcRenderer.invoke("b6o6:hotkeys", JSON.parse(JSON.stringify(list || []))),
   pauseHotkeys: on => ipcRenderer.invoke("b6o6:hkpause", !!on),
   autostart: on => ipcRenderer.invoke("b6o6:autostart", !!on),
+  setLive: on => ipcRenderer.invoke("b6o6:live", !!on),
   onHotkey: f => { if (typeof f === "function") hkSubs.add(f); },
 };
 if (state) contextBridge.exposeInMainWorld("b6o6Desktop", api);

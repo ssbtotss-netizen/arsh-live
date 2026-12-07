@@ -2,7 +2,7 @@
 const {chromium}=require('/opt/npm-tools/node_modules/playwright'); const path=require('path');
 let pass=0,fail=0; const ok=(c,m)=>{ c?pass++:(fail++,console.log('FAIL',m)) };
 (async()=>{ const b=await chromium.launch({executablePath:'/usr/bin/google-chrome'}); const ctx=await b.newContext({viewport:{width:1440,height:1000}}); const p=await ctx.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
- await p.goto('file://'+path.resolve(__dirname,'../demo/index.html')); await p.evaluate(()=>localStorage.clear()); await p.reload();
+ await p.goto('file://'+path.resolve(__dirname,'../demo/index.html?v271=0')); await p.evaluate(()=>localStorage.clear()); await p.reload();
  await p.click('.nav [data-go="likes"]'); await p.waitForTimeout(400);
  const txt=await p.textContent('[data-sess]');
  for(const k of ["إعدادات إعادة التصفير","تصفير التكبيس تلقائياً عند بدء بث جديد","تصفير التكبيس الآن","بدء جلسة بث جديدة","الاحتفاظ بإحصائيات البث السابق","بداية الجلسة الحالية","حالة الاتصال بالبث"]) ok(txt.includes(k),'section has: '+k);

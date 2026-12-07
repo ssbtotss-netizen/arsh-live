@@ -2,7 +2,7 @@
 const {chromium}=require('/opt/npm-tools/node_modules/playwright'); const path=require('path');
 let pass=0,fail=0; const ok=(c,m)=>{ c?pass++:(fail++,console.log('FAIL',m)) };
 (async()=>{ const b=await chromium.launch({executablePath:'/usr/bin/google-chrome'}); const p=await (await b.newContext({viewport:{width:1440,height:1000}})).newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
- await p.goto('file://'+path.resolve(__dirname,'../demo/index.html')); await p.evaluate(()=>localStorage.clear()); await p.reload();
+ await p.goto('file://'+path.resolve(__dirname,'../demo/index.html?v271=0')); await p.evaluate(()=>localStorage.clear()); await p.reload();
  await p.click('.nav [data-go="subathon"]'); await p.waitForTimeout(400);
  ok(/سجل التفاعلات/.test(await p.evaluate(()=>document.body.innerText)),'interactions log section exists in subathon page');
  ok(/لا توجد هدايا بعد/.test(await p.evaluate(()=>document.querySelector('[data-saglog]').innerText)),'empty state');

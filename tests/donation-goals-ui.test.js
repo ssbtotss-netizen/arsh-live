@@ -4,7 +4,7 @@ const { chromium } = require('/opt/npm-tools/node_modules/playwright');
  const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});
  const ctx=await b.newContext({viewport:{width:1280,height:900}}); await ctx.grantPermissions(['clipboard-read','clipboard-write']);
  const p=await ctx.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
- await p.goto('file:///home/claude/najd/demo/index.html'); await p.evaluate(()=>localStorage.clear()); await p.goto('file:///home/claude/najd/demo/index.html');
+ await p.goto('file:///home/claude/najd/demo/index.html?v271=0'); await p.evaluate(()=>localStorage.clear()); await p.goto('file:///home/claude/najd/demo/index.html?v271=0');
  const ids=await p.evaluate(()=>{ S.donCfg.goals=[newGoal({id:"g50",name:"هدف المعدات",target:50,currency:"USD"})]; const l={id:"l_goal",name:"أهداف",canvas:"horizontal",widgets:[]}; S.layouts.push(l); S.active=l.id;
   const a=addWidget("donGoal",{goalId:"g50"}), c=addWidget("sgoal",{source:"donation",goalId:"g50",design:"goldCup"}), d=addWidget("sgoal",{source:"donation",goalId:"g50",design:"goldenPalm"}); save(); pushLayout(); return {a:a.id,c:c.id,d:d.id} });
  const url=await p.evaluate(()=>overlayURL(L())); const o=await ctx.newPage(); await o.goto(url); await o.waitForTimeout(800);

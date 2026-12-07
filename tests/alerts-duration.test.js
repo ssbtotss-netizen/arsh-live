@@ -2,7 +2,7 @@ const { chromium } = require('/opt/npm-tools/node_modules/playwright');
 (async()=>{
  const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m); if(!c) process.exitCode=1};
  const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--autoplay-policy=no-user-gesture-required','--allow-file-access-from-files']});
- const p=await b.newPage(); await p.goto('file:///home/claude/najd/demo/index.html');
+ const p=await b.newPage(); await p.goto('file:///home/claude/najd/demo/index.html?v271=0');
  ok(await p.evaluate(()=>alValidate({name:"x",kind:"video",event:"follow",category:"fire",durationSec:120,mediaId:"m"}).ok&&alValidate({name:"x",kind:"video",event:"follow",category:"fire",durationSec:70,mediaId:"m"}).value.durationSec===70),'durations 70s / 120s accepted (no 30s cap)');
  ok(await p.evaluate(()=>alRule({over:{durationSec:90}}).over.durationSec===90),'rule override keeps 90s');
  // مقطع 12 ث مع مدة مضبوطة 3 ث: لا يُقطع قبل نهاية الفيديو

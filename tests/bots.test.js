@@ -1,5 +1,5 @@
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
-const url='file:///home/claude/najd/demo/index.html';
+const url='file:///home/claude/najd/demo/index.html?v271=0';
 const FAKE=`(()=>{ window.__spoken=[]; class U{constructor(t){this.text=t}} window.SpeechSynthesisUtterance=U;
  Object.defineProperty(window,'speechSynthesis',{value:{speak(u){ window.__spoken.push(u.text); setTimeout(()=>u.onend&&u.onend(),40) },cancel(){},pause(){},resume(){},getVoices(){return [{name:'Maged',lang:'ar-SA',localService:true},{name:'Samantha',lang:'en-US',localService:true}]}}})})()`;
 (async()=>{

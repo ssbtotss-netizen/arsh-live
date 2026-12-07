@@ -1,6 +1,6 @@
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
 const fs=require('fs'), path=require('path'), os=require('os');
-const url='file:///home/claude/najd/demo/index.html';
+const url='file:///home/claude/najd/demo/index.html?v271=0';
 function wav(file,sec,hz){ const sr=8000,n=sr*sec,b=Buffer.alloc(44+n*2); b.write('RIFF',0); b.writeUInt32LE(36+n*2,4); b.write('WAVEfmt ',8); b.writeUInt32LE(16,16); b.writeUInt16LE(1,20); b.writeUInt16LE(1,22); b.writeUInt32LE(sr,24); b.writeUInt32LE(sr*2,28); b.writeUInt16LE(2,32); b.writeUInt16LE(16,34); b.write('data',36); b.writeUInt32LE(n*2,40); for(let i=0;i<n;i++) b.writeInt16LE(Math.round(Math.sin(i/sr*hz*2*Math.PI)*8000),44+i*2); fs.writeFileSync(file,b) }
 (async()=>{
  const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m); if(!c) process.exitCode=1};

@@ -6,7 +6,8 @@ const FIX=(n)=>[...Array(n)].map((_,i)=>({id:"fx"+i,name:"ملف اختبار "+
  const U='file:///home/claude/najd/demo/index.html';
  // الوضع الافتراضي (بدون ?v271): الواجهة الحالية كما هي
  await p.goto(U); await p.evaluate(()=>localStorage.clear()); await p.goto(U); await p.waitForTimeout(1200);
- ok(!(await p.$('.n71'))&&!(await p.$('.h71')),'default users keep the current UI (staged)');
+ ok(!!(await p.$('.n71'))&&!!(await p.$('.h71')),'V28: every user gets the new UI by default (no flag)');
+ await p.goto(U+'?v271=0'); await p.waitForTimeout(1000); ok(!(await p.$('.n71')),'emergency opt-out ?v271=0 still works'); await p.goto(U+'?v271=1'); await p.waitForTimeout(500);
  await p.goto(U+'?v271=1'); await p.waitForTimeout(1500);
  ok(await p.$$eval('#nav .n71-gh',e=>e.length)===8,'8 sidebar sections');
  ok(await p.$$eval('#nav .n71-g.open',e=>e.length)===1,'only one section open at a time');

@@ -2,7 +2,7 @@
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
 (async()=>{ const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m); if(!c) process.exitCode=1};
  const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']}); const p=await (await b.newContext({viewport:{width:1440,height:1000}})).newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
- const U='file:///home/claude/najd/demo/index.html'; await p.goto(U); await p.evaluate(()=>localStorage.clear()); await p.goto(U); await p.waitForTimeout(500);
+ const U='file:///home/claude/najd/demo/index.html?v271=0'; await p.goto(U); await p.evaluate(()=>localStorage.clear()); await p.goto(U); await p.waitForTimeout(500);
  const T=await p.evaluate(()=>[rrTime(5000),rrTime(30000),rrTime(60000),rrTime(180000),rrTime(300000),rrTime(120000),rrTime(90000),rrTime(-60000),rrTime(3600000)]);
  ok(T.join('|')==='+5 ثوانٍ|+30 ثانية|+دقيقة|+3 دقائق|+5 دقائق|+دقيقتان|+دقيقة و30 ثانية|−دقيقة|+ساعة','Arabic time text: '+T.join(' | '));
  const S1=await p.evaluate(()=>{ const it=[1,2,3,4,5].map(i=>({id:"r"+i})); const w={rrCount:1,rrDur:5,rrDurs:{r2:10}}; const seq=[]; for(let t=0;t<30000;t+=1000){ seq.push(rrSchedule(w,it,1e12-(1e12%30000)+t).items[0].id) } const w2={rrCount:2,rrDur:3}; const pg=rrSchedule(w2,it,0).items.length;

@@ -1,7 +1,7 @@
 // الاختبارات الإلزامية: B6O6 Streaming – Fantastic Subathon & Premium Identity + Fantastic Motion Engine V2
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
 const fs=require('fs');
-const url='file:///home/claude/najd/demo/index.html';
+const url='file:///home/claude/najd/demo/index.html?v271=0';
 (async()=>{
  let pass=0, fail=0; const ok=(c,m)=>{ if(c){pass++;console.log('PASS '+m)} else {fail++;console.log('FAIL '+m);process.exitCode=1} };
  const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']});
@@ -125,7 +125,7 @@ const url='file:///home/claude/najd/demo/index.html';
  ok(JSON.stringify(after.ids)===JSON.stringify(snap.ids)&&after.design===snap.design&&after.rem===snap.rem,'15. rules, design and subathon time persist after restart');
  ok(!after.ids.includes(lion.id),'15. deleted rule still gone after restart');
  // 16) لا بط ولا عناصر طفولية
- const html=fs.readFileSync('/home/claude/najd/demo/index.html','utf8'); const bundle=fs.readFileSync('/home/claude/najd/arsh-live/public/b6o6-dashboard.js','utf8');
+ const html=fs.readFileSync('/home/claude/najd/demo/index.html?v271=0','utf8'); const bundle=fs.readFileSync('/home/claude/najd/arsh-live/public/b6o6-dashboard.js','utf8');
  const DK=/🦆|(^|[\s"'«(>])بطة|البطة|البط /; ok(!DK.test(html)&&!DK.test(bundle),'16. no duck emoji/words anywhere in the dashboard + engines');
  ok(!/class="armR"|cartoon duck|Dancing Duck|Cute Cat|Mini Dragon|Floating Ghost/.test(bundle),'16. no cartoon characters (duck/cat/dragon/ghost)');
  // 17) مختبر الحركات: فحص التكرار الفعلي

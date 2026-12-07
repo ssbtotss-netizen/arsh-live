@@ -4,7 +4,7 @@ const FX='/tmp/alfx/';
  const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m); if(!c) process.exitCode=1};
  const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']});
  const ctx=await b.newContext({viewport:{width:1440,height:1000}}); const p=await ctx.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
- await p.goto('file:///home/claude/najd/demo/index.html'); await p.evaluate(()=>localStorage.clear()); await p.goto('file:///home/claude/najd/demo/index.html');
+ await p.goto('file:///home/claude/najd/demo/index.html?v271=0'); await p.evaluate(()=>localStorage.clear()); await p.goto('file:///home/claude/najd/demo/index.html?v271=0');
  await p.click('.nav [data-go="alerts"]'); await p.waitForTimeout(300); await p.click('[data-altab="lib"]'); await p.waitForTimeout(300);
  ok(await p.$('[data-alsec="official"]')&&(await p.$$('[data-alsty]')).length===22&&(await p.$$('[data-algrp]')).length===5,'community library: sections, 21 design styles, 4 support sections (+all)');
  await p.click('[data-alsec="official"]'); await p.waitForTimeout(300);
@@ -74,7 +74,7 @@ const FX='/tmp/alfx/';
  await p.click('.al-pm [data-close]'); await p.waitForTimeout(200);
  // الجوال
  const m=await (await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true})).newPage();
- await m.goto('file:///home/claude/najd/demo/index.html'); await m.evaluate(l=>{ localStorage.setItem("b6o6.alerts",l) },JSON.stringify(L)); await m.goto('file:///home/claude/najd/demo/index.html');
+ await m.goto('file:///home/claude/najd/demo/index.html?v271=0'); await m.evaluate(l=>{ localStorage.setItem("b6o6.alerts",l) },JSON.stringify(L)); await m.goto('file:///home/claude/najd/demo/index.html?v271=0');
  await m.evaluate(()=>{ S.page="alerts"; ALS().tab="lib"; ALS().sec="mine"; renderPage() }); await m.waitForTimeout(500);
  ok(await m.evaluate(()=>getComputedStyle(document.querySelector('.al-tp')).display==='flex'),'mobile: visible play button on cards');
  await m.tap('.al-tp'); await m.waitForTimeout(600); ok(await m.evaluate(()=>{ const v=document.querySelector('video.al-hv'); return v&&!v.paused }),'mobile: tap plays the animated preview');

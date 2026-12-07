@@ -6,7 +6,7 @@ let pass=0,fail=0; const ok=(c,m)=>{ c?pass++:(fail++,console.log('FAIL',m)) };
  // خادم WebSocket وهمي داخل الصفحة: يسجل الرسائل المرسلة
  await p.addInitScript(()=>{ window.__sent=[]; class FWS{ constructor(){ this.readyState=1; this.L={}; setTimeout(()=>{ this.onopen&&this.onopen({}); (this.L.open||[]).forEach(f=>f({})) },10) } addEventListener(k,f){ (this.L[k]=this.L[k]||[]).push(f) } send(s){ window.__sent.push(JSON.parse(s)) } close(){} } window.WebSocket=FWS; window.WebSocket.OPEN=1;
   window.B6O6_CONFIG={layouts:null,activeLayoutId:null,settings:{tiktok:"cclvr"},profile:{name:"اختبار",sub:{state:"trial",full:true}},providers:{},donCfg:{},bots:null,socials:null,wsUrl:"wss://x.test/ws",room:"room_ui",key:"k",persist:async()=>({ok:true}),api:async()=>({}),overlayURL:()=>"#"} });
- await p.goto('file://'+path.resolve(__dirname,'../demo/index.html')); await p.waitForTimeout(800); if(errs.length) console.log('early errs',errs);
+ await p.goto('file://'+path.resolve(__dirname,'../demo/index.html?v271=0')); await p.waitForTimeout(800); if(errs.length) console.log('early errs',errs);
  await p.click('.nav [data-go="live"]'); await p.waitForTimeout(400);
  const R=m=>p.evaluate(m=>window.__arsh.receive(m),m);
  const box=()=>p.evaluate(()=>{ const b=document.querySelector('[data-tkbox]'); return b&&{st:b.querySelector('[data-tkstate]').dataset.tkstate,txt:b.innerText,dis:b.querySelector('[data-tiktok]').disabled,stopDis:b.querySelector('[data-tiktok-stop]').disabled,cd:(b.querySelector('[data-tkcd]')||{}).textContent} });

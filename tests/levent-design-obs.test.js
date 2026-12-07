@@ -3,7 +3,7 @@ const { chromium } = require('/opt/npm-tools/node_modules/playwright');
 (async()=>{ const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});
  const ctx=await b.newContext({viewport:{width:1440,height:900}}); const p=await ctx.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
  const ok=(c,m)=>console.log((c?'PASS ':'FAIL ')+m);
- const url='file:///home/claude/najd/demo/index.html'; await p.goto(url); await p.evaluate(()=>localStorage.clear()); await p.goto(url);
+ const url='file:///home/claude/najd/demo/index.html?v271=0'; await p.goto(url); await p.evaluate(()=>localStorage.clear()); await p.goto(url);
  await p.evaluate(()=>go('falerts')); await p.waitForTimeout(400); await p.evaluate(()=>{ const b=document.querySelector('[data-faadd]'); if(b) b.click() }); await p.waitForTimeout(300);
  await p.evaluate(()=>document.querySelector('[data-falast]').click()); await p.waitForTimeout(400);
  const id=await p.evaluate(()=>window.__arsh.L().widgets.find(w=>w.type==='levent').id);

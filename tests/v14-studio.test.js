@@ -1,6 +1,6 @@
 // V14 Fantastic Unified Stream Studio: شاشة معاينة، مقاسات المنصات، 20 تخطيطاً، مناطق آمنة، محرر، رابط موحد، تجربة بث معزولة
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
-const url = 'file:///home/claude/najd/demo/index.html';
+const url = 'file:///home/claude/najd/demo/index.html?v271=0';
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log('PASS ' + m) } else { fail++; console.log('FAIL ' + m); process.exitCode = 1 } };
 const PNG1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
 (async () => {

@@ -1,5 +1,5 @@
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
-const url='file:///home/claude/najd/demo/index.html';
+const url='file:///home/claude/najd/demo/index.html?v271=0';
 const TEN=["palmSwords","goldenPalm","dallah","falcon","diriyah","royalChest","dragon","reactor","b6o6Cup","goldenDuck"];
 (async()=>{
  const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m); if(!c) process.exitCode=1};

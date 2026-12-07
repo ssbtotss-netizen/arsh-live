@@ -3,8 +3,8 @@
    لا يحذف أي صفحة: كل الصفحات موجودة تحت عناصر القائمة أو كتبويبات داخلها. الباقات القديمة أزيلت من الواجهة فقط —
    أليرتات من فعّلها سابقاً تبقى كما هي في «أليرتاتي». ====== */
 
-/* نشر مرحلي: الواجهة الجديدة تظهر فقط لمن يفتح ?v271=1 (للمعاينة والاعتماد) — ?v271=0 يرجع للواجهة الحالية. بعد الاعتماد تصير افتراضية. */
-const V71_ON=(()=>{ try{ const q=location.search+location.hash; if(/[?&]v271=1/.test(q)) localStorage.setItem("b6o6.v271","1"); if(/[?&]v271=0/.test(q)) localStorage.removeItem("b6o6.v271"); return localStorage.getItem("b6o6.v271")==="1"||!!window.B6O6_V271 }catch(e){ return false } })();
+/* V28: الواجهة الجديدة هي الافتراضية لكل صناع المحتوى (اعتمدها المالك). مفتاح طوارئ للمستخدم: ?v271=0 يرجع للواجهة السابقة، و?v271=1 يلغيه. */
+const V71_ON=(()=>{ try{ const q=location.search+location.hash; if(/[?&]v271=0/.test(q)) localStorage.setItem("b6o6.v271","0"); if(/[?&]v271=1/.test(q)) localStorage.removeItem("b6o6.v271"); return localStorage.getItem("b6o6.v271")!=="0"&&!window.B6O6_V271_OFF }catch(e){ return true } })();
 /* ---------- أيقونات SVG موحدة ---------- */
 const V71_SVG={
  home:'<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
@@ -98,7 +98,7 @@ function v71NavHTML(){ const cur=v71Cur(), curG=cur&&cur.g, open=S.settings.navO
  return `<div class="n71-top"><button class="n71-srchb" data-v71srch data-tip="بحث">${ic71("search")}<span class="n71-l">ابحث في المنصة</span><kbd>/</kbd></button><div class="n71-srch"><input class="inp" placeholder="سابثون، تكبيس، دونيشن…" data-v27q autocomplete="off"><div class="v27-res" data-v27res></div></div></div>`+
  (favs.length?`<div class="n71-sec"><div class="n71-sh">${ic71("star")}<span class="n71-l">اختصاراتي</span></div>${favs.map(it=>item(it,true)).join("")}</div>`:"")+
  V71_NAV.map(([k,n,ic,items])=>{ const isOpen=open===k, hasOn=curG===k; return `<div class="n71-g ${isOpen?"open":""} ${hasOn?"has":""}"><button class="n71-gh" data-v71g="${k}" data-tip="${esc(n)}">${ic71(ic)}<span class="n71-l">${esc(n)}</span>${ic71("chev","n71-cv")}</button><div class="n71-gi">${items.map(i=>item({g:k,id:i[0],l:i[1],ic:i[2],pages:i[3]},(S.settings.navFav||[]).includes(i[0]))).join("")}</div></div>` }).join("")+
- `<div class="n71-foot"><button data-v71asst data-tip="مساعد بطوط">${ic71("assist")}<span class="n71-l">مساعد بطوط</span></button><button data-v71mini data-tip="${S.settings.navMini?"توسيع القائمة":"طي القائمة"}">${ic71("collapse")}<span class="n71-l">طي القائمة</span></button></div>` }
+ `<div class="n71-foot"><button class="n71-win" data-v28win data-tip="تحميل بطوط ستريم للويندوز">${V28_WIN}<span class="n71-l">تحميل بطوط ستريم للويندوز</span></button><button data-v71asst data-tip="مساعد بطوط">${ic71("assist")}<span class="n71-l">مساعد بطوط</span></button><button data-v71mini data-tip="${S.settings.navMini?"توسيع القائمة":"طي القائمة"}">${ic71("collapse")}<span class="n71-l">طي القائمة</span></button></div>` }
 function v27Nav(){ const n=document.getElementById("nav"); if(n){ n.className="nav n71"; n.innerHTML=v71NavHTML() } document.body.classList.toggle("n71-mini",!!S.settings.navMini);
  const m=document.getElementById("mobnav"); if(m) m.innerHTML=v71All().map(it=>`<button data-v71i="${it.id}" class="${(v71Cur()||{}).id===it.id?"on":""}">${ic71(it.ic)} ${esc(it.l)}</button>`).join("") }
 document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-v71i],[data-v71g],[data-v71pin],[data-v71mini],[data-v71srch],[data-v71tab],[data-v71asst]"); if(!b) return; e.stopImmediatePropagation(); e.preventDefault(); const d=b.dataset;
@@ -141,6 +141,12 @@ function v71Accounts(){ const C=S.conns||{}, P=(typeof DNS==="function"&&DNS().p
  ["streamlabs","Streamlabs","",P.streamlabs&&P.streamlabs.connected?"on":P.streamlabs&&P.streamlabs.enabled?"idle":"off"],
  ...["youtube","kick","twitch"].map(p=>[p,{youtube:"YouTube",kick:"Kick",twitch:"Twitch"}[p],C[p]&&C[p].accountName||"",C[p]&&C[p].connected?"on":"off"])].filter(a=>a[3]!=="off"||a[0]==="tiktok"||a[0]==="streamlabs") }
 
+/* الأيام المتبقية للاشتراك (من حالة الحساب الحقيقية) */
+function v71SubChip(){ const st=(S.bill&&S.bill.data&&S.bill.data.status)||(CFG&&CFG.profile&&CFG.profile.sub); if(!st) return "";
+ const left=st.daysLeft!=null?+st.daysLeft:(st.until?Math.max(0,Math.ceil((new Date(st.until)-Date.now())/864e5)):null);
+ const t=st.state==="trial"?`تجربة مجانية — متبقي ${left} يوم`:st.state==="active"?`مشترك — متبقي ${left} يوم`:st.state==="comp"?`منحة — متبقي ${left} يوم`:st.state==="pending"?"التجربة تبدأ مع أول بث":st.state==="expired"?"انتهى الاشتراك — جدّد الآن":"";
+ if(!t) return ""; const cls=st.state==="expired"?"off":left!=null&&left<=3&&st.state!=="pending"?"idle":"on";
+ return `<span class="h71-acc h71-sub ${cls}" data-go="billing"><i></i>${esc(t)}</span>` }
 /* ---------- الرئيسية (V27.1 §9) ---------- */
 function v71Usage(){ const out=[]; for(const l of S.layouts||[]) for(const w of l.widgets||[]) if(w&&w.type&&TYPES[w.type]) out.push(w); return out.slice(0,8) }
 function v27HomeHTML(){ const on=v71TT(), D=R.D||{tot:{}}, tot=D.tot||{}, C=S.conns||{}, av=(C.tiktok&&C.tiktok.avatarUrl)||(typeof avatar==="function"?avatar(S.profile.name):""), s=R.C.subathon, accs=v71Accounts();
@@ -151,8 +157,8 @@ function v27HomeHTML(){ const on=v71TT(), D=R.D||{tot:{}}, tot=D.tot||{}, C=S.co
  const card=(go,t,sub,art)=>`<button class="h71-q" ${go}><div class="h71-art">${art}</div><div class="h71-qt"><b>${t}</b><small>${sub}</small></div></button>`;
  return `<div class="h71">
  <section class="h71-hero"><div class="h71-who">${av?`<img class="h71-av" src="${esc(av)}" alt="">`:""}<div><small class="mut">مرحباً بعودتك</small><h1>${esc(S.profile.name||"صانع المحتوى")}</h1>
-  <div class="h71-accs">${accs.map(([k,n,acc,st])=>`<span class="h71-acc ${st}" data-v71i="connections"><i></i>${n}${acc?` <em>${esc(acc)}</em>`:""}</span>`).join("")}</div></div></div>
-  <div class="h71-cta"><span class="h71-live ${on?"on":""}"><i></i>${on?"البث متصل الآن":"البث غير متصل"}</span><button class="btn pri lg" data-go="studio">${ic71("monitor")} فتح استوديو البث</button></div></section>
+  <div class="h71-accs">${v71SubChip()}${accs.map(([k,n,acc,st])=>`<span class="h71-acc ${st}" data-v71i="connections"><i></i>${n}${acc?` <em>${esc(acc)}</em>`:""}</span>`).join("")}</div></div></div>
+  <div class="h71-cta"><span class="h71-live ${on?"on":""}"><i></i>${on?"البث متصل الآن":"البث غير متصل"}</span><button class="btn pri lg" data-go="studio">${ic71("monitor")} فتح استوديو البث</button>${typeof V28_WIN!=="undefined"&&!(window.b6o6Desktop)?`<button class="btn win28" data-v28win>${V28_WIN} تحميل بطوط ستريم للويندوز</button>`:""}</div></section>
  <section class="h71-kpis">${kpi("likes","التكبيس",fmt(tot.likes||0),"tap")}${kpi("coins","الدعم بالكوينز",fmt(tot.gifts||0),"coins")}${kpi("don","الدونيشن","$"+v71DonSum().toLocaleString("en-US",{maximumFractionDigits:2}),"dollar")}${kpi("fol","المتابعون الجدد",fmt(tot.follows||0),"users")}${kpi("dur","مدة البث",v71HMS(v71Dur()),"clock")}
   ${on?"":`<div class="h71-off">${ic71("pulse")} الأرقام تظهر لما تتصل ببثك — ما نعرض أرقام تجريبية. <button class="btn sm" data-v71i="live">الاتصال بالبث</button></div>`}</section>
  <section><h2 class="h71-h">الوصول السريع</h2><div class="h71-qs">
@@ -427,6 +433,7 @@ body.v271 .side>.pill{display:none}
 .n71-pin{position:absolute;inset-inline-end:4px;opacity:0;background:none!important;border:0;color:var(--mut);cursor:pointer;padding:6px!important;width:auto!important}.n71-pin .i71{width:14px;height:14px}
 .n71-it:hover .n71-pin{opacity:.6}.n71-pin:hover{opacity:1!important;color:#e9b949}.n71-pin.pinned{opacity:.9;color:#e9b949}.n71-pin.pinned .i71{fill:#e9b949}.n71 .n71-pin{box-shadow:none!important}
 .n71-foot{margin-top:auto;padding-top:12px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:2px;position:sticky;bottom:0;background:#070a12}
+.n71-foot .n71-win{background:linear-gradient(180deg,#1f6feb2e,#1f6feb14)!important;border:1px solid #1f6feb66!important;color:#cfe0ff!important;margin-bottom:6px}.n71-win svg{width:18px;height:18px;flex:none}
 .n71-foot button{display:flex!important;align-items:center;gap:11px;padding:10px 12px!important;border-radius:10px;background:none;border:0;color:var(--mut)!important;font-size:14px!important;cursor:pointer}.n71-foot button:hover{background:#ffffff08;color:#fff!important}
 /* الوضع المطوي */
 body.v271.n71-mini .side{padding:16px 10px;overflow:visible}

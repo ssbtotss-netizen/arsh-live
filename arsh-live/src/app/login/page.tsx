@@ -1,4 +1,5 @@
 "use client";
+import WinButton from "@/components/WinButton";
 import { useState } from "react";
 export default function Login() {
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -11,7 +12,7 @@ export default function Login() {
     if (d.ok) location.href = "/dashboard"; else setErr(d.error || "حدث خطأ");
   };
   return (
-    <div className="min-h-screen grid place-items-center p-4">
+    <div className="min-h-screen grid place-items-center p-4" style={{ alignContent: "center" }}>
       <form onSubmit={submit} className="card w-full max-w-sm">
         <div className="brand" style={{ justifyContent: "center", flexDirection: "column", textAlign: "center" }}><img src="/logo.png" alt="B6O6 Streaming" style={{ width: 140, height: 140, filter: "drop-shadow(0 0 18px #2f7bff88)" }} /><b style={{ fontSize: 22 }}>B6O6 Streaming</b><small>منصة صنّاع المحتوى</small></div>
         {mode === "register" && <div className="fld"><label>الاسم</label><input className="inp" name="name" required /></div>}
@@ -21,6 +22,7 @@ export default function Login() {
         <button className="btn pri w-full">{mode === "login" ? "دخول" : "إنشاء حساب"}</button>
         <p className="mut small text-center mt-3 cursor-pointer" onClick={() => setMode(mode === "login" ? "register" : "login")}>{mode === "login" ? "ما عندك حساب؟ سجّل الآن" : "عندك حساب؟ سجّل دخول"}</p>
       </form>
+      <div style={{ marginTop: 16, textAlign: "center" }}><WinButton compact /></div>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 // الاختبارات الإلزامية: تطوير الاستوديو — التراكبات + التصنيفات + شريط الاتصال
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
-const url='file:///home/claude/najd/demo/index.html';
+const url='file:///home/claude/najd/demo/index.html?v271=0';
 (async()=>{
  let pass=0, fail=0; const ok=(c,m)=>{ if(c){pass++;console.log('PASS '+m)} else {fail++;console.log('FAIL '+m);process.exitCode=1} };
  const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});
