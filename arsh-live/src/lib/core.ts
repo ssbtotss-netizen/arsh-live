@@ -107,3 +107,4 @@ export * from "../engine/hotkeys.js";
 export * from "../engine/parts.js";
 export * from "../engine/tts.js";
 export * from "../engine/ttsplay.js";
+export * from "../engine/designclean.js";

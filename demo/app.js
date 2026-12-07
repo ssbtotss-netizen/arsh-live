@@ -2608,7 +2608,11 @@ function psHTML(){ const o=S.ps, cur=psCur(), L_=psReports();
  <div class="card"><h3>التقرير</h3>${L_.length?`<select class="inp" data-pssel>${L_.map(r=>`<option value="${r.id}" ${cur&&cur.id===r.id?"selected":""}>${r.test?"🧪 تجريبي — ":""}${new Date(r.endedAt).toLocaleString("ar-SA-u-ca-gregory-nu-latn")} • ${psDur(r.durationMs)}</option>`).join("")}</select>`:'<div class="empty">لا توجد تقارير بعد — سيُنشأ أول تقرير تلقائياً عند انتهاء بثك القادم.</div>'}
   <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm" data-pstest>🧪 إنشاء تقرير الآن (تجريبي)</button>${cur&&cur.test?'<button class="btn sm" data-psdel>🗑️ حذف التقرير التجريبي</button>':""}</div>
   <p class="mut small">التقرير التجريبي يُبنى من بيانات الغرفة الحالية ويُعلَّم «تجريبي» ولا يُحفظ في أرشيف الحساب ولا يُرسل للمجتمعات.</p></div>
- <div class="card"><h3>القالب (${PS_TEMPLATES.length})</h3><div class="row" style="flex-wrap:wrap;gap:6px">${PS_TEMPLATES.map(t=>`<button class="btn sm ${o.template===t.id?"on":""}" data-pst="${t.id}">${t.name}</button>`).join("")}</div></div>
+ <div class="card" data-rcbox><h3>✨ تصاميم الملخص الفاخرة (${RC_DESIGNS.length})</h3><p class="mut small">بوستر ملخص البث بأرقامك الحقيقية وقوائم داعميك — اختر تصميماً ثم نزّله أو شاركه.</p><div class="row" style="flex-wrap:wrap;gap:6px">${RC_DESIGNS.map(t=>`<button class="btn sm ${o.template===t.id?"on":""}" data-pst="${t.id}">${t.n}. ${t.name}</button>`).join("")}</div>
+  ${psIsRc()?`<div class="grid g2" style="gap:8px;margin-top:10px"><div class="fld"><label>صورتك في البوستر (اختياري)</label><input type="file" accept="image/*" class="inp" data-psphoto>${psPhoto?'<button class="btn sm" data-psphx style="margin-top:4px">إزالة الصورة</button>':""}</div>
+  <div class="fld"><label>شكل الصورة</label>${sel("rcPhoto",[["","حسب التصميم"],["arch","قوس"],["hex","سداسي"],["oval","بيضاوي"],["ring","دائري"],["fadeTop","مدموجة"],["fullBleed","كاملة"],["slash","مائلة"]])}</div>
+  <div class="fld"><label>أسلوب الاسم</label>${sel("rcName",[["","حسب التصميم"],...RC_NAME_STYLES])}</div></div><p class="mut small">الصورة تبقى على جهازك فقط ولا تُرفع للخادم. يظهر حتى 3 قوائم مفعّلة من قسم «القوائم».</p>`:""}</div>
+ <div class="card"><h3>القالب الكلاسيكي (${PS_TEMPLATES.length})</h3><div class="row" style="flex-wrap:wrap;gap:6px">${PS_TEMPLATES.map(t=>`<button class="btn sm ${o.template===t.id?"on":""}" data-pst="${t.id}">${t.name}</button>`).join("")}</div></div>
  <div class="card"><h3>المقاس والنص</h3><div class="grid g2" style="gap:8px">
   <div class="fld"><label>المقاس</label>${sel("size",PS_SIZES.map(z=>[z[0],z[1]]))}</div><div class="fld"><label>الاسم الظاهر</label><input class="inp" data-ps="name" value="${esc(o.name)}" placeholder="اسمك"></div>
   <div class="fld" style="grid-column:1/-1"><label>رسالة الشكر</label><input class="inp" data-ps="thanks" value="${esc(o.thanks)}"><div class="row" style="gap:4px;margin-top:4px;flex-wrap:wrap">${PS_THANKS.map((t,i)=>`<button class="btn sm" data-psth="${i}">${esc(t)}</button>`).join("")}</div></div>
@@ -2621,13 +2625,20 @@ function psHTML(){ const o=S.ps, cur=psCur(), L_=psReports();
  <div class="card"><h3>القوائم</h3>${PS_LISTS.map(([k,ic,lb])=>`<div class="row" style="justify-content:space-between;margin-bottom:6px"><span>${ic} ${lb}</span><span class="row" style="gap:4px">${[0,3,5,10].map(n=>`<button class="btn sm ${+o.lists[k]===n?"on":""}" data-psl="${k}" data-n="${n}">${n?"أفضل "+n:"إخفاء"}</button>`).join("")}</span></div>`).join("")}</div>
  <div class="card"><h3>التصدير والمشاركة</h3><div class="row" style="gap:6px;flex-wrap:wrap">${[["png","PNG"],["jpeg","JPG"],["webp","WebP"]].map(([f,n])=>`<button class="btn sm pri" data-psdl="${f}" ${cur?"":"disabled"}>⬇️ ${n}</button>`).join("")}<button class="btn sm" data-psshare ${cur?"":"disabled"}>📤 مشاركة</button></div></div>
  </div><div class="ps-phone"><canvas id="ps-cv"></canvas>${cur?"":'<div class="empty">لا يوجد تقرير لعرضه</div>'}</div></div>` }
-let psImgs={}, psImgFor=null;
+let psImgs={}, psImgFor=null, psPhoto=null;
+const psIsRc=()=>String(S.ps.template||"").startsWith("rc_");
+const PS2RC={story:"tiktok",portrait:"portrait",square:"square",wide:"wide"};
+function psRcOpts(){ const o=S.ps, L_=o.lists||{}, secs=["supporters","likers","donors","commenters","sharers"].filter(k=>+L_[k]>0);
+ return {design:o.template,size:PS2RC[o.size]||"tiktok",name:o.name||(S.profile&&S.profile.name)||"",thanks:o.thanks,thanksColor:o.thanksColor||"",nameStyle:o.rcName||"",sections:secs.slice(0,3),topSup:+L_.supporters||5,topLike:+L_.likers||5,topOther:5,showTotals:true,showAmount:!!(o.stats||{}).donations,showDur:!!(o.stats||{}).duration,showDate:true,photoImg:psPhoto?"__ph":"",photoMode:o.rcPhoto||""} }
+let psRcFontsP=null; function psRcFonts(){ if(psRcFontsP) return psRcFontsP; if(!document.getElementById("rc-fonts")){ const l=document.createElement("link"); l.id="rc-fonts"; l.rel="stylesheet"; l.href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Oswald:wght@500;700&family=Alexandria:wght@800;900&family=Changa:wght@900&display=swap"; document.head.appendChild(l) } return psRcFontsP=new Promise(r=>{ const l=document.getElementById("rc-fonts"); l.addEventListener("load",r); setTimeout(r,2500) }).then(rcFonts).then(()=>{ const c=document.getElementById("ps-cv"); if(c&&psCur()) psRender(c,psCur()) }) }
+function psRender(cv,cur){ if(psIsRc()){ psRcFonts(); const im={...psImgs}; if(psPhoto) im.__ph=psPhoto; rcDraw(cv,cur,psRcOpts(),im) } else psDraw(cv,cur,S.ps,psImgs) }
 function psPreview(){ const cv=document.getElementById("ps-cv"), cur=psCur(); if(!cv) return; if(!cur){ cv.style.display="none"; return }
- psDraw(cv,cur,S.ps,psImgs); if(psImgFor!==cur.id){ psImgFor=cur.id; psLoadImages(cur).then(m=>{ psImgs=m; const c2=document.getElementById("ps-cv"); if(c2&&psCur()&&psCur().id===cur.id) psDraw(c2,cur,S.ps,psImgs) }) } }
-function psBlob(fmt){ const cv=document.createElement("canvas"), cur=psCur(); psDraw(cv,cur,S.ps,psImgs); return new Promise(res=>cv.toBlob(res,"image/"+fmt,.92)) }
+ psRender(cv,cur); if(psImgFor!==cur.id){ psImgFor=cur.id; psLoadImages(cur).then(m=>{ psImgs=m; const c2=document.getElementById("ps-cv"); if(c2&&psCur()&&psCur().id===cur.id) psRender(c2,cur) }) } }
+function psBlob(fmt){ const cv=document.createElement("canvas"), cur=psCur(); psRender(cv,cur); return new Promise(res=>cv.toBlob(res,"image/"+fmt,.92)) }
 function psFile(fmt,b){ const cur=psCur(); return new File([b],`b6o6-stats-${new Date(cur.endedAt).toISOString().slice(0,10)}.${fmt==="jpeg"?"jpg":fmt}`,{type:"image/"+fmt}) }
 function psClick(t,d){
  if(d.pst){ S.ps.template=d.pst; psSave(true); return true }
+ if(t.hasAttribute("data-psphx")){ psPhoto=null; renderPage(true); return true }
  if(d.psth!==undefined){ S.ps.thanks=PS_THANKS[+d.psth]; psSave(true); return true }
  if(d.psl){ S.ps.lists[d.psl]=+d.n; psSave(true); return true }
  if(t.hasAttribute("data-pstest")){ const now=Date.now(), st=(R.C.session&&!R.C.session.done&&R.C.session.startedAt)||now-3600000;
@@ -2638,8 +2649,9 @@ function psClick(t,d){
  return false }
 function psInput(t,d,e){
  if(t.hasAttribute("data-pssel")){ S.psSel=t.value; renderPage(true); return true }
+ if(t.hasAttribute("data-psphoto")){ const f=t.files&&t.files[0]; if(!f) return true; if(f.size>8e6){ toast("الصورة كبيرة — الحد 8MB"); return true } const im=new Image(); im.onload=()=>{ psPhoto=im; renderPage(true) }; im.onerror=()=>toast("تعذّر قراءة الصورة"); im.src=URL.createObjectURL(f); return true }
  if(d.psst){ S.ps.stats[d.psst]=t.checked; psSave(false); return true }
- if(d.ps){ const k=d.ps; S.ps[k]=t.type==="checkbox"?t.checked:k==="thanksSize"?+t.value:t.value; psSave(k==="size"||k==="font"||k==="showUnavailable"); return true }
+ if(d.ps){ const k=d.ps; S.ps[k]=t.type==="checkbox"?t.checked:k==="thanksSize"?+t.value:t.value; psSave(k==="size"||k==="font"||k==="showUnavailable"||k==="rcPhoto"||k==="rcName"); return true }
  return false }
 
 // ====== الاشتراك: تجربة مجانية ثم اشتراك شهري (الإعدادات من لوحة الإدارة) ======
