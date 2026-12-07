@@ -1,0 +1,20 @@
+import { newSubathon, subathonOp, subathonOnEvent, subathonOnDonation, subathonTick, remaining, shieldActive, newRule } from "/home/claude/najd/arsh-live/src/engine/clock.js";
+const MIN=60000; let ok=0,bad=0; const t=(c:any,m:string)=>{ c?ok++:bad++; console.log((c?"PASS ":"FAIL ")+m) };
+const mk=(ms:number)=>{ const s:any=newSubathon({initialMs:ms}); s.remainingMs=ms; s.rules.list=[newRule("gift",{giftName:"وردة",giftId:"5655",ms:-MIN,dir:1,enabled:true}),newRule("gift",{giftName:"أسد",giftId:"6",ms:5*MIN,enabled:true}),newRule("comment",{keyword:"نقص",ms:-2*MIN,enabled:true})]; const n=0; subathonOp(s,{op:"start"},n); subathonOp(s,{op:"config",config:{shield:{on:true,ms:3*MIN}}},n); return s };
+let now=0, s:any=mk(2*MIN+45000);
+t(shieldActive(s,now),"02:45 with 3-min shield → active");
+let L=subathonOnEvent(s,{type:"gift",id:"g1",giftId:"5655",gift:"وردة",count:1,diamonds:1,user:{name:"a"}},now); t(remaining(s,now)===165000&&L[0].shielded,"−1 min gift blocked at 02:45 (logged: "+L[0]?.reason+")");
+L=subathonOnEvent(s,{type:"gift",id:"g2",giftId:"6",gift:"أسد",count:1,user:{name:"b"}},now); t(remaining(s,now)===465000,"+5 min during shield → 07:45");
+t(!shieldActive(s,now),"shield off automatically outside window");
+let T=subathonTick(s,now); now=465000-180000; T=subathonTick(s,now); t(shieldActive(s,now)&&T.some(x=>x.sa==="shield_on"),"countdown re-enters window → shield on again (log once)");
+T=subathonTick(s,now+1000); t(!T.some(x=>x.sa==="shield_on"),"no repeated enter log/sound each second");
+const s2:any=mk(4*MIN); L=subathonOnEvent(s2,{type:"comment",id:"c1",text:"نقص",user:{name:"x"}},0); t(remaining(s2,0)===3*MIN&&L[0].partial,"04:00 −2 min → stops at 03:00");
+const s3:any=mk(10*MIN); subathonTick(s3,0); t(remaining(s3,8*MIN)===2*MIN,"natural countdown continues inside shield");
+subathonOp(s2,{op:"add",ms:-MIN,source:"hotkey",key:"F5"},0); t(remaining(s2,0)===3*MIN,"creator hotkey −1 min respects shield (allowCreator off)");
+subathonOp(s2,{op:"add",ms:-MIN,source:"hotkey",key:"F5",override:true},0); t(remaining(s2,0)===2*MIN,"creator manual override bypasses shield");
+subathonOp(s2,{op:"add",ms:5*MIN,source:"hotkey",key:"F1"},0); subathonOnEvent(s2,{type:"gift",id:"g3",giftId:"6",gift:"أسد",count:1,user:{name:"z"}},0); const before=remaining(s2,0); subathonOp(s2,{op:"undo"},0); t(remaining(s2,0)===before-5*MIN,"undo last manual (+5) keeps the real gift (+5) that came after");
+const s4:any=mk(2*MIN); s4.rules.list.push(newRule("donation",{enabled:true,minAmount:1,unit:1,addMs:MIN,subMs:MIN,subWords:"نقص",currency:"USD"})); subathonOp(s4,{op:"config",config:{shield:{donations:false}}},0);
+subathonOnDonation(s4,{type:"donation",id:"d1",amount:1,currency:"USD",message:"نقص",name:"q"},0); t(remaining(s4,0)===MIN,"donations allowed when the creator unticks it");
+const s5:any=mk(10*MIN); subathonOp(s5,{op:"shield",on:false},0); subathonOnEvent(s5,{type:"gift",id:"g9",giftId:"5655",gift:"وردة",count:1,diamonds:1,user:{name:"a"}},0); t(remaining(s5,0)===9*MIN,"shield toggled off → normal subtraction");
+const s6:any=mk(30000); subathonOp(s6,{op:"config",config:{shield:{on:false}}},0); subathonOp(s6,{op:"add",ms:-5*MIN,source:"hotkey"},0); t(remaining(s6,0)>=0,"never below zero");
+console.log(ok+" passed, "+bad+" failed")

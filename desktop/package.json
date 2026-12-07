@@ -1,8 +1,8 @@
 {
   "name": "b6o6-streaming-desktop",
   "productName": "B6O6 Streaming",
-  "version": "1.1.0",
-  "description": "بطوط ستريم — لوحة التحكم + الشات العائم فوق الألعاب (ويندوز)",
+  "version": "1.2.0",
+  "description": "بطوط ستريم — لوحة التحكم + الشات العائم + اختصارات البث العامة B6O6 Hotkey Companion (ويندوز)",
   "main": "main.js",
   "author": "B6O6 Streaming",
   "license": "UNLICENSED",

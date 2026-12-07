@@ -2,7 +2,7 @@
 // خمسة أوضاع: قائمة كاملة، قانون واحد بالتناوب، شريط متحرك، بطاقات منفصلة، مختصرة.
 import { View } from "./view.js";
 import { esc, clamp } from "./defs.js";
-import { rulesForBoard } from "./clock.js";
+import { rulesForBoard, shieldCfg, fmtDur } from "./clock.js";
 import { RB50, RB_ALIASES, rb50CSS } from "./rb50.js";
 import { rbmRun, rbmExit, rbmCSS, rbAE, RBM_BY_ID } from "./rbmotion.js";
 
@@ -21,6 +21,11 @@ export function rbItems(w,s){
  if(w.order==="addFirst") L=[...L].sort((a,b)=>(b.ms>0)-(a.ms>0));
  else if(w.order==="subFirst") L=[...L].sort((a,b)=>(a.ms>0)-(b.ms>0));
  else if(w.order==="big") L=[...L].sort((a,b)=>Math.abs(b.ms)-Math.abs(a.ms));
+ if(s&&s.shieldIn&&w.shieldView!=="off"){ const sc=shieldCfg(s), m=w.shieldView||sc.rules; // V27.2: الحماية فعّالة ← قوانين الإنقاص تتحدث تلقائياً
+  if(m==="hide") L=L.filter(x=>!(x.ms<0));
+  else if(m==="paused") L=L.map(x=>x.ms<0?{...x,text:"متوقف مؤقتاً",short:"متوقف",locked:1}:x);
+  else L=L.map(x=>x.ms<0?{...x,what:"🔒 "+x.what,locked:1}:x);
+  if(m==="rule") L=[{id:"shield",rid:"shield",icon:"🛡️",img:"",what:`حماية آخر ${fmtDur(sc.ms)}`,ms:0,text:"ممنوع إنقاص الوقت",short:"محمي",kind:"shield",color:"",timeColor:"",fs:0,anim:""},...L] }
  if(w.maxRules>0) L=L.slice(0,w.maxRules);
  return L;
 }
@@ -29,7 +34,7 @@ const icoHTML=(it,w)=>it.img&&w.showImg!==false?`<img class="rb-img" src="${esc(
 function rbValHTML(t){ const m=/^\u2066([^\u2069]*)\u2069\s*(.*)$/.exec(String(t||"")); return m?`<bdi dir="ltr" class="rb-n">${esc(m[1])}</bdi> ${esc(m[2])}`:`<bdi dir="ltr" class="rb-n">${esc(t)}</bdi>` }
 const rbCol=c=>/^#[0-9a-f]{3,8}$/i.test(c||"")?c:"";
 function rowHTML(it,w){ const c=rbCol(it.color), t=rbCol(it.timeColor), st=(c?`--rc:${c};`:"")+(t?`--rt:${t};`:"");
- return `<div class="rb-row ${it.ms<0?"neg":"pos"}" data-rid="${esc(it.id)}"${c?' data-c="1"':""}${t?' data-t="1"':""}${it.fs?` data-f="${+it.fs}"`:""}${st?` style="${st}"`:""}>${w.showImg!==false?`<span class="rb-ic">${icoHTML(it,w)}</span>`:""}${w.showWhat!==false?`<span class="rb-what">${esc(it.what)}</span>`:""}${w.showTime!==false?`<span class="rb-val">${rbValHTML(w.mode==="compact"?it.short:it.text)}</span>`:""}<i class="rb-ln"><b></b></i><i class="rb-swp"></i></div>`;
+ return `<div class="rb-row ${it.ms<0?"neg":"pos"}${it.locked?" rb-lk":""}${it.kind==="shield"?" rb-shield":""}" data-rid="${esc(it.id)}"${c?' data-c="1"':""}${t?' data-t="1"':""}${it.fs?` data-f="${+it.fs}"`:""}${st?` style="${st}"`:""}>${w.showImg!==false?`<span class="rb-ic">${icoHTML(it,w)}</span>`:""}${w.showWhat!==false?`<span class="rb-what">${esc(it.what)}</span>`:""}${w.showTime!==false?`<span class="rb-val">${rbValHTML(w.mode==="compact"?it.short:it.text)}</span>`:""}<i class="rb-ln"><b></b></i><i class="rb-swp"></i></div>`;
 }
 /** الحركة الرئيسية لقانون: حركة القانون الخاصة (إن سُمح بالتخصيص) وإلا حركة التصميم */
 function rbMotionFor(w,it){ const d=rbDesignOf(w.design); if(w.ruleMotion!=="design"&&it&&it.anim&&RBM_BY_ID[it.anim]) return it.anim; return (w.motion&&RBM_BY_ID[w.motion])?w.motion:d.motion }

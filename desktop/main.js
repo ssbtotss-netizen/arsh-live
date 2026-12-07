@@ -9,19 +9,24 @@ const BASE = String(cfg.url || "").replace(/\/$/, "");
 app.setAppUserModelId("com.b6o6.streaming");
 const STATE_FILE = () => path.join(app.getPath("userData"), "float.json");
 const DEF_KEYS = { show: "Control+Shift+C", game: "Control+Shift+G", lock: "Control+Shift+L", onTop: "Control+Shift+T", opacity: "Control+Shift+O", display: "Control+Shift+M" };
-let S = { bounds: null, displayId: null, onTop: true, clickThrough: false, locked: false, privacy: true, visible: true, keys: { ...DEF_KEYS }, settings: null };
+let S = { bounds: null, displayId: null, onTop: true, clickThrough: false, locked: false, privacy: true, visible: true, keys: { ...DEF_KEYS }, settings: null, hk: [], hkPaused: false, autostart: false };
+// V27.2 — B6O6 Hotkey Companion: اختصارات البث العامة (RegisterHotKey عبر globalShortcut) — تعمل أثناء اللعب وOBS وTikTok LIVE Studio بدون أي حقن داخل الألعاب
+let hkFailed = [], hkLast = {};
+const HIDDEN = process.argv.includes("--hidden");
 try { S = { ...S, ...JSON.parse(fs.readFileSync(STATE_FILE(), "utf8")) }; S.keys = { ...DEF_KEYS, ...(S.keys || {}) }; } catch {}
 let saveT; const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { fs.writeFileSync(STATE_FILE(), JSON.stringify(S, null, 1)); } catch {} }, 400); };
 let mainWin = null, floatWin = null, tray = null;
-const pub = () => ({ onTop: S.onTop, clickThrough: S.clickThrough, locked: S.locked, privacy: S.privacy, visible: S.visible, keys: S.keys });
+const pub = () => ({ onTop: S.onTop, clickThrough: S.clickThrough, locked: S.locked, privacy: S.privacy, visible: S.visible, keys: S.keys, hk: { count: (S.hk || []).length, failed: hkFailed, paused: !!S.hkPaused, autostart: !!S.autostart, global: true } });
 const broadcast = () => { for (const w of [mainWin, floatWin]) if (w && !w.isDestroyed()) w.webContents.send("b6o6:state", pub()); updateTray(); };
 const sameOrigin = url => { try { return new URL(url).origin === new URL(BASE).origin; } catch { return false; } };
 const webPrefs = () => ({ contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, "preload.js") });
 
 function createMain() {
-  mainWin = new BrowserWindow({ width: 1400, height: 900, minWidth: 980, minHeight: 640, title: "بطوط ستريم — B6O6 Streaming", icon: path.join(__dirname, "icon.png"), backgroundColor: "#0b1020", autoHideMenuBar: true, webPreferences: webPrefs() });
+  mainWin = new BrowserWindow({ width: 1400, height: 900, minWidth: 980, minHeight: 640, show: !HIDDEN, title: "بطوط ستريم — B6O6 Streaming", icon: path.join(__dirname, "icon.png"), backgroundColor: "#0b1020", autoHideMenuBar: true, webPreferences: { ...webPrefs(), backgroundThrottling: false } });
   mainWin.loadURL(BASE + "/dashboard");
   guard(mainWin);
+  // الاختصارات تحتاج لوحة التحكم متصلة: الإغلاق مع وجود اختصارات = إخفاء في شريط المهام بجانب الساعة
+  mainWin.on("close", e => { if (!app.isQuitting && tray && (S.hk || []).length) { e.preventDefault(); mainWin.hide(); } });
   mainWin.on("closed", () => { mainWin = null; });
 }
 function guard(win) {
@@ -60,9 +65,19 @@ function toggle(key) {
   persist(); broadcast();
 }
 function registerKeys() {
-  globalShortcut.unregisterAll(); const map = { show: "visible", game: "clickThrough", lock: "locked", onTop: "onTop", opacity: "opacity", display: "display" }, failed = [];
-  for (const [k, acc] of Object.entries(S.keys)) { if (!acc) continue; try { if (!globalShortcut.register(acc, () => toggle(map[k]))) failed.push(acc); } catch { failed.push(acc); } }
+  globalShortcut.unregisterAll(); const map = { show: "visible", game: "clickThrough", lock: "locked", onTop: "onTop", opacity: "opacity", display: "display" }, failed = [], used = new Set();
+  for (const [k, acc] of Object.entries(S.keys)) { if (!acc) continue; try { if (!globalShortcut.register(acc, () => toggle(map[k]))) failed.push(acc); else used.add(acc.toLowerCase()); } catch { failed.push(acc); } }
+  hkFailed = [];
+  if (!S.hkPaused) for (const h of S.hk || []) { if (!h || !h.accel) continue; if (used.has(h.accel.toLowerCase())) { hkFailed.push({ combo: h.combo, why: "مستخدم لاختصار الشات العائم" }); continue; }
+    try { if (globalShortcut.register(h.accel, () => hkPress(h))) used.add(h.accel.toLowerCase()); else hkFailed.push({ combo: h.combo, why: "مستخدم من ويندوز أو برنامج آخر" }); } catch { hkFailed.push({ combo: h.combo, why: "زر غير مدعوم كاختصار عام" }); } }
   return failed;
+}
+/** ضغطة اختصار عامة: ويندوز يكرر الإشارة عند استمرار الضغط — نتجاهل التكرار إلا إذا فعّله صانع المحتوى */
+function hkPress(h) {
+  const now = Date.now(), last = hkLast[h.combo] || 0; hkLast[h.combo] = now;
+  if (!h.repeat && now - last < 450) return;
+  if (!mainWin || mainWin.isDestroyed()) { createMain(); return; } // أول ضغطة بعد إغلاق اللوحة تعيد فتحها (مخفية) — لا ننفذ أمراً متأخراً
+  mainWin.webContents.send("b6o6:hk", { combo: h.combo, at: now, rep: now - last < 450 });
 }
 function updateTray() {
   if (!tray) return; const ck = (label, key, on) => ({ label, type: "checkbox", checked: !!on, click: () => toggle(key) });
@@ -71,7 +86,9 @@ function updateTray() {
     { label: floatWin ? (S.visible ? "إخفاء الشات العائم" : "إظهار الشات العائم") : "فتح الشات العائم", click: () => toggle("visible") }, { type: "separator" },
     ck(`وضع اللعب — تمرير الماوس (${S.keys.game})`, "clickThrough", S.clickThrough), ck(`فوق كل التطبيقات (${S.keys.onTop})`, "onTop", S.onTop), ck(`قفل المكان والحجم (${S.keys.lock})`, "locked", S.locked),
     ck("إخفاء الشات من التقاط الشاشة (خاص بك)", "privacy", S.privacy), { label: `نقل للشاشة التالية (${S.keys.display})`, click: () => toggle("display") }, { type: "separator" },
-    { label: "خروج", click: () => app.quit() }]));
+    { type: "separator" }, { label: `اختصارات البث (${(S.hk || []).length})${hkFailed.length ? ` — ${hkFailed.length} غير مسجّل` : ""}`, type: "checkbox", checked: !S.hkPaused, click: () => { S.hkPaused = !S.hkPaused; registerKeys(); persist(); broadcast(); } },
+    { label: "التشغيل مع ويندوز", type: "checkbox", checked: !!S.autostart, click: () => setAutostart(!S.autostart) },
+    { label: "خروج", click: () => { app.isQuitting = true; app.quit(); } }]));
   tray.setToolTip("B6O6 — الشات العائم" + (S.clickThrough ? " (وضع اللعب)" : ""));
 }
 // واجهة آمنة للصفحة (من نفس نطاق المنصة فقط)
@@ -80,6 +97,12 @@ ipcMain.on("b6o6:get", e => { e.returnValue = okSender(e) ? pub() : null; });
 ipcMain.handle("b6o6:toggle", (e, key) => { if (okSender(e) && ["onTop", "clickThrough", "locked", "privacy", "visible", "display", "opacity"].includes(key)) toggle(key); return pub(); });
 ipcMain.handle("b6o6:open", e => { if (okSender(e)) openFloat(); return pub(); });
 ipcMain.handle("b6o6:keys", (e, keys) => { if (!okSender(e) || !keys || typeof keys !== "object") return { ok: false }; for (const k of Object.keys(DEF_KEYS)) if (typeof keys[k] === "string") S.keys[k] = keys[k].slice(0, 40); const failed = registerKeys(); persist(); broadcast(); return { ok: !failed.length, failed }; });
+ipcMain.handle("b6o6:hotkeys", (e, list) => { if (!okSender(e) || !Array.isArray(list)) return { ok: false };
+  S.hk = list.slice(0, 80).filter(h => h && typeof h.accel === "string" && typeof h.combo === "string").map(h => ({ combo: h.combo.slice(0, 40), accel: h.accel.slice(0, 40), repeat: !!h.repeat }));
+  registerKeys(); persist(); broadcast(); return { ok: true, failed: hkFailed }; });
+ipcMain.handle("b6o6:hkpause", (e, on) => { if (okSender(e)) { S.hkPaused = !!on; registerKeys(); persist(); broadcast(); } return pub(); });
+ipcMain.handle("b6o6:autostart", (e, on) => { if (okSender(e)) setAutostart(!!on); return pub(); });
+function setAutostart(on) { S.autostart = on; try { app.setLoginItemSettings({ openAtLogin: on, args: ["--hidden"] }); } catch {} persist(); broadcast(); }
 ipcMain.handle("b6o6:settings", (e, s) => { if (okSender(e) && s && typeof s === "object") { S.settings = s; persist(); } return true; });
 ipcMain.handle("b6o6:probe", e => { if (okSender(e) && floatWin) floatWin.webContents.send("b6o6:cmd", "probe"); return true; });
 
@@ -96,5 +119,6 @@ else {
     try { const { autoUpdater } = require("electron-updater"); autoUpdater.autoDownload = true; autoUpdater.checkForUpdatesAndNotify().catch(() => {}); setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 6 * 3600e3); } catch {}
   });
 }
+app.on("before-quit", () => { app.isQuitting = true; });
 app.on("will-quit", () => globalShortcut.unregisterAll());
 app.on("window-all-closed", () => { if (!tray) app.quit(); });

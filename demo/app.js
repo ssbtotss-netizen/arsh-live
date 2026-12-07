@@ -113,6 +113,7 @@ function send(msg){
  else if(msg.t==="fx") res={out:[{t:"fx",fx:msg.fx}],logs:[]};
  else if(msg.t==="kitdemo") res={out:[{t:"kitdemo",wid:msg.wid,ev:{...msg.ev,id:"demo:"+now,test:true}}],logs:[]};
  else if(msg.t==="session-op") res=roomSessionOp(R,msg,now);
+ else if(msg.t==="hk"){ syncBots(); res=roomHotkey(R,msg,now) }
  else if(msg.t==="stats-test") res=roomStats(R,msg.platform||"tiktok",msg.data||{},now); // نسخة العرض فقط: أرقام مشاهدين تجريبية للمعاينة والاختبار
  else return;
  for(const m of res.out){ if(m.t==="musicsearch"){ demoMusicSearch(m); continue } receive(m,true); if(bus) bus.postMessage(m) }

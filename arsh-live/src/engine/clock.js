@@ -24,6 +24,7 @@ export function newSubathon(o={}){
    list:defaultRuleList(),
   },
   rstate:{acc:{},last:{},user:{},win:{}},
+  shield:shieldDefaults(),
   likeAcc:0, seq:0},o);
 }
 export function remaining(s,now){ return s.status==="running"?Math.max(0,s.endsAt-now):Math.max(0,s.remainingMs) }
@@ -33,7 +34,21 @@ function saMilestone(s,now,out){ const step=+s.milestoneMs||HOUR; if(step<=0) re
 function setRemaining(s,ms,now){ if(s.status==="running") s.endsAt=now+ms; else s.remainingMs=ms }
 function log(s,now,deltaMs,requestedMs,reason,source,eventId,x){ s.seq=(s.seq||0)+1; return Object.assign({subathonId:s.id,seq:s.seq,deltaMs,requestedMs,reason,source,eventId:eventId||null,at:now,remainingMs:remaining(s,now)},x||{}) }
 
-/** عملية تحكم: start | pause | resume | add | reset | end | config — ترجع سجلات العمليات */
+
+/* ===== V27.2 حماية الدقائق الأخيرة — تُطبّق على الخادم داخل عملية "add" نفسها (تسلسلية، بلا تعارض بين الأحداث المتزامنة) ===== */
+const SEC_=1000;
+export const SHIELD_PRESETS=[30*SEC_,MIN,2*MIN,3*MIN,5*MIN,10*MIN,15*MIN];
+export function shieldDefaults(){ return {on:false,ms:3*MIN,gifts:true,donations:true,comments:true,other:true,allowCreator:false,allowMods:false,allowOverride:true,
+ ov:{show:true,style:"badge",text:"الوقت محمي",color:"#e9c46a",pos:"right",size:1,anim:"gold"},sound:"",rules:"lock"} }
+export function shieldCfg(s){ const d=shieldDefaults(); const c=s.shield&&typeof s.shield==="object"?s.shield:{}; return Object.assign(d,c,{ov:Object.assign(d.ov,c.ov||{})}) }
+/** هل الحماية فعّالة الآن؟ (مفعّلة + المؤقت داخل مدتها + السبثون شغّال أو متوقف ويحتسب) */
+export function shieldActive(s,now){ const c=shieldCfg(s); if(!c.on||!(c.ms>0)) return false; if(!(s.status==="running"||s.status==="paused")) return false; return remaining(s,now)<=c.ms }
+/** تصنيف مصدر الإنقاص: gifts | donations | comments | other (جمهور) | creator | mod | undo */
+function shieldCat(op){ const x=op.x||{}, src=op.source||"manual";
+ if(src==="undo") return "undo"; if(src==="manual"||src==="hotkey"||src==="control") return "creator"; if(src==="mod"||x.mod) return "mod";
+ if(x.kind==="gift"||x.kind==="coins") return "gifts"; if(x.kind==="donation"||x.donation!=null) return "donations"; if(x.kind==="comment") return "comments"; return "other" }
+function shieldBlocks(c,cat,op){ if(cat==="undo") return false; if(cat==="creator") return !(c.allowCreator||(op.override&&c.allowOverride)); if(cat==="mod") return !c.allowMods; return c[cat]!==false }
+/** عملية تحكم: start | pause | resume | add | reset | end | config | shield | undo — ترجع سجلات العمليات */
 export function subathonOp(s,op,now){
  const out=[];
  switch(op.op){
@@ -53,7 +68,7 @@ export function subathonOp(s,op,now){
    out.push(log(s,now,0,0,op.auto?"استكمال تلقائي (عودة البث)":"استكمال","control",null,{sa:"resume"})); break;
   case "add": {
    if(s.status==="ended") break;
-   const manual=op.source==="manual";
+   const manual=op.source==="manual"||op.source==="hotkey";
    if(manual&&!s.rules.manual.enabled) break;
    let req=Math.round(+op.ms||0); if(!req) break;
    const cur=remaining(s,now);
@@ -62,13 +77,26 @@ export function subathonOp(s,op,now){
    let next=cur+delta;
    if(s.maxMs>0) next=Math.min(next,s.maxMs);
    if(req<0) next=Math.max(next,Math.min(cur,s.minMs)); // الخصم لا ينزل تحت الحد الأدنى
+   let shielded=false;
+   if(req<0){ const sc=shieldCfg(s); if(sc.on&&sc.ms>0&&(s.status==="running"||s.status==="paused")){ const cat=shieldCat(op);
+     if(shieldBlocks(sc,cat,op)&&next<sc.ms){ const floor=Math.min(cur,sc.ms); if(next<floor){ next=floor; shielded=true } } } } // الحدث لا ينزل بالمؤقت داخل مدة الحماية
    next=Math.max(0,next);
-   const applied=next-cur; if(!applied&&req>0){ out.push(log(s,now,0,req,(op.reason||"إضافة")+" (وصل الحد الأقصى)",op.source||"manual",op.eventId,op.x)); break }
+   const applied=next-cur;
+   if(shielded&&!applied){ out.push(log(s,now,0,req,"🛡️ تم منع "+(op.reason||"إنقاص الوقت")+" بسبب حماية الوقت",op.source||"manual",op.eventId,Object.assign({},op.x||{},{shielded:true,prevMs:cur,key:op.key||null}))); break }
+   if(!applied&&req>0){ out.push(log(s,now,0,req,(op.reason||"إضافة")+" (وصل الحد الأقصى)",op.source||"manual",op.eventId,op.x)); break }
    setRemaining(s,next,now); if(applied>0) s.totalAddedMs+=applied;
-   out.push(log(s,now,applied,req,op.reason||(req>0?"إضافة يدوية":"خصم يدوي"),op.source||"manual",op.eventId,op.x));
+   const lx=Object.assign({},op.x||{},{prevMs:cur,key:op.key||null},shielded?{shielded:true,partial:true}:{});
+   const lg=log(s,now,applied,req,(op.reason||(req>0?"إضافة يدوية":"خصم يدوي"))+(shielded?" — توقف عند حد الحماية":""),op.source||"manual",op.eventId,lx); out.push(lg);
+   if((op.source==="manual"||op.source==="hotkey")&&applied){ s.undo=(s.undo||[]).concat([{seq:lg.seq,ms:applied,at:now,key:op.key||null}]).slice(-20) }
    if(s.status==="running"&&next===0){ s.status="ended"; s.endedAt=now; s.remainingMs=0; s.endsAt=null; out.push(log(s,now,0,0,"انتهى السبثون","system",null,{sa:"end"})) }
    saMilestone(s,now,out); if(remaining(s,now)>(+s.nearEndMs||5*MIN)) s.nearFired=false;
    break }
+  case "shield": { // تشغيل/إيقاف الحماية يدوياً أو من اختصار
+   const sc=shieldCfg(s); const on=op.on==null?!sc.on:!!op.on; if(on===sc.on) break; s.shield=Object.assign(sc,{on}); s.shieldIn=false;
+   out.push(log(s,now,0,0,on?`🛡️ تم تفعيل حماية آخر ${fmtDur(sc.ms)}`:"تم إيقاف حماية الوقت",op.source||"manual",null,{sa:on?"shield_enable":"shield_disable",key:op.key||null})); break }
+  case "undo": { // التراجع عن آخر تعديل يدوي فقط — الدعم الحقيقي الذي وصل بعده يبقى
+   const u=(s.undo||[]).pop(); if(!u||s.status==="ended"){ out.push(log(s,now,0,0,"لا يوجد تعديل يدوي للتراجع عنه","manual",null,{sa:"undo_none",key:op.key||null})); break }
+   out.push(...subathonOp(s,{op:"add",ms:-u.ms,source:"undo",reason:`تراجع عن تعديل يدوي (${fmtDelta(u.ms)})`,x:{undoOf:u.seq,key:op.key||null}},now)); break }
   case "reset":
    s.status="idle"; s.msK=0; s.nearFired=false; s.remainingMs=s.initialMs; s.endsAt=null; s.startedAt=null; s.endedAt=null; s.totalAddedMs=0; s.likeAcc=0; s.rules.goal.reached=false; s.autoPaused=false;
    out.push(log(s,now,0,0,"إعادة ضبط","control")); break;
@@ -79,6 +107,12 @@ export function subathonOp(s,op,now){
   case "config": { // تعديل الإعدادات (لا يغيّر الوقت الجاري إلا initialMs عند الخمول)
    const c=op.config||{};
    for(const k of ["name","desc","minMs","maxMs","maxTotalMs","pauseOnDisconnect","countWhilePaused","scheduledAt","nearEndMs","milestoneMs","soundsOff"]) if(c[k]!==undefined) s[k]=k==="nearEndMs"||k==="milestoneMs"?Math.max(0,+c[k]||0):k==="soundsOff"?c[k]===true||c[k]==="true"||c[k]==="on":c[k];
+   if(c.shield&&typeof c.shield==="object"){ const sc=shieldCfg(s), n=c.shield; for(const k of ["on","gifts","donations","comments","other","allowCreator","allowMods","allowOverride"]) if(n[k]!==undefined) sc[k]=!!n[k];
+    if(n.ms!==undefined){ const v=Math.round(+n.ms); if(v>0&&v<=s.maxMs&&v<=30*24*HOUR) sc.ms=v }
+    if(typeof n.sound==="string") sc.sound=n.sound.slice(0,200); if(["hide","lock","paused","rule"].includes(n.rules)) sc.rules=n.rules;
+    if(n.ov&&typeof n.ov==="object"){ const o=n.ov; if(o.show!==undefined) sc.ov.show=!!o.show; if(["badge","icon","text","safe","protected"].includes(o.style)) sc.ov.style=o.style; if(typeof o.text==="string") sc.ov.text=o.text.slice(0,40);
+     if(/^#[0-9a-f]{3,8}$/i.test(o.color||"")) sc.ov.color=o.color; if(["right","left","top","bottom"].includes(o.pos)) sc.ov.pos=o.pos; if(o.size!==undefined) sc.ov.size=Math.max(.5,Math.min(2.5,+o.size||1)); if(["gold","silver","none"].includes(o.anim)) sc.ov.anim=o.anim }
+    s.shield=sc; s.shieldIn=false }
    if(c.initialMs!==undefined){ s.initialMs=Math.max(MIN,+c.initialMs); if(s.status==="idle") s.remainingMs=s.initialMs }
    if(c.rules) for(const r in c.rules){ if(r==="list"&&Array.isArray(c.rules.list)){ const before=s.rules.list||[]; s.rules.list=cleanRuleList(c.rules.list); s.rules.rev=(+s.rules.rev||0)+1;
      // القوانين المحذوفة تُسجّل حتى لا يعيدها أي مصدر قديم، والجدول القديم يُطابق القائمة دائماً
@@ -210,7 +244,7 @@ function mark(s,r,now,userKey){ const st=s.rstate; st.last[r.id]=now; if(r.perMi
 function apply(s,r,ms,now,ev,reason,extra){
  if(!ms) return [];
  if(r.maxMs>0) ms=Math.sign(ms)*Math.min(Math.abs(ms),r.maxMs);
- return subathonOp(s,{op:"add",ms,reason,source:"rule",eventId:ev.id,x:Object.assign({ruleId:r.id,kind:r.kind,user:ev.user?.name||ev.name||"",avatar:ev.user?.avatar||"",icon:r.emoji||(RULE_KINDS[r.kind]||{}).icon,img:r.img||"",gift:ev.gift||"",test:!!ev.test},extra||{})},now);
+ return subathonOp(s,{op:"add",ms,reason,source:"rule",eventId:ev.id,x:Object.assign({ruleId:r.id,kind:r.kind,user:ev.user?.name||ev.name||"",avatar:ev.user?.avatar||"",icon:r.emoji||(RULE_KINDS[r.kind]||{}).icon,img:r.img||"",gift:ev.gift||"",test:!!ev.test,mod:!!(ev.user&&(ev.user.mod||ev.user.isModerator))},extra||{})},now);
 }
 const accum=(s,r,n)=>{ const st=s.rstate.acc; const every=Math.max(1,+r.every||1); st[r.id]=(st[r.id]||0)+n; const k=Math.floor(st[r.id]/every); st[r.id]-=k*every; return k };
 function giftRule(L,ev){
@@ -296,6 +330,8 @@ export function subathonTick(s,now){
   for(const [k,T,txt] of [["left60",HOUR,"بقيت ساعة"],["left10",10*MIN,"بقيت 10 دقائق"],["left1",MIN,"بقيت دقيقة"]]){ if(r>T+2000) s.leftF[k]=false; else if(!s.leftF[k]&&r<=T&&r>T-15000){ s.leftF[k]=true; out.push(log(s,now,0,0,txt,"system",null,{sa:k})) } }
   if(s.prevR!=null) for(const [k,T,txt] of [["reach1",HOUR,"وصل الوقت إلى ساعة"],["reach24",24*HOUR,"وصل الوقت إلى 24 ساعة"]]) if(s.prevR<T&&r>=T) out.push(log(s,now,0,0,txt,"system",null,{sa:k}));
   s.prevR=r } else s.prevR=null;
+ { const act=shieldActive(s,now); if(act&&!s.shieldIn){ s.shieldIn=true; out.push(log(s,now,0,0,`🛡️ بدأت حماية آخر ${fmtDur(shieldCfg(s).ms)} — ممنوع إنقاص الوقت`,"system",null,{sa:"shield_on"})) }
+  else if(!act&&s.shieldIn){ s.shieldIn=false; if(s.status!=="ended"&&remaining(s,now)>0) out.push(log(s,now,0,0,"خرج المؤقت من مدة الحماية","system",null,{sa:"shield_off"})) } }
  if(s.status==="running"&&s.endsAt<=now){ s.status="ended"; s.endedAt=s.endsAt; s.remainingMs=0; s.endsAt=null; out.push(log(s,now,0,0,"انتهى السبثون","system",null,{sa:"end"})) }
  return out;
 }

@@ -102,3 +102,5 @@ export * from "../engine/designreg.js";
 export * from "../engine/rotrules.js";
 export * from "../engine/dgoalcore.js";
 export * from "../engine/dgoal24.js";
+export * from "../engine/shield.js";
+export * from "../engine/hotkeys.js";

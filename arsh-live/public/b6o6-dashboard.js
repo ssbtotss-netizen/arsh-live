@@ -277,6 +277,7 @@ function newSubathon(o={}){
    list:defaultRuleList(),
   },
   rstate:{acc:{},last:{},user:{},win:{}},
+  shield:shieldDefaults(),
   likeAcc:0, seq:0},o);
 }
 function remaining(s,now){ return s.status==="running"?Math.max(0,s.endsAt-now):Math.max(0,s.remainingMs) }
@@ -286,7 +287,21 @@ function saMilestone(s,now,out){ const step=+s.milestoneMs||HOUR; if(step<=0) re
 function setRemaining(s,ms,now){ if(s.status==="running") s.endsAt=now+ms; else s.remainingMs=ms }
 function log(s,now,deltaMs,requestedMs,reason,source,eventId,x){ s.seq=(s.seq||0)+1; return Object.assign({subathonId:s.id,seq:s.seq,deltaMs,requestedMs,reason,source,eventId:eventId||null,at:now,remainingMs:remaining(s,now)},x||{}) }
 
-/** عملية تحكم: start | pause | resume | add | reset | end | config — ترجع سجلات العمليات */
+
+/* ===== V27.2 حماية الدقائق الأخيرة — تُطبّق على الخادم داخل عملية "add" نفسها (تسلسلية، بلا تعارض بين الأحداث المتزامنة) ===== */
+const SEC_=1000;
+const SHIELD_PRESETS=[30*SEC_,MIN,2*MIN,3*MIN,5*MIN,10*MIN,15*MIN];
+function shieldDefaults(){ return {on:false,ms:3*MIN,gifts:true,donations:true,comments:true,other:true,allowCreator:false,allowMods:false,allowOverride:true,
+ ov:{show:true,style:"badge",text:"الوقت محمي",color:"#e9c46a",pos:"right",size:1,anim:"gold"},sound:"",rules:"lock"} }
+function shieldCfg(s){ const d=shieldDefaults(); const c=s.shield&&typeof s.shield==="object"?s.shield:{}; return Object.assign(d,c,{ov:Object.assign(d.ov,c.ov||{})}) }
+/** هل الحماية فعّالة الآن؟ (مفعّلة + المؤقت داخل مدتها + السبثون شغّال أو متوقف ويحتسب) */
+function shieldActive(s,now){ const c=shieldCfg(s); if(!c.on||!(c.ms>0)) return false; if(!(s.status==="running"||s.status==="paused")) return false; return remaining(s,now)<=c.ms }
+/** تصنيف مصدر الإنقاص: gifts | donations | comments | other (جمهور) | creator | mod | undo */
+function shieldCat(op){ const x=op.x||{}, src=op.source||"manual";
+ if(src==="undo") return "undo"; if(src==="manual"||src==="hotkey"||src==="control") return "creator"; if(src==="mod"||x.mod) return "mod";
+ if(x.kind==="gift"||x.kind==="coins") return "gifts"; if(x.kind==="donation"||x.donation!=null) return "donations"; if(x.kind==="comment") return "comments"; return "other" }
+function shieldBlocks(c,cat,op){ if(cat==="undo") return false; if(cat==="creator") return !(c.allowCreator||(op.override&&c.allowOverride)); if(cat==="mod") return !c.allowMods; return c[cat]!==false }
+/** عملية تحكم: start | pause | resume | add | reset | end | config | shield | undo — ترجع سجلات العمليات */
 function subathonOp(s,op,now){
  const out=[];
  switch(op.op){
@@ -306,7 +321,7 @@ function subathonOp(s,op,now){
    out.push(log(s,now,0,0,op.auto?"استكمال تلقائي (عودة البث)":"استكمال","control",null,{sa:"resume"})); break;
   case "add": {
    if(s.status==="ended") break;
-   const manual=op.source==="manual";
+   const manual=op.source==="manual"||op.source==="hotkey";
    if(manual&&!s.rules.manual.enabled) break;
    let req=Math.round(+op.ms||0); if(!req) break;
    const cur=remaining(s,now);
@@ -315,13 +330,26 @@ function subathonOp(s,op,now){
    let next=cur+delta;
    if(s.maxMs>0) next=Math.min(next,s.maxMs);
    if(req<0) next=Math.max(next,Math.min(cur,s.minMs)); // الخصم لا ينزل تحت الحد الأدنى
+   let shielded=false;
+   if(req<0){ const sc=shieldCfg(s); if(sc.on&&sc.ms>0&&(s.status==="running"||s.status==="paused")){ const cat=shieldCat(op);
+     if(shieldBlocks(sc,cat,op)&&next<sc.ms){ const floor=Math.min(cur,sc.ms); if(next<floor){ next=floor; shielded=true } } } } // الحدث لا ينزل بالمؤقت داخل مدة الحماية
    next=Math.max(0,next);
-   const applied=next-cur; if(!applied&&req>0){ out.push(log(s,now,0,req,(op.reason||"إضافة")+" (وصل الحد الأقصى)",op.source||"manual",op.eventId,op.x)); break }
+   const applied=next-cur;
+   if(shielded&&!applied){ out.push(log(s,now,0,req,"🛡️ تم منع "+(op.reason||"إنقاص الوقت")+" بسبب حماية الوقت",op.source||"manual",op.eventId,Object.assign({},op.x||{},{shielded:true,prevMs:cur,key:op.key||null}))); break }
+   if(!applied&&req>0){ out.push(log(s,now,0,req,(op.reason||"إضافة")+" (وصل الحد الأقصى)",op.source||"manual",op.eventId,op.x)); break }
    setRemaining(s,next,now); if(applied>0) s.totalAddedMs+=applied;
-   out.push(log(s,now,applied,req,op.reason||(req>0?"إضافة يدوية":"خصم يدوي"),op.source||"manual",op.eventId,op.x));
+   const lx=Object.assign({},op.x||{},{prevMs:cur,key:op.key||null},shielded?{shielded:true,partial:true}:{});
+   const lg=log(s,now,applied,req,(op.reason||(req>0?"إضافة يدوية":"خصم يدوي"))+(shielded?" — توقف عند حد الحماية":""),op.source||"manual",op.eventId,lx); out.push(lg);
+   if((op.source==="manual"||op.source==="hotkey")&&applied){ s.undo=(s.undo||[]).concat([{seq:lg.seq,ms:applied,at:now,key:op.key||null}]).slice(-20) }
    if(s.status==="running"&&next===0){ s.status="ended"; s.endedAt=now; s.remainingMs=0; s.endsAt=null; out.push(log(s,now,0,0,"انتهى السبثون","system",null,{sa:"end"})) }
    saMilestone(s,now,out); if(remaining(s,now)>(+s.nearEndMs||5*MIN)) s.nearFired=false;
    break }
+  case "shield": { // تشغيل/إيقاف الحماية يدوياً أو من اختصار
+   const sc=shieldCfg(s); const on=op.on==null?!sc.on:!!op.on; if(on===sc.on) break; s.shield=Object.assign(sc,{on}); s.shieldIn=false;
+   out.push(log(s,now,0,0,on?`🛡️ تم تفعيل حماية آخر ${fmtDur(sc.ms)}`:"تم إيقاف حماية الوقت",op.source||"manual",null,{sa:on?"shield_enable":"shield_disable",key:op.key||null})); break }
+  case "undo": { // التراجع عن آخر تعديل يدوي فقط — الدعم الحقيقي الذي وصل بعده يبقى
+   const u=(s.undo||[]).pop(); if(!u||s.status==="ended"){ out.push(log(s,now,0,0,"لا يوجد تعديل يدوي للتراجع عنه","manual",null,{sa:"undo_none",key:op.key||null})); break }
+   out.push(...subathonOp(s,{op:"add",ms:-u.ms,source:"undo",reason:`تراجع عن تعديل يدوي (${fmtDelta(u.ms)})`,x:{undoOf:u.seq,key:op.key||null}},now)); break }
   case "reset":
    s.status="idle"; s.msK=0; s.nearFired=false; s.remainingMs=s.initialMs; s.endsAt=null; s.startedAt=null; s.endedAt=null; s.totalAddedMs=0; s.likeAcc=0; s.rules.goal.reached=false; s.autoPaused=false;
    out.push(log(s,now,0,0,"إعادة ضبط","control")); break;
@@ -332,6 +360,12 @@ function subathonOp(s,op,now){
   case "config": { // تعديل الإعدادات (لا يغيّر الوقت الجاري إلا initialMs عند الخمول)
    const c=op.config||{};
    for(const k of ["name","desc","minMs","maxMs","maxTotalMs","pauseOnDisconnect","countWhilePaused","scheduledAt","nearEndMs","milestoneMs","soundsOff"]) if(c[k]!==undefined) s[k]=k==="nearEndMs"||k==="milestoneMs"?Math.max(0,+c[k]||0):k==="soundsOff"?c[k]===true||c[k]==="true"||c[k]==="on":c[k];
+   if(c.shield&&typeof c.shield==="object"){ const sc=shieldCfg(s), n=c.shield; for(const k of ["on","gifts","donations","comments","other","allowCreator","allowMods","allowOverride"]) if(n[k]!==undefined) sc[k]=!!n[k];
+    if(n.ms!==undefined){ const v=Math.round(+n.ms); if(v>0&&v<=s.maxMs&&v<=30*24*HOUR) sc.ms=v }
+    if(typeof n.sound==="string") sc.sound=n.sound.slice(0,200); if(["hide","lock","paused","rule"].includes(n.rules)) sc.rules=n.rules;
+    if(n.ov&&typeof n.ov==="object"){ const o=n.ov; if(o.show!==undefined) sc.ov.show=!!o.show; if(["badge","icon","text","safe","protected"].includes(o.style)) sc.ov.style=o.style; if(typeof o.text==="string") sc.ov.text=o.text.slice(0,40);
+     if(/^#[0-9a-f]{3,8}$/i.test(o.color||"")) sc.ov.color=o.color; if(["right","left","top","bottom"].includes(o.pos)) sc.ov.pos=o.pos; if(o.size!==undefined) sc.ov.size=Math.max(.5,Math.min(2.5,+o.size||1)); if(["gold","silver","none"].includes(o.anim)) sc.ov.anim=o.anim }
+    s.shield=sc; s.shieldIn=false }
    if(c.initialMs!==undefined){ s.initialMs=Math.max(MIN,+c.initialMs); if(s.status==="idle") s.remainingMs=s.initialMs }
    if(c.rules) for(const r in c.rules){ if(r==="list"&&Array.isArray(c.rules.list)){ const before=s.rules.list||[]; s.rules.list=cleanRuleList(c.rules.list); s.rules.rev=(+s.rules.rev||0)+1;
      // القوانين المحذوفة تُسجّل حتى لا يعيدها أي مصدر قديم، والجدول القديم يُطابق القائمة دائماً
@@ -463,7 +497,7 @@ function mark(s,r,now,userKey){ const st=s.rstate; st.last[r.id]=now; if(r.perMi
 function apply(s,r,ms,now,ev,reason,extra){
  if(!ms) return [];
  if(r.maxMs>0) ms=Math.sign(ms)*Math.min(Math.abs(ms),r.maxMs);
- return subathonOp(s,{op:"add",ms,reason,source:"rule",eventId:ev.id,x:Object.assign({ruleId:r.id,kind:r.kind,user:ev.user?.name||ev.name||"",avatar:ev.user?.avatar||"",icon:r.emoji||(RULE_KINDS[r.kind]||{}).icon,img:r.img||"",gift:ev.gift||"",test:!!ev.test},extra||{})},now);
+ return subathonOp(s,{op:"add",ms,reason,source:"rule",eventId:ev.id,x:Object.assign({ruleId:r.id,kind:r.kind,user:ev.user?.name||ev.name||"",avatar:ev.user?.avatar||"",icon:r.emoji||(RULE_KINDS[r.kind]||{}).icon,img:r.img||"",gift:ev.gift||"",test:!!ev.test,mod:!!(ev.user&&(ev.user.mod||ev.user.isModerator))},extra||{})},now);
 }
 const accum=(s,r,n)=>{ const st=s.rstate.acc; const every=Math.max(1,+r.every||1); st[r.id]=(st[r.id]||0)+n; const k=Math.floor(st[r.id]/every); st[r.id]-=k*every; return k };
 function giftRule(L,ev){
@@ -549,6 +583,8 @@ function subathonTick(s,now){
   for(const [k,T,txt] of [["left60",HOUR,"بقيت ساعة"],["left10",10*MIN,"بقيت 10 دقائق"],["left1",MIN,"بقيت دقيقة"]]){ if(r>T+2000) s.leftF[k]=false; else if(!s.leftF[k]&&r<=T&&r>T-15000){ s.leftF[k]=true; out.push(log(s,now,0,0,txt,"system",null,{sa:k})) } }
   if(s.prevR!=null) for(const [k,T,txt] of [["reach1",HOUR,"وصل الوقت إلى ساعة"],["reach24",24*HOUR,"وصل الوقت إلى 24 ساعة"]]) if(s.prevR<T&&r>=T) out.push(log(s,now,0,0,txt,"system",null,{sa:k}));
   s.prevR=r } else s.prevR=null;
+ { const act=shieldActive(s,now); if(act&&!s.shieldIn){ s.shieldIn=true; out.push(log(s,now,0,0,`🛡️ بدأت حماية آخر ${fmtDur(shieldCfg(s).ms)} — ممنوع إنقاص الوقت`,"system",null,{sa:"shield_on"})) }
+  else if(!act&&s.shieldIn){ s.shieldIn=false; if(s.status!=="ended"&&remaining(s,now)>0) out.push(log(s,now,0,0,"خرج المؤقت من مدة الحماية","system",null,{sa:"shield_off"})) } }
  if(s.status==="running"&&s.endsAt<=now){ s.status="ended"; s.endedAt=s.endsAt; s.remainingMs=0; s.endsAt=null; out.push(log(s,now,0,0,"انتهى السبثون","system",null,{sa:"end"})) }
  return out;
 }
@@ -592,6 +628,133 @@ function presetRules(key){ const L=defaultRuleList();
   else if(key==="all"){ r.enabled=r.kind!=="share"||r.enabled } }
  if(key==="normal") for(const r of L) if(r.kind==="gift") r.dir=1;
  return L }
+
+/* ---- engine/hotkeys.js ---- */
+/* V27.2 — B6O6 Smart Hotkeys: الكتالوج + التنظيف + اكتشاف التعارض (خالص — يعمل في المتصفح والخادم وتطبيق ويندوز).
+   الإعدادات تُحفظ داخل حساب صانع المحتوى (bots.hotkeys) وتصل للخادم مع التخطيط، والتنفيذ نفسه على الخادم (roomHotkey). */
+
+/* الفئات وألوانها في لوحة الكيبورد */
+const HK_CATS = {
+  add: { label: "زيادة الوقت", color: "#22c55e" },
+  sub: { label: "إنقاص الوقت", color: "#ef4444" },
+  shield: { label: "حماية الوقت", color: "#e9b949" },
+  timer: { label: "التحكم بالمؤقت", color: "#3b82f6" },
+  fx: { label: "الأليرتات والمؤثرات", color: "#a855f7" },
+  ui: { label: "القوائم والطبقات", color: "#06b6d4" },
+  music: { label: "بوت الأغاني", color: "#f472b6" },
+};
+/* [المعرّف, الاسم, الفئة, نوع القيمة] — القيمة: dur مدة | alert أليرت | sound صوت | widget عنصر | widgets عدة عناصر | none */
+const HK_ACTS = [
+  ["sa_add", "زيادة وقت السابثون", "add", "dur"],
+  ["sa_sub", "إنقاص وقت السابثون", "sub", "dur"],
+  ["sa_pause", "إيقاف المؤقت مؤقتاً", "timer", "none"],
+  ["sa_resume", "استكمال المؤقت", "timer", "none"],
+  ["sa_toggle", "إيقاف / استكمال المؤقت", "timer", "none"],
+  ["sa_undo", "التراجع عن آخر تعديل يدوي", "timer", "none"],
+  ["sh_on", "تشغيل حماية الوقت", "shield", "none"],
+  ["sh_off", "إيقاف حماية الوقت", "shield", "none"],
+  ["sh_toggle", "تبديل حماية الوقت", "shield", "none"],
+  ["al_fire", "تشغيل أليرت محدد (تجربة)", "fx", "alert"],
+  ["al_skip", "تخطي الأليرت الحالي", "fx", "none"],
+  ["al_stop", "إيقاف الأليرت الحالي", "fx", "none"],
+  ["al_mute", "كتم صوت الأليرتات", "fx", "none"],
+  ["al_unmute", "إلغاء كتم الأليرتات", "fx", "none"],
+  ["al_replay", "إعادة آخر أليرت كتجربة", "fx", "none"],
+  ["snd_play", "تشغيل صوت من المكتبة", "fx", "sound"],
+  ["snd_stop", "إيقاف جميع الأصوات", "fx", "none"],
+  ["w_show", "إظهار عنصر / طبقة", "ui", "widget"],
+  ["w_hide", "إخفاء عنصر / طبقة", "ui", "widget"],
+  ["w_toggle", "إظهار / إخفاء عنصر", "ui", "widget"],
+  ["w_cycle", "التبديل بين عناصر (قوائم / أهداف)", "ui", "widgets"],
+  ["mu_toggle", "تشغيل / إيقاف الأغنية", "music", "none"],
+  ["mu_next", "تخطي الأغنية", "music", "none"],
+  ["mu_up", "رفع صوت الأغاني", "music", "none"],
+  ["mu_down", "خفض صوت الأغاني", "music", "none"],
+  ["mu_mute", "كتم / إلغاء كتم الأغاني", "music", "none"],
+];
+const HK_ACT = Object.fromEntries(HK_ACTS.map(a => [a[0], { id: a[0], label: a[1], cat: a[2], val: a[3] }]));
+const HK_UNITS = { s: [1000, "ثانية"], m: [60000, "دقيقة"], h: [3600000, "ساعة"], d: [86400000, "يوم"] };
+const HK_MAX_MS = 365 * 86400000;
+
+/* ---------- الأزرار ---------- */
+const MODS = ["Ctrl", "Alt", "Shift", "Meta"];
+const NAMED = new Set(["Space", "Enter", "Tab", "Backspace", "Delete", "Insert", "Home", "End", "PageUp", "PageDown", "Up", "Down", "Left", "Right", "Escape", "Pause", "ScrollLock", "PrintScreen",
+  "Num0", "Num1", "Num2", "Num3", "Num4", "Num5", "Num6", "Num7", "Num8", "Num9", "NumAdd", "NumSub", "NumMul", "NumDiv", "NumDec", "NumEnter", "Mouse4", "Mouse5", "Plus", "Minus", "Comma", "Period", "Slash", "Semicolon", "Quote", "BracketLeft", "BracketRight", "Backslash", "Backquote", "Equal"]);
+function hkKeyOk(k) { return /^F([1-9]|1[0-9]|2[0-4])$/.test(k) || /^[A-Z0-9]$/.test(k) || NAMED.has(k) }
+/** صيغة موحدة: Ctrl+Alt+Shift+Meta+KEY */
+function hkNormCombo(c) {
+  const parts = String(c || "").split("+").map(x => x.trim()).filter(Boolean); if (!parts.length) return "";
+  const alias = { control: "Ctrl", ctrl: "Ctrl", alt: "Alt", option: "Alt", shift: "Shift", meta: "Meta", win: "Meta", cmd: "Meta", super: "Meta" };
+  const mods = new Set(); let key = "";
+  for (const p of parts) { const a = alias[p.toLowerCase()]; if (a) mods.add(a); else key = p.length === 1 ? p.toUpperCase() : p[0].toUpperCase() + p.slice(1) }
+  if (/^f\d+$/i.test(key)) key = key.toUpperCase();
+  if (!key || !hkKeyOk(key)) return "";
+  return [...MODS.filter(m => mods.has(m)), key].join("+");
+}
+/** من حدث كيبورد/ماوس في المتصفح */
+function hkFromEvent(e) {
+  if (e.type && e.type.startsWith("mouse") || e.type === "auxclick") { if (e.button === 3 || e.button === 4) return hkNormCombo([e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Meta", e.button === 3 ? "Mouse4" : "Mouse5"].filter(Boolean).join("+")); return "" }
+  const code = e.code || ""; let key = "";
+  if (/^F\d+$/.test(code)) key = code; else if (/^Key[A-Z]$/.test(code)) key = code.slice(3); else if (/^Digit\d$/.test(code)) key = code.slice(5);
+  else if (/^Numpad\d$/.test(code)) key = "Num" + code.slice(6);
+  else key = ({ NumpadAdd: "NumAdd", NumpadSubtract: "NumSub", NumpadMultiply: "NumMul", NumpadDivide: "NumDiv", NumpadDecimal: "NumDec", NumpadEnter: "NumEnter", Space: "Space", Enter: "Enter", Tab: "Tab", Backspace: "Backspace", Delete: "Delete", Insert: "Insert", Home: "Home", End: "End", PageUp: "PageUp", PageDown: "PageDown", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right", Escape: "Escape", Pause: "Pause", ScrollLock: "ScrollLock", PrintScreen: "PrintScreen", Minus: "Minus", Equal: "Equal", Comma: "Comma", Period: "Period", Slash: "Slash", Semicolon: "Semicolon", Quote: "Quote", BracketLeft: "BracketLeft", BracketRight: "BracketRight", Backslash: "Backslash", Backquote: "Backquote" })[code] || "";
+  if (!key) return "";
+  return hkNormCombo([e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Meta", key].filter(Boolean).join("+"));
+}
+/** تحويل لصيغة Electron globalShortcut (تطبيق ويندوز) — الماوس غير مدعوم كاختصار عام */
+function hkToAccel(combo) {
+  const p = hkNormCombo(combo).split("+"); if (!p[0]) return ""; const key = p.pop();
+  if (/^Mouse/.test(key)) return "";
+  const map = { Num0: "num0", Num1: "num1", Num2: "num2", Num3: "num3", Num4: "num4", Num5: "num5", Num6: "num6", Num7: "num7", Num8: "num8", Num9: "num9", NumAdd: "numadd", NumSub: "numsub", NumMul: "nummult", NumDiv: "numdiv", NumDec: "numdec", NumEnter: "Enter",
+    Minus: "-", Equal: "=", Comma: ",", Period: ".", Slash: "/", Semicolon: ";", Quote: "'", BracketLeft: "[", BracketRight: "]", Backslash: "\\", Backquote: "`", Pause: "Pause" };
+  return [...p.map(m => m === "Ctrl" ? "Control" : m === "Meta" ? "Super" : m), map[key] || key].join("+");
+}
+const hkLabel = c => hkNormCombo(c).replace(/\+/g, " + ").replace(/Num(\d)/, "Num $1").replace("NumAdd", "Num +").replace("NumSub", "Num −").replace("Mouse4", "زر الماوس الجانبي 1").replace("Mouse5", "زر الماوس الجانبي 2") || "—";
+
+/** تحذيرات معروفة: محجوز للنظام، أو شائع داخل الألعاب، أو اختصار متصفح */
+function hkWarn(combo) {
+  const c = hkNormCombo(combo); if (!c) return { level: "bad", text: "زر غير مدعوم" };
+  const p = c.split("+"), key = p[p.length - 1], mods = p.slice(0, -1);
+  if (["Alt+F4", "Alt+Tab", "Ctrl+Alt+Delete", "Ctrl+Escape", "Alt+Escape", "Ctrl+Shift+Escape"].includes(c) || mods.includes("Meta") || key === "PrintScreen") return { level: "bad", text: "محجوز لويندوز — ما يمكن تسجيله" };
+  if (c === "F12") return { level: "bad", text: "F12 محجوز في ويندوز للاختصارات العامة — اختر زراً آخر" };
+  if (!mods.length && (/^[A-Z0-9]$/.test(key) || ["Space", "Tab", "Enter", "Escape", "Up", "Down", "Left", "Right"].includes(key))) return { level: "warn", text: "زر مستخدم غالباً داخل الألعاب والكتابة — يُفضّل إضافة Ctrl أو Alt" };
+  if (["Ctrl+C", "Ctrl+V", "Ctrl+X", "Ctrl+Z", "Ctrl+A", "Ctrl+S", "Ctrl+W", "Ctrl+T", "Ctrl+R", "Ctrl+F", "Ctrl+P", "F5", "Ctrl+Shift+I", "F11"].includes(c)) return { level: "warn", text: "اختصار مستخدم في المتصفح أو البرامج — قد يتعارض" };
+  if (/^Mouse/.test(key)) return { level: "info", text: "أزرار الماوس تعمل داخل المنصة فقط (ليست اختصاراً عاماً في ويندوز)" };
+  return null;
+}
+
+/* ---------- الإعدادات ---------- */
+const hkId = () => "hk_" + Math.random().toString(36).slice(2, 9);
+function hkBinding(b) {
+  b = b && typeof b === "object" ? b : {}; const act = HK_ACT[b.act] ? b.act : "sa_add", A = HK_ACT[act];
+  const unit = HK_UNITS[b.unit] ? b.unit : "m"; let n = +b.n; if (!(n > 0) || !isFinite(n)) n = A.val === "dur" ? 5 : 0; if (n * HK_UNITS[unit][0] > HK_MAX_MS) n = HK_MAX_MS / HK_UNITS[unit][0];
+  return { id: /^hk_[a-z0-9]{4,12}$/.test(b.id || "") ? b.id : hkId(), combo: hkNormCombo(b.combo), act, n: A.val === "dur" ? Math.round(n * 1000) / 1000 : 0, unit: A.val === "dur" ? unit : "m",
+    val: A.val === "widgets" ? (Array.isArray(b.val) ? b.val.map(String).filter(Boolean).slice(0, 12) : []) : (["alert", "sound", "widget"].includes(A.val) ? String(b.val || "").slice(0, 200) : ""),
+    repeat: !!b.repeat, override: act === "sa_sub" && !!b.override, on: b.on !== false, note: String(b.note || "").slice(0, 60) };
+}
+const hkMs = b => Math.round((+b.n || 0) * (HK_UNITS[b.unit] || HK_UNITS.m)[0]);
+function hkDefaults() { return { v: 1, enabled: true, toast: true, sound: true, active: "main", sets: [{ id: "main", name: "مجموعتي", keys: [] }] } }
+function hkCfg(c) {
+  const d = hkDefaults(); c = c && typeof c === "object" ? c : {};
+  const sets = (Array.isArray(c.sets) ? c.sets : d.sets).slice(0, 10).map(s => ({ id: /^[\w-]{1,24}$/.test(s && s.id || "") ? s.id : hkId(), name: String(s && s.name || "مجموعة").slice(0, 30), keys: (Array.isArray(s && s.keys) ? s.keys : []).slice(0, 80).map(hkBinding).filter(b => b.combo) }));
+  if (!sets.length) sets.push(d.sets[0]);
+  return { v: 1, enabled: c.enabled !== false, toast: c.toast !== false, sound: c.sound !== false, active: sets.some(s => s.id === c.active) ? c.active : sets[0].id, sets };
+}
+const hkActive = c => { c = hkCfg(c); return c.sets.find(s => s.id === c.active) || c.sets[0] };
+/** التعارضات داخل نفس المجموعة (نفس الزر لوظيفتين) */
+function hkConflicts(set) { const seen = {}, out = new Set(); for (const b of (set && set.keys) || []) { if (!b.on || !b.combo) continue; if (seen[b.combo]) { out.add(b.id); out.add(seen[b.combo]) } else seen[b.combo] = b.id } return out }
+function hkFind(cfg, combo) { const c = hkNormCombo(combo); const s = hkActive(cfg); return s.keys.find(b => b.on && b.combo === c) || null }
+/** وصف قصير للاختصار — يظهر في القائمة والإشعار */
+function hkDesc(b, names) {
+  const A = HK_ACT[b.act]; if (!A) return "";
+  if (A.val === "dur") { const n = +b.n, u = HK_UNITS[b.unit][1]; return `${b.act === "sa_add" ? "+" : "−"}${n} ${u}${b.override ? " (تجاوز الحماية)" : ""}` }
+  if (A.val === "none") return A.label;
+  const nm = v => (names && names[v]) || v;
+  return A.label + (A.val === "widgets" ? `: ${(b.val || []).map(nm).join("، ")}` : b.val ? `: ${nm(b.val)}` : "");
+}
+/** تصدير/استيراد مجموعة اختصارات (بدون أي معلومات سرية) */
+function hkExport(set) { return JSON.stringify({ b6o6: "hotkeys", v: 1, name: set.name, keys: set.keys.map(({ id, ...k }) => k) }) }
+function hkImport(text) { let j; try { j = JSON.parse(text) } catch (e) { return null } if (!j || j.b6o6 !== "hotkeys" || !Array.isArray(j.keys)) return null; return { id: hkId(), name: String(j.name || "مجموعة مستوردة").slice(0, 30), keys: j.keys.slice(0, 80).map(hkBinding).filter(b => b.combo) } }
 
 /* ---- engine/donations.js ---- */
 // ====== محرك الدونيشن (التبرعات المالية) ======
@@ -1585,6 +1748,7 @@ const DU_MILESTONES=[[12,"12 ساعة"],[24,"24 ساعة"],[48,"يومين"],[72
 
 
 
+
 const LIVE_TYPES=new Set(["like","gift","comment","superchat","cheer","raid","follow","subscribe","share","join","reset","shuffle","donation","donation_refund","donation_session","donation_clear_tests"]);
 const DON_TYPES=new Set(["donation","donation_refund","donation_session","donation_clear_tests"]);
 function newRoom(){ return {D:emptyData(),H:[],C:newClockState(),DN:emptyDonations(),seen:new Map(),live:false,logs:[]} }
@@ -1669,7 +1833,9 @@ function roomDgFx(R,now,out){ try{ const DC=(R.botCtx||{}).donCfg; if(!DC||!Arra
    if(f.fx.soundId) out.push({t:"snd",items:[{id:"dg:"+f.goalId+":"+f.m+":"+now,rule:"dg:"+f.goalId,ev:"goal",s:sndRef({src:f.fx.soundId,vol:100}),prio:50,at:now,merged:0,test:false,low:false}]}) } }catch(e){} }
 function roomSounds(R,ev,logs,now,out){ const c0=roomSoundCfg(R), c=c0&&c0.on?c0:null; R.SND=R.SND||sndNewState(); if(!c&&!(logs&&logs.length)) return; try{
   const ac=roomAlertCfg(R), ctx={totalLikes:R.D&&R.D.tot?R.D.tot.likes:0,goals:roomSoundGoals(R),explore:!!R.explore,rates:ac&&ac.don&&ac.don.rates};
-  const items=[...(ev&&c?sndOnEvent(c,R.SND,ev,now,ctx):[]),...sndOnLogs(c,R.SND,logs||[],now,{rules:R.C&&R.C.subathon&&R.C.subathon.rules&&R.C.subathon.rules.list,soundsOff:R.C&&R.C.subathon&&R.C.subathon.soundsOff})]; if(items.length) out.push({t:"snd",items}) }catch(e){} }
+  const items=[...(ev&&c?sndOnEvent(c,R.SND,ev,now,ctx):[]),...sndOnLogs(c,R.SND,logs||[],now,{rules:R.C&&R.C.subathon&&R.C.subathon.rules&&R.C.subathon.rules.list,soundsOff:R.C&&R.C.subathon&&R.C.subathon.soundsOff})];
+  { const sa=R.C&&R.C.subathon, sh=sa&&sa.shield; const hit=(logs||[]).find(l=>l.sa==="shield_on"||l.sa==="shield_enable"); if(hit&&sh&&sh.sound&&!sa.soundsOff&&sndRef({src:sh.sound}).src) items.push({id:"shield:"+hit.seq,rule:"shield",ev:"shield",s:sndRef({src:sh.sound,vol:100}),prio:60,at:now,merged:0,test:false,low:false}) } // صوت الحماية مرة واحدة عند الدخول فقط
+  if(items.length) out.push({t:"snd",items}) }catch(e){} }
 function roomAlerts(R,ev,logs,now,out){ const c=roomAlertCfg(R); if(!c) return; try{ const items=[...(ev?alertsOnEvent(c,R.AL,ev,now,{totalLikes:R.D&&R.D.tot?R.D.tot.likes:0}):[]),...alertsOnLogs(c,R.AL,logs||[],now)]; if(!items.length) return; out.push({t:"alert",items});
   // القارئ الصوتي (اختياري لكل قاعدة): يمر عبر مركز البوتات — مفتاح خدمة الصوت يبقى على الخادم
   const say=items.map(it=>{ const r=c.rules.find(x=>x.id===it.ruleId); if(!r||!r.over.tts||!r.over.ttsText) return null; const text=alFill(r.over.ttsText,it.vars).slice(0,200); return text?{id:"al_tts_"+it.id,kind:"reply",bot:"alerts",text,speech:text,show:false,say:true,user:{name:it.vars.display_name||""},at:now,test:!!it.test}:null }).filter(Boolean); if(say.length) out.push({t:"bot",items:say}) }catch(e){} }
@@ -1727,6 +1893,40 @@ function roomActions(R,ev,now,out){ const rules=R.botCfg&&R.botCfg.actions; if(!
   const bad=f.actions.filter(a=>a.ok===false); actLog(R.ACT,now,f.rule,f.ev,f.actions,!bad.length,bad.map(a=>a.t+": "+(a.why||"فشل")).join(" · ")) }
  out.push({t:"actlog",log:R.ACT.log.slice(0,30)}) }
 function roomBots(R,cfg,ctx){ R.botCfg=cfg||null; R.botCtx=ctx||{}; R.B=R.B||newBotState() }
+
+/** V27.2 — تنفيذ اختصار على الخادم (تسلسلي داخل الغرفة: لا تعارض مع الدعم المتزامن).
+   m={combo,pid,at,rep}: at بتوقيت الخادم التقديري — أمر قديم بعد انقطاع لا يُنفَّذ. */
+function roomHotkey(R,m,now){
+ const cfg=hkCfg(R.botCfg&&R.botCfg.hotkeys), combo=String(m.combo||"").slice(0,40), pid=String(m.pid||"").slice(0,40);
+ const res=(ok,msg,x)=>({out:[{t:"hkres",ok,msg,combo,pid,at:now,...(x||{})}],logs:[]});
+ if(!cfg.enabled) return res(false,"الاختصارات معطّلة مؤقتاً");
+ const at=+m.at||0; if(!at||Math.abs(now-at)>6000) return res(false,"تم تجاهل أمر قديم وصل بعد انقطاع الاتصال",{stale:1});
+ R.HKP=R.HKP||[]; if(pid&&R.HKP.includes(pid)) return {out:[],logs:[]}; if(pid){ R.HKP.push(pid); if(R.HKP.length>300) R.HKP.shift() }
+ const b=hkFind(cfg,combo); if(!b) return res(false,"لا يوجد اختصار مفعّل لهذا الزر");
+ R.HKL=R.HKL||{}; const last=R.HKL[b.id]||0; R.HKL[b.id]=now;
+ if(!b.repeat&&(m.rep||now-last<200)) return {out:[],logs:[]}; // استمرار الضغط لا يكرر الأمر إلا إذا فعّل التكرار
+ const A=HK_ACT[b.act], s=R.C.subathon, op=(target,o)=>roomClockOp(R,{target,...o},now), msgOf=d=>`${combo} — ${d}`;
+ const saOp=(o,okMsg)=>{ const r=op("subathon",{...o,source:"hotkey",key:combo}); const l=r.logs.find(x=>x.deltaMs||x.sa||x.shielded); r.out.push({t:"hkres",ok:!!l,msg:l?(l.shielded&&!l.deltaMs?"🛡️ الوقت محمي — لم يتم الإنقاص":okMsg(l)):"لم يتغير شيء (المؤقت غير شغّال؟)",combo,pid,at:now,act:b.act}); return r };
+ switch(b.act){
+  case "sa_add": case "sa_sub": { const ms=hkMs(b)*(b.act==="sa_sub"?-1:1); if(!ms) return res(false,"مدة غير صالحة");
+   return saOp({op:"add",ms,override:!!b.override,reason:msgOf(hkDesc(b))},l=>`${hkDesc(b)} — ${l.shielded?"توقف عند حد الحماية":b.act==="sa_add"?"تمت إضافة الوقت بنجاح":"تم إنقاص الوقت"}`) }
+  case "sa_pause": return saOp({op:"pause"},()=>"⏸ تم إيقاف المؤقت مؤقتاً");
+  case "sa_resume": return saOp({op:"resume"},()=>"▶ تم استكمال المؤقت");
+  case "sa_toggle": return saOp({op:s.status==="running"?"pause":"resume"},()=>s.status==="running"?"▶ تم استكمال المؤقت":"⏸ تم إيقاف المؤقت مؤقتاً");
+  case "sa_undo": return saOp({op:"undo"},l=>l.sa==="undo_none"?"لا يوجد تعديل يدوي للتراجع عنه":"↩ تم التراجع عن آخر تعديل يدوي");
+  case "sh_on": case "sh_off": case "sh_toggle": return saOp({op:"shield",on:b.act==="sh_toggle"?null:b.act==="sh_on"},l=>l.sa==="shield_enable"?"🛡️ تم تفعيل حماية الوقت":"تم إيقاف حماية الوقت");
+  case "al_fire": { const r=op("alerts",{op:"trigtest",id:b.val}); r.out.push({t:"hkres",ok:r.out.some(x=>x.t==="alert"),msg:"تشغيل أليرت (تجربة — لا يُحتسب دعماً)",combo,pid,at:now}); return r }
+  case "al_skip": case "al_stop": case "al_mute": case "al_unmute": case "al_replay": { const o=b.act.slice(3); const r=op("alerts",{op:o}); r.out.push({t:"hkres",ok:true,msg:A.label,combo,pid,at:now}); return r }
+  case "snd_play": { const r=op("sounds",{op:"play",s:{src:b.val,vol:100}}); r.out.push({t:"hkres",ok:r.out.length>0,msg:r.out.length?"🔊 تشغيل الصوت":"الصوت غير متاح",combo,pid,at:now}); return r }
+  case "snd_stop": { const r=op("sounds",{op:"stopall"}); r.out.push({t:"hkres",ok:true,msg:"تم إيقاف جميع الأصوات",combo,pid,at:now}); return r }
+  case "mu_toggle": case "mu_next": case "mu_up": case "mu_down": case "mu_mute": { const M=R.C.music||{}; let o;
+   if(b.act==="mu_toggle") o={op:M.paused?"resume":"pause"}; else if(b.act==="mu_next") o={op:"next"};
+   else if(b.act==="mu_mute"){ if(+M.volume>0){ R.HKmv=+M.volume; o={op:"volume",v:0} } else o={op:"volume",v:R.HKmv||60} }
+   else o={op:"volume",v:Math.max(0,Math.min(100,(+M.volume||0)+(b.act==="mu_up"?10:-10)))};
+   const r=op("music",o); r.out.push({t:"hkres",ok:true,msg:A.label+(o.v!=null?` (${o.v}%)`:""),combo,pid,at:now}); return r }
+  default: if(A&&A.cat==="ui") return {out:[{t:"hkui",act:b.act,val:b.val,combo,pid,at:now},{t:"hkres",ok:true,msg:A.label,combo,pid,at:now}],logs:[]}; // الطبقات ملك لوحة التحكم: تنفذها وتحفظ التخطيط
+ }
+ return res(false,"وظيفة غير معروفة") }
 /** أوامر لوحة التحكم للمؤقتات والسبثون */
 function roomClockOp(R,m,now){
  let logs=[];
@@ -5349,6 +5549,11 @@ function rbItems(w,s){
  if(w.order==="addFirst") L=[...L].sort((a,b)=>(b.ms>0)-(a.ms>0));
  else if(w.order==="subFirst") L=[...L].sort((a,b)=>(a.ms>0)-(b.ms>0));
  else if(w.order==="big") L=[...L].sort((a,b)=>Math.abs(b.ms)-Math.abs(a.ms));
+ if(s&&s.shieldIn&&w.shieldView!=="off"){ const sc=shieldCfg(s), m=w.shieldView||sc.rules; // V27.2: الحماية فعّالة ← قوانين الإنقاص تتحدث تلقائياً
+  if(m==="hide") L=L.filter(x=>!(x.ms<0));
+  else if(m==="paused") L=L.map(x=>x.ms<0?{...x,text:"متوقف مؤقتاً",short:"متوقف",locked:1}:x);
+  else L=L.map(x=>x.ms<0?{...x,what:"🔒 "+x.what,locked:1}:x);
+  if(m==="rule") L=[{id:"shield",rid:"shield",icon:"🛡️",img:"",what:`حماية آخر ${fmtDur(sc.ms)}`,ms:0,text:"ممنوع إنقاص الوقت",short:"محمي",kind:"shield",color:"",timeColor:"",fs:0,anim:""},...L] }
  if(w.maxRules>0) L=L.slice(0,w.maxRules);
  return L;
 }
@@ -5357,7 +5562,7 @@ const icoHTML=(it,w)=>it.img&&w.showImg!==false?`<img class="rb-img" src="${esc(
 function rbValHTML(t){ const m=/^\u2066([^\u2069]*)\u2069\s*(.*)$/.exec(String(t||"")); return m?`<bdi dir="ltr" class="rb-n">${esc(m[1])}</bdi> ${esc(m[2])}`:`<bdi dir="ltr" class="rb-n">${esc(t)}</bdi>` }
 const rbCol=c=>/^#[0-9a-f]{3,8}$/i.test(c||"")?c:"";
 function rowHTML(it,w){ const c=rbCol(it.color), t=rbCol(it.timeColor), st=(c?`--rc:${c};`:"")+(t?`--rt:${t};`:"");
- return `<div class="rb-row ${it.ms<0?"neg":"pos"}" data-rid="${esc(it.id)}"${c?' data-c="1"':""}${t?' data-t="1"':""}${it.fs?` data-f="${+it.fs}"`:""}${st?` style="${st}"`:""}>${w.showImg!==false?`<span class="rb-ic">${icoHTML(it,w)}</span>`:""}${w.showWhat!==false?`<span class="rb-what">${esc(it.what)}</span>`:""}${w.showTime!==false?`<span class="rb-val">${rbValHTML(w.mode==="compact"?it.short:it.text)}</span>`:""}<i class="rb-ln"><b></b></i><i class="rb-swp"></i></div>`;
+ return `<div class="rb-row ${it.ms<0?"neg":"pos"}${it.locked?" rb-lk":""}${it.kind==="shield"?" rb-shield":""}" data-rid="${esc(it.id)}"${c?' data-c="1"':""}${t?' data-t="1"':""}${it.fs?` data-f="${+it.fs}"`:""}${st?` style="${st}"`:""}>${w.showImg!==false?`<span class="rb-ic">${icoHTML(it,w)}</span>`:""}${w.showWhat!==false?`<span class="rb-what">${esc(it.what)}</span>`:""}${w.showTime!==false?`<span class="rb-val">${rbValHTML(w.mode==="compact"?it.short:it.text)}</span>`:""}<i class="rb-ln"><b></b></i><i class="rb-swp"></i></div>`;
 }
 /** الحركة الرئيسية لقانون: حركة القانون الخاصة (إن سُمح بالتخصيص) وإلا حركة التصميم */
 function rbMotionFor(w,it){ const d=rbDesignOf(w.design); if(w.ruleMotion!=="design"&&it&&it.anim&&RBM_BY_ID[it.anim]) return it.anim; return (w.motion&&RBM_BY_ID[w.motion])?w.motion:d.motion }
@@ -15024,6 +15229,50 @@ function dgCSS() { return `
 .no-fx .dg *{animation:none!important;transition:none!important}
 `; }
 
+/* ---- engine/shield.js ---- */
+/* V27.2 — حالة حماية الدقائق الأخيرة بجانب مؤقت السابثون داخل البث (في زاوية العنصر نفسه حتى لا تنقص خارج الشاشة).
+   تعتمد على s.shieldIn الذي يحسبه الخادم (نفس قرار المنع)، ولا تغطي أرقام المؤقت. */
+
+
+
+const SHP = View.prototype, shOrigRefresh = SHP.refresh;
+const SH_ICON = '<svg viewBox="0 0 24 24"><path d="M12 2.5 4.5 5.5v6c0 4.6 3.2 8.6 7.5 10 4.3-1.4 7.5-5.4 7.5-10v-6z" fill="currentColor" opacity=".22"/><path d="M12 2.5 4.5 5.5v6c0 4.6 3.2 8.6 7.5 10 4.3-1.4 7.5-5.4 7.5-10v-6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m8.6 12.2 2.4 2.4 4.6-4.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const SH_STYLES = { badge: "أيقونة + كتابة", icon: "أيقونة درع فقط", text: "كتابة فقط", safe: "SAFE MODE", protected: "PROTECTED" };
+function shieldBadgeHTML(o) {
+  const label = o.style === "safe" ? "SAFE MODE" : o.style === "protected" ? "PROTECTED" : (o.text || "الوقت محمي");
+  return (o.style === "text" ? "" : `<i class="shb-i">${SH_ICON}</i>`) + (o.style === "icon" ? "" : `<b class="shb-t">${esc(label)}</b>`);
+}
+let shCss = false;
+function shEnsureCSS() { if (shCss || typeof document === "undefined") return; shCss = true; const st = document.createElement("style"); st.id = "b6o6-shield"; st.textContent = SHIELD_CSS; document.head.appendChild(st) }
+const SHIELD_CSS = `
+.shb{position:absolute;z-index:30;display:flex;align-items:center;gap:.35em;pointer-events:none;color:var(--shc,#e9c46a);font:700 calc(var(--shs,1)*clamp(10px,2.2vmin,20px))/1 "Alexandria","Cairo",sans-serif;white-space:nowrap;padding:.38em .7em;border-radius:999px;background:linear-gradient(180deg,#0b0f1acc,#05070dcc);border:1px solid color-mix(in srgb,var(--shc,#e9c46a) 55%,transparent);box-shadow:0 0 18px -4px var(--shc,#e9c46a);opacity:0;transform:scale(.8);transition:opacity .35s,transform .35s}
+.shb.on{opacity:1;transform:scale(1)}
+.shb-i{display:block;width:1.25em;height:1.25em}.shb-i svg{width:100%;height:100%;display:block}
+.shb-t{letter-spacing:.02em;text-shadow:0 1px 0 #0008}
+.shb[data-st=icon]{padding:.3em;border-radius:50%}
+.shb[data-pos=right]{right:6px;top:6px}.shb[data-pos=left]{left:6px;top:6px}.shb[data-pos=top]{left:50%;top:6px;translate:-50% 0}.shb[data-pos=bottom]{left:50%;bottom:6px;translate:-50% 0}
+.shb.on[data-anim=gold] .shb-i,.shb.on[data-anim=silver] .shb-i{animation:shbPulse 2.4s ease-in-out infinite}
+.shb.on[data-anim=gold]{background-image:linear-gradient(110deg,transparent 30%,#fff3 45%,transparent 60%),linear-gradient(180deg,#0b0f1acc,#05070dcc);background-size:250% 100%,100% 100%;animation:shbSheen 3.2s linear infinite}
+.shb.on[data-anim=silver]{--shc:#dfe6f2;background-image:linear-gradient(110deg,transparent 30%,#ffffff40 45%,transparent 60%),linear-gradient(180deg,#0b0f1acc,#05070dcc);background-size:250% 100%,100% 100%;animation:shbSheen 3.6s linear infinite}
+@keyframes shbPulse{50%{filter:drop-shadow(0 0 6px var(--shc,#e9c46a));transform:scale(1.08)}}
+@keyframes shbSheen{from{background-position:150% 0,0 0}to{background-position:-100% 0,0 0}}
+@media (prefers-reduced-motion:reduce){.shb,.shb *{animation:none!important}}
+.rb-row.rb-lk{opacity:.62;filter:saturate(.5)}.rb-row.rb-shield{--rc:#e9c46a}
+`;
+/** تحديث شارة الحماية لعنصر السابثون */
+SHP.shieldBadge = function (src) {
+  const w = this.w; if (w.type !== "subathon" || !this.el) return;
+  const s = src && src.C && src.C.subathon; if (!s) return;
+  const c = shieldCfg(s), o = Object.assign({}, c.ov, w.shieldOv || {}), show = o.show !== false && w.shieldBadge !== false && c.on;
+  let b = this.shb;
+  if (!show) { if (b) { b.remove(); this.shb = null } return }
+  shEnsureCSS();
+  if (!b || !b.isConnected) { b = this.shb = document.createElement("div"); b.className = "shb"; this.el.appendChild(b); if (getComputedStyle(this.el).position === "static") this.el.style.position = "relative" }
+  const sig = JSON.stringify(o); if (b.dataset.sig !== sig) { b.dataset.sig = sig; b.innerHTML = shieldBadgeHTML(o); b.dataset.st = o.style; b.dataset.pos = o.pos; b.dataset.anim = o.anim; b.style.setProperty("--shc", o.color); b.style.setProperty("--shs", String(o.size || 1)) }
+  b.classList.toggle("on", !!s.shieldIn);
+};
+SHP.refresh = function (src, silent) { const r = shOrigRefresh.call(this, src, silent); try { if (this.w && this.w.type === "subathon") this.shieldBadge(src) } catch (e) { } return r };
+
 const LOGO="data:image/svg+xml;base64,PHN2ZyBjbGFzcz0iYjYtZW1ibGVtIiB2aWV3Qm94PSIwIDAgMTIwIDEyMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiBhcmlhLWxhYmVsPSJCNk82Ij48ZGVmcz4KIDxsaW5lYXJHcmFkaWVudCBpZD0iZW1iMWciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiM5ZmQwZmYiLz48c3RvcCBvZmZzZXQ9Ii41NSIgc3RvcC1jb2xvcj0iIzRkOGRmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzE1NDZjOSIvPjwvbGluZWFyR3JhZGllbnQ+CiA8bGluZWFyR3JhZGllbnQgaWQ9ImVtYjFmIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMGExMjI2Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMDUwOTE0Ii8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+CiAKIDxwYXRoIGQ9Ik02MCA4IDEwMyAzM3Y1NEw2MCAxMTIgMTcgODdWMzNaIiBmaWxsPSJ1cmwoI2VtYjFmKSIgc3Ryb2tlPSJ1cmwoI2VtYjFnKSIgc3Ryb2tlLXdpZHRoPSI1IiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+CiA8cGF0aCBkPSJNNjAgMTkgOTQgMzl2NDJMNjAgMTAxIDI2IDgxVjM5WiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNGQ4ZGZmIiBzdHJva2Utb3BhY2l0eT0iLjIyIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgogPHBhdGggZD0iTTUwIDQydjM2bDI5LTE4WiIgZmlsbD0idXJsKCNlbWIxZykiIHN0cm9rZT0idXJsKCNlbWIxZykiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgogPHBhdGggY2xhc3M9ImVtYi13MSIgZD0iTTg0IDQ0YTIyIDIyIDAgMCAxIDAgMzIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzlmZDBmZiIgc3Ryb2tlLXdpZHRoPSI0IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KIDxwYXRoIGNsYXNzPSJlbWItdzIiIGQ9Ik0zNiA0NGEyMiAyMiAwIDAgMCAwIDMyIiBmaWxsPSJub25lIiBzdHJva2U9IiM5ZmQwZmYiIHN0cm9rZS1vcGFjaXR5PSIuNTUiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiA8L3N2Zz4=";
 /* ================= النقل: نفس المتصفح (BroadcastChannel) أو الخادم (WebSocket) ================= */
 const bus=("BroadcastChannel" in window)?new BroadcastChannel("b6o6-live-v2"):null;
@@ -15139,6 +15388,7 @@ function send(msg){
  else if(msg.t==="fx") res={out:[{t:"fx",fx:msg.fx}],logs:[]};
  else if(msg.t==="kitdemo") res={out:[{t:"kitdemo",wid:msg.wid,ev:{...msg.ev,id:"demo:"+now,test:true}}],logs:[]};
  else if(msg.t==="session-op") res=roomSessionOp(R,msg,now);
+ else if(msg.t==="hk"){ syncBots(); res=roomHotkey(R,msg,now) }
  else if(msg.t==="stats-test") res=roomStats(R,msg.platform||"tiktok",msg.data||{},now); // نسخة العرض فقط: أرقام مشاهدين تجريبية للمعاينة والاختبار
  else return;
  for(const m of res.out){ if(m.t==="musicsearch"){ demoMusicSearch(m); continue } receive(m,true); if(bus) bus.postMessage(m) }
@@ -21742,6 +21992,216 @@ body.n71-mini .n71-foot button[data-v71mini] .i71{transform:scaleX(-1)}
 .v27-tips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .v71-ck{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:5px}.v71-ck li{display:flex;gap:8px;align-items:center;font-size:13.5px}.v71-ck .i71{width:16px;height:16px}.v71-ck li.ok .i71{color:#34d399}.v71-ck li.bad{color:#fbbf24}
 .v27-ain{display:flex;gap:6px;padding:10px;border-top:1px solid var(--line)}.v27-ain .inp{flex:1}.v27-anote{padding:0 12px 10px}
+`; document.head.appendChild(st) })();
+
+/* ====== V27.2 — Smart Control & Subathon Shield (واجهة لوحة التحكم)
+   • ثلاثة أزرار في صفحة السابثون: إعدادات المؤقت · حماية الوقت · اختصارات الكيبورد (+ سجل التحكم)
+   • نافذة الحماية: المدة، خيارات الإنقاص، شارة داخل البث، صوت، شكل القوانين
+   • B6O6 Smart Hotkeys: لوحة كيبورد ملونة، محرر بثلاث خطوات، مجموعات، تصدير/استيراد، تعطيل مؤقت
+   • التنفيذ على الخادم (رسالة hk) — المتصفح عند التركيز فقط، وتطبيق ويندوز يسجّلها كاختصارات عامة ====== */
+
+/* ---------- الإعدادات ---------- */
+const hk2Cfg=()=>hkCfg(S.bots&&S.bots.hotkeys);
+const hk2Set=()=>hkActive(hk2Cfg());
+function hk2Save(c,msg){ S.bots.hotkeys=hkCfg(c); save(); try{ pushLayout() }catch(e){} try{ syncBots() }catch(e){} hk2Desktop(); if(msg) toast(msg) }
+const hk2Names=()=>{ const n={}; for(const l of S.layouts||[]) for(const w of l.widgets||[]) n[w.id]=w.name||(TYPES[w.type]||{}).label||w.type; for(const t of (typeof v21Lib==="function"?v21Lib().trig:[])) n[t.id]=t.label||(typeof alTrigText==="function"?alTrigText(t):t.id); try{ for(const x of (SNDX&&SNDX.items)||[]) n[x.src]=x.name }catch(e){} try{ for(const u of SC().user) n["up:"+u.id]=u.name }catch(e){} return n };
+const hk2Desk=()=>typeof window!=="undefined"&&window.b6o6Desktop&&typeof window.b6o6Desktop.setHotkeys==="function"?window.b6o6Desktop:null;
+/** تطبيق ويندوز: تسجيل الاختصارات العامة (الماوس غير مدعوم هناك) */
+function hk2Desktop(){ const D=hk2Desk(); if(!D) return; const c=hk2Cfg(); const list=c.enabled?hk2Set().keys.filter(b=>b.on).map(b=>({combo:b.combo,accel:hkToAccel(b.combo),repeat:b.repeat})).filter(x=>x.accel):[];
+ D.setHotkeys(list).then(r=>{ S.hkFailed=(r&&r.failed)||[]; if(S.hkFailed.length&&document.querySelector(".hk2")) hk2Render() }).catch(()=>{}) }
+
+/* ---------- الإرسال للخادم ---------- */
+function hk2Fire(combo,rep,src){ const c=hk2Cfg(); if(!c.enabled) return false; const b=hkFind(c,combo); if(!b) return false;
+ if(CFG&&!wsReady){ toast("⚠️ غير متصل بالخادم — لم يُنفَّذ "+hkLabel(combo)); return true } // لا نخزّن أوامر لتنفيذها لاحقاً بعد عودة الاتصال
+ if(!CFG) try{ syncBots() }catch(e){}
+ send({t:"hk",combo:b.combo,pid:"p"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),at:Date.now()+(typeof skew==="number"?skew:0),rep:!!rep,src:src||"web"}); return true }
+const hk2Typing=()=>{ const a=document.activeElement; return !!a&&(/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)||a.isContentEditable) };
+document.addEventListener("keydown",e=>{ if(S.hkCapture||hk2Typing()) return; const c=hkFromEvent(e); if(!c||!hkFind(hk2Cfg(),c)) return; if(!hk2Cfg().enabled) return; e.preventDefault(); e.stopPropagation(); hk2Fire(c,e.repeat,"web") },true);
+document.addEventListener("mousedown",e=>{ if(S.hkCapture||(e.button!==3&&e.button!==4)) return; const c=hkFromEvent(e); if(c&&hkFind(hk2Cfg(),c)){ e.preventDefault(); hk2Fire(c,false,"mouse") } },true);
+/* اختصارات تطبيق ويندوز (عامة — تعمل والمنصة في الخلفية) */
+(function hk2DeskBoot(){ let n=0; const t=setInterval(()=>{ n++; const D=hk2Desk(); if(D&&S.bots){ clearInterval(t); D.onHotkey(h=>{ if(h&&h.combo) hk2Fire(h.combo,!!h.rep,"desktop") }); hk2Desktop() } if(n>60) clearInterval(t) },500) })();
+
+/* ---------- النتائج: إشعار صغير لصانع المحتوى فقط + صوت تأكيد اختياري ---------- */
+let hk2Ac=null;
+function hk2Beep(ok){ try{ hk2Ac=hk2Ac||new (window.AudioContext||window.webkitAudioContext)(); const o=hk2Ac.createOscillator(), g=hk2Ac.createGain(); o.frequency.value=ok?880:330; g.gain.value=.04; o.connect(g); g.connect(hk2Ac.destination); o.start(); g.gain.exponentialRampToValueAtTime(.0001,hk2Ac.currentTime+.12); o.stop(hk2Ac.currentTime+.13) }catch(e){} }
+function hk2Toast(m){ const c=hk2Cfg(); if(c.toast){ let box=document.getElementById("hk2-toasts"); if(!box){ box=document.createElement("div"); box.id="hk2-toasts"; document.body.appendChild(box) }
+  const el=document.createElement("div"); el.className="hk2-t "+(m.ok?"ok":"no"); el.innerHTML=`<kbd>${esc(hkLabel(m.combo))}</kbd><span>${esc(m.msg||"")}</span>`; box.appendChild(el); setTimeout(()=>el.classList.add("out"),2600); setTimeout(()=>el.remove(),3100) }
+ if(c.sound) hk2Beep(m.ok) }
+/* إظهار/إخفاء العناصر: التخطيط ملك لوحة التحكم — تنفذه وتحفظه وتدفعه لروابط البث */
+function hk2Ui(m){ const ws=[]; for(const l of S.layouts||[]) for(const w of l.widgets||[]) ws.push(w); const by=id=>ws.find(w=>w.id===id); let ch=false;
+ if(m.act==="w_cycle"){ const ids=(m.val||[]).filter(by); if(!ids.length) return; const cur=ids.findIndex(id=>by(id).visible!==false); const nx=ids[(cur+1)%ids.length]; for(const id of ids){ const v=id===nx; if(by(id).visible!==v){ by(id).visible=v; ch=true } } }
+ else { const w=by(m.val); if(!w) return; const v=m.act==="w_show"?true:m.act==="w_hide"?false:w.visible===false; if(w.visible!==v){ w.visible=v; ch=true } }
+ if(ch){ save(); pushLayout(); if(S.page==="studio"||S.page==="layers") renderPage(true) } }
+if(typeof receive==="function"){ const _recv272=receive; receive=function(m,applied){ if(m&&m.t==="hkres"){ hk2Toast(m); return } if(m&&m.t==="hkui"){ if(S.hkUiSeen!==m.pid){ S.hkUiSeen=m.pid; hk2Ui(m) } return } return _recv272(m,applied) } }
+
+/* ---------- صفحة السابثون: ثلاثة أزرار فقط + سجل التحكم ---------- */
+function sh2State(){ const s=R.C.subathon, c=shieldCfg(s); return {s,c,act:shieldActive(s,Date.now()+(typeof skew==="number"?skew:0))} }
+function sa2BarHTML(){ const {c,act}=sh2State(), n=hk2Set().keys.filter(b=>b.on).length;
+ return `<div class="sa2-bar"><button class="sa2-b" data-sa2="timer"><i>⏱</i><span><b>إعدادات المؤقت</b><small>المدة، القوانين، الحدود</small></span></button>
+ <button class="sa2-b ${c.on?"gold":""}" data-sa2="shield"><i>🛡️</i><span><b>حماية الوقت</b><small>${c.on?(act?"فعّالة الآن — ممنوع الإنقاص":`مفعّلة · آخر ${fmtDur(c.ms)}`):"متوقفة"}</small></span></button>
+ <button class="sa2-b" data-sa2="keys"><i>⌨️</i><span><b>اختصارات الكيبورد</b><small>${n?`${n} اختصار${hk2Cfg().enabled?"":" (معطّلة)"}`:"غير مضافة"}</small></span></button></div>
+ <details class="card sa2-log"><summary><b>سجل عمليات التحكم</b> <small class="mut">الاختصارات، الحماية، التعديلات اليدوية</small></summary><div data-sa2log>${sa2LogHTML()}</div></details>` }
+function sa2LogHTML(){ const s=R.C.subathon; const L=(R.logs||[]).filter(l=>l.subathonId===s.id&&(l.key||l.shielded||/^shield|^undo/.test(l.sa||"")||l.source==="manual"||l.source==="hotkey"||l.source==="undo")).slice(0,40);
+ if(!L.length) return `<p class="mut small">ما فيه عمليات بعد.</p>`;
+ const src=l=>l.source==="hotkey"?"اختصار":l.source==="manual"?"يدوي":l.source==="undo"?"تراجع":l.source==="system"?"النظام":l.source==="rule"?"تفاعل":l.source||"";
+ return `<table class="sa2-t"><tr><th>الوقت</th><th>العملية</th><th>المصدر</th><th>قبل</th><th>بعد</th></tr>${L.map(l=>`<tr class="${l.shielded?"sh":""}"><td>${new Date(l.at).toLocaleTimeString("ar-SA-u-nu-latn",{hour:"2-digit",minute:"2-digit",second:"2-digit"})}</td><td>${l.key?`<kbd>${esc(l.key)}</kbd> `:""}${esc(l.reason||"")}${l.deltaMs?` <b class="${l.deltaMs>0?"p":"n"}">${fmtDelta(l.deltaMs)}</b>`:""}</td><td>${src(l)}</td><td>${l.prevMs!=null?fmtClock(l.prevMs):"—"}</td><td>${l.remainingMs!=null?fmtClock(l.remainingMs):"—"}</td></tr>`).join("")}</table>` }
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-sa2]"); if(!b) return; e.stopImmediatePropagation(); const k=b.dataset.sa2;
+ if(k==="timer"){ const pg=document.getElementById("pg"); const el=[...pg.querySelectorAll("h3,summary,h2")].find(x=>/إعدادات|الإعداد|المدة/.test(x.textContent||"")&&!x.closest(".sa2-bar,.sa2-log")); if(el){ const d=el.closest("details"); if(d) d.open=true; el.scrollIntoView({behavior:"smooth",block:"start"}) } return }
+ if(k==="shield") return sh2Open(); if(k==="keys") return hk2Open() },true);
+
+/* ---------- نافذة حماية الوقت ---------- */
+const SH2_PRESETS=[[30000,"آخر 30 ثانية"],[60000,"آخر دقيقة"],[120000,"آخر دقيقتين"],[180000,"آخر 3 دقائق"],[300000,"آخر 5 دقائق"],[600000,"آخر 10 دقائق"],[900000,"آخر 15 دقيقة"]];
+function sh2Put(patch){ clockOp("subathon","config",{config:{shield:patch}}) }
+function sh2HTML(){ const {s,c,act}=sh2State(), o=c.ov, custom=!SH2_PRESETS.some(p=>p[0]===c.ms);
+ const chk=(k,t,d)=>`<label class="sh2-ck"><input type="checkbox" data-sh2c="${k}" ${c[k]?"checked":""}><span><b>${t}</b>${d?`<small>${d}</small>`:""}</span></label>`;
+ const snd=[...new Set([c.sound,...(()=>{ try{ return [...SC().fav,...SC().user.map(u=>"up:"+u.id),...((SNDX&&SNDX.items)||[]).slice(0,150).map(x=>x.src)] }catch(e){ return [] } })()].filter(Boolean))];
+ return `<div class="sh2"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">🛡️ حماية الدقائق الأخيرة</h3><button class="btn sm" data-close>✕</button></div>
+ <p class="mut small">لما يوصل المؤقت للمدة المحددة أو أقل، تتوقف كل عمليات إنقاص الوقت الناتجة عن الجمهور. الزيادة تبقى طبيعية، والعد التنازلي ما يتوقف، والهدايا والدونيشن تنحسب في الإحصائيات عادي — بس ما تنقص الوقت.</p>
+ <div class="sh2-main ${c.on?"on":""}"><label class="m71-sw"><input type="checkbox" data-sh2on ${c.on?"checked":""}><i></i></label><div><b>${c.on?"الحماية مفعّلة":"الحماية متوقفة"}</b><small class="mut">${c.on?(act?"المؤقت داخل مدة الحماية الآن":`تتفعل تلقائياً عند ${fmtClock(c.ms)}`):"شغّلها عشان تحمي آخر دقائق البث"}</small></div></div>
+ <h4>المدة</h4><div class="sh2-chips">${SH2_PRESETS.map(([ms,t])=>`<button class="${c.ms===ms?"on":""}" data-sh2ms="${ms}">${t}</button>`).join("")}<button class="${custom?"on":""}" data-sh2custom>مدة مخصصة</button></div>
+ <div class="sh2-cus ${custom?"":"hid"}"><input class="inp" type="number" min="1" step="1" value="${custom?Math.round(c.ms/(c.ms%60000?1000:60000)):10}" data-sh2n><select class="inp" data-sh2u><option value="1000" ${custom&&c.ms%60000?"selected":""}>ثانية</option><option value="60000" ${custom&&!(c.ms%60000)?"selected":""}>دقيقة</option><option value="3600000">ساعة</option></select><button class="btn sm pri" data-sh2set>تطبيق</button></div>
+ <details class="sh2-adv"><summary>تخصيص متقدم — من يمنع من الإنقاص</summary>
+  ${chk("gifts","منع الإنقاص الناتج عن الهدايا والكوينز")}${chk("donations","منع الإنقاص الناتج عن الدونيشن")}${chk("comments","منع الإنقاص الناتج عن أوامر الشات")}${chk("other","منع بقية إنقاصات الجمهور","التكبيس، المتابعة، المشاركة، الإجراءات التلقائية")}
+  ${chk("allowCreator","السماح بالإنقاص اليدوي لصانع المحتوى","الأزرار والاختصارات تنقص حتى داخل الحماية")}${chk("allowMods","السماح بالإنقاص للمشرفين","أوامر الشات من مشرفي البث")}${chk("allowOverride","السماح بتجاوز الحماية يدوياً","اختصار إنقاص مفعّل عليه «تجاوز الحماية»")}</details>
+ <h4>داخل البث</h4>
+ <label class="sh2-ck"><input type="checkbox" data-sh2ov="show" ${o.show?"checked":""}><span><b>إظهار حالة الحماية بجانب مؤقت السابثون</b><small>تظهر فقط وقت ما تكون الحماية فعّالة، وما تغطي الأرقام</small></span></label>
+ <div class="sh2-styles">${Object.entries(SH_STYLES).map(([k,n])=>`<button class="${o.style===k?"on":""}" data-sh2st="${k}"><div class="sh2-pv"><div class="shb on" data-st="${k}" data-anim="${esc(o.anim)}" style="position:static;translate:none;--shc:${esc(o.color)}">${shieldBadgeHTML({...o,style:k})}</div></div><small>${n}</small></button>`).join("")}</div>
+ <div class="sh2-grid"><label>الكتابة<input class="inp" data-sh2ovt="text" value="${esc(o.text)}" maxlength="40"></label><label>اللون<input type="color" data-sh2ovt="color" value="${esc(o.color)}"></label>
+  <label>الموقع<select class="inp" data-sh2ovt="pos">${[["right","زاوية يمين أعلى"],["left","زاوية يسار أعلى"],["top","أعلى المنتصف"],["bottom","أسفل المنتصف"]].map(([k,n])=>`<option value="${k}" ${o.pos===k?"selected":""}>${n}</option>`).join("")}</select></label>
+  <label>الحركة<select class="inp" data-sh2ovt="anim">${[["gold","لمعة ذهبية"],["silver","لمعة فضية"],["none","بدون حركة"]].map(([k,n])=>`<option value="${k}" ${o.anim===k?"selected":""}>${n}</option>`).join("")}</select></label>
+  <label>الحجم<input type="range" min=".6" max="2" step=".1" value="${o.size}" data-sh2ovt="size"></label>
+  <label>قوانين الإنقاص المعروضة<select class="inp" data-sh2rules>${[["lock","علامة قفل بجانبها"],["paused","عبارة «متوقف مؤقتاً»"],["hide","إخفاؤها مؤقتاً"],["rule","عرض قانون الحماية + قفل"]].map(([k,n])=>`<option value="${k}" ${c.rules===k?"selected":""}>${n}</option>`).join("")}</select></label>
+  <label>صوت عند تفعيل الحماية<span class="row" style="gap:6px"><select class="inp" data-sh2snd><option value="">بدون صوت</option>${snd.map(x=>`<option value="${esc(x)}" ${c.sound===x?"selected":""}>${esc((typeof sndInfo==="function"&&(sndInfo(x)||{}).name)||x)}</option>`).join("")}</select>${c.sound?`<button class="btn sm" data-sh2pv>▶</button>`:""}</span></label></div>
+ <p class="mut small">الصوت يشتغل مرة وحدة عند دخول المؤقت مدة الحماية، ما يتكرر كل ثانية. القوانين المتبدلة تتحدث تلقائياً بنفس الطريقة.</p></div>` }
+function sh2Open(){ try{ sndLoadIndex&&sndLoadIndex() }catch(e){} const m=modal(sh2HTML()); m.classList.add("sh2-modal"); S.sh2m=m }
+function sh2Render(){ const m=S.sh2m; if(m&&m.isConnected){ const box=m.querySelector(".mbox"); const op=m.querySelector(".sh2-adv")&&m.querySelector(".sh2-adv").open; box.innerHTML=sh2HTML(); if(op) box.querySelector(".sh2-adv").open=true } }
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-sh2ms],[data-sh2custom],[data-sh2set],[data-sh2st],[data-sh2pv]"); if(!b) return; e.stopImmediatePropagation(); const d=b.dataset;
+ if(d.sh2ms) sh2Put({ms:+d.sh2ms});
+ else if(d.hasOwnProperty("sh2custom")){ b.closest(".sh2").querySelector(".sh2-cus").classList.remove("hid"); return }
+ else if(d.hasOwnProperty("sh2set")){ const box=b.closest(".sh2-cus"), n=+box.querySelector("[data-sh2n]").value, u=+box.querySelector("[data-sh2u]").value; if(!(n>0)||!isFinite(n)) return toast("أدخل مدة صحيحة"); const ms=Math.round(n*u); if(ms>R.C.subathon.maxMs) return toast("المدة أكبر من الحد الأقصى للمؤقت"); sh2Put({ms}) }
+ else if(d.sh2st) sh2Put({ov:{style:d.sh2st}});
+ else if(d.hasOwnProperty("sh2pv")){ try{ sndPreview(shieldCfg(R.C.subathon).sound) }catch(_){} return }
+ setTimeout(sh2Render,60) },true);
+document.addEventListener("change",e=>{ const t=e.target, d=t.dataset||{}; let hit=true;
+ if(d.hasOwnProperty("sh2on")) clockOp("subathon","shield",{on:t.checked,source:"manual"});
+ else if(d.sh2c) sh2Put({[d.sh2c]:t.checked}); else if(d.sh2ov) sh2Put({ov:{[d.sh2ov]:t.checked}});
+ else if(d.sh2ovt) sh2Put({ov:{[d.sh2ovt]:t.type==="range"?+t.value:t.value}}); else if(d.hasOwnProperty("sh2rules")) sh2Put({rules:t.value}); else if(d.hasOwnProperty("sh2snd")) sh2Put({sound:t.value}); else hit=false;
+ if(hit) setTimeout(sh2Render,60) },true);
+
+/* ---------- B6O6 Smart Hotkeys ---------- */
+const HK2_ROWS=[["Escape","F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12"],["Backquote","1","2","3","4","5","6","7","8","9","0","Minus","Equal"],["Q","W","E","R","T","Y","U","I","O","P"],["A","S","D","F","G","H","J","K","L"],["Z","X","C","V","B","N","M"]];
+const HK2_NUM=[["Num7","Num8","Num9","NumAdd"],["Num4","Num5","Num6","NumSub"],["Num1","Num2","Num3","NumMul"],["Num0","NumDec","NumDiv","NumEnter"]];
+const hk2Short=k=>({Escape:"Esc",Backquote:"`",Minus:"-",Equal:"=",NumAdd:"+",NumSub:"−",NumMul:"×",NumDiv:"÷",NumDec:".",NumEnter:"⏎"})[k]||k.replace(/^Num/,"");
+function hk2KeyHTML(k){ const set=hk2Set(), bs=set.keys.filter(b=>b.on&&b.combo.split("+").pop()===k), plain=bs.find(b=>b.combo===k), mod=bs.filter(b=>b.combo!==k), A=plain&&HK_ACT[plain.act];
+ return `<button class="hk2-k ${plain?"set":""}" data-hk2k="${k}" style="${A?`--kc:${HK_CATS[A.cat].color}`:""}" title="${esc(plain?hkDesc(plain,hk2Names()):"زر فارغ — اضغط للتخصيص")}"><b>${esc(hk2Short(k))}</b>${plain?`<small>${esc(hk2Mini(plain))}</small>`:""}${mod.length?`<em>${mod.length}</em>`:""}</button>` }
+function hk2Mini(b){ const A=HK_ACT[b.act]; if(A.val==="dur") return (b.act==="sa_add"?"+":"−")+b.n+({s:"ث",m:"د",h:"س",d:"ي"})[b.unit]; return ({sa_pause:"⏸",sa_resume:"▶",sa_toggle:"⏯",sa_undo:"↩",sh_on:"🛡 ON",sh_off:"🛡 OFF",sh_toggle:"🛡",al_fire:"أليرت",al_skip:"تخطي",al_stop:"إيقاف",al_mute:"كتم",al_unmute:"صوت",al_replay:"إعادة",snd_play:"🔊",snd_stop:"🔇",w_show:"إظهار",w_hide:"إخفاء",w_toggle:"👁",w_cycle:"⇄",mu_toggle:"🎵⏯",mu_next:"🎵⏭",mu_up:"🎵+",mu_down:"🎵−",mu_mute:"🎵🔇"})[b.act]||"" }
+function hk2HTML(){ const c=hk2Cfg(), set=hk2Set(), conf=hkConflicts(set), D=hk2Desk(), names=hk2Names(), fail=new Map((S.hkFailed||[]).map(f=>[f.combo,f.why]));
+ return `<div class="hk2"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">⌨️ B6O6 Smart Hotkeys — اختصارات البث</h3><button class="btn sm" data-close>✕</button></div>
+ <div class="hk2-top"><label class="sh2-ck"><input type="checkbox" data-hk2opt="enabled" ${c.enabled?"checked":""}><span><b>الاختصارات ${c.enabled?"مفعّلة":"معطّلة مؤقتاً"}</b></span></label>
+  <label class="sh2-ck"><input type="checkbox" data-hk2opt="toast" ${c.toast?"checked":""}><span>إشعار صغير لي</span></label><label class="sh2-ck"><input type="checkbox" data-hk2opt="sound" ${c.sound?"checked":""}><span>صوت تأكيد خفيف</span></label>
+  <span class="hk2-sets"><select class="inp" data-hk2set>${c.sets.map(s=>`<option value="${esc(s.id)}" ${s.id===c.active?"selected":""}>${esc(s.name)}</option>`).join("")}</select><button class="btn sm" data-hk2a="newset">+ مجموعة</button><button class="btn sm" data-hk2a="rename">إعادة تسمية</button>${c.sets.length>1?`<button class="btn sm" data-hk2a="delset">حذف المجموعة</button>`:""}<button class="btn sm" data-hk2a="export">تصدير</button><button class="btn sm" data-hk2a="import">استيراد</button></span></div>
+ <div class="hk2-desk ${D?"on":""}">${D?`✅ تطبيق ويندوز متصل — الاختصارات تعمل أثناء اللعب وOBS وTikTok LIVE Studio حتى لو المنصة بالخلفية.${(S.hkFailed||[]).length?` <b>${S.hkFailed.length} اختصار ما تسجّل</b> (مستخدم من ويندوز أو برنامج ثاني).`:""} <label class="sh2-ck" style="display:inline-flex"><input type="checkbox" data-hk2auto ${D.state&&D.state.hk&&D.state.hk.autostart?"checked":""}><span>التشغيل مع ويندوز</span></label>`
+  :`ℹ️ في المتصفح تعمل الاختصارات لما تكون نافذة المنصة نشطة فقط (قيود المتصفحات). عشان تشتغل أثناء اللعب، استخدم تطبيق بطوط ستريم لويندوز (B6O6 Hotkey Companion) — يظهر بجانب ساعة ويندوز ويسجّل الاختصارات كاختصارات عامة بدون أي حقن في الألعاب. <a href="https://github.com/ssbtotss-netizen/arsh-live/releases/latest" target="_blank" rel="noopener">تحميل التطبيق</a>`}</div>
+ <div class="hk2-board"><div class="hk2-main">${HK2_ROWS.map(r=>`<div class="hk2-row">${r.map(hk2KeyHTML).join("")}</div>`).join("")}</div><div class="hk2-num"><small class="mut">Numpad</small>${HK2_NUM.map(r=>`<div class="hk2-row">${r.map(hk2KeyHTML).join("")}</div>`).join("")}</div></div>
+ <div class="hk2-legend">${Object.values(HK_CATS).map(x=>`<span><i style="background:${x.color}"></i>${x.label}</span>`).join("")}</div>
+ <div class="row" style="justify-content:space-between;align-items:center;margin-top:14px"><b>اختصاراتي (${set.keys.length})</b><button class="btn pri" data-hk2a="add">+ إضافة اختصار</button></div>
+ <div class="hk2-list">${set.keys.length?set.keys.map(b=>{ const A=HK_ACT[b.act], w=hkWarn(b.combo); return `<div class="hk2-r ${b.on?"":"off"} ${conf.has(b.id)?"conf":""}" style="--kc:${HK_CATS[A.cat].color}"><kbd>${esc(hkLabel(b.combo))}</kbd><span class="hk2-d"><b>${esc(hkDesc(b,names))}</b>${conf.has(b.id)?`<small class="bad">⚠️ نفس الزر مستخدم لوظيفة ثانية</small>`:fail.has(b.combo)?`<small class="bad">⚠️ ${esc(fail.get(b.combo))}</small>`:w?`<small class="${w.level}">${esc(w.text)}</small>`:""}${b.repeat?`<small>يتكرر مع استمرار الضغط</small>`:""}</span>
+  <label class="m71-sw"><input type="checkbox" data-hk2on="${b.id}" ${b.on?"checked":""}><i></i></label><button class="btn sm" data-hk2try="${b.id}">تجربة</button><button class="btn sm" data-hk2ed="${b.id}">تعديل</button><button class="btn sm dng" data-hk2del="${b.id}">حذف</button></div>` }).join(""):`<p class="mut small">ما أضفت اختصارات. اضغط «إضافة اختصار» أو أي زر في اللوحة فوق.</p>`}</div>
+ <details class="sh2-adv"><summary>اقتراح جاهز (F1–F10)</summary><p class="mut small">يضيف الأمثلة: F1 +5 دقائق، F2 +40 دقيقة، F3 −5 دقائق، F4 +ساعة، F5 −دقيقة، F6 إيقاف، F7 استكمال، F8 تشغيل الحماية، F9 إيقاف الحماية، F10 تراجع. الأزرار المستخدمة عندك ما تتغير.</p><button class="btn sm" data-hk2a="preset">إضافة الاقتراح</button></details></div>` }
+function hk2Open(){ try{ sndLoadIndex&&sndLoadIndex() }catch(e){} const m=modal(hk2HTML()); m.classList.add("hk2-modal"); S.hk2m=m }
+function hk2Render(){ const m=S.hk2m; if(m&&m.isConnected) m.querySelector(".mbox").innerHTML=hk2HTML() }
+function hk2Mut(fn,msg){ const c=hk2Cfg(); const s=c.sets.find(x=>x.id===c.active); fn(c,s); hk2Save(c,msg); hk2Render(); if(S.page==="subathon") renderPage(true) }
+/* محرر الاختصار: 1) اضغط الزر 2) الوظيفة 3) القيمة */
+function hk2Edit(id,combo){ const cur=id?hk2Set().keys.find(b=>b.id===id):null; const E=S.hk2e={id:id||"",b:hkBinding(cur||{combo:combo||"",act:"sa_add",n:5,unit:"m"})}; if(!cur&&!combo) E.b.combo="";
+ const m=modal(`<div class="hk2e"></div>`); m.classList.add("hk2e-modal"); S.hk2em=m; hk2EditRender(); if(!E.b.combo) hk2Capture() }
+function hk2EditHTML(){ const E=S.hk2e, b=E.b, A=HK_ACT[b.act], w=b.combo&&hkWarn(b.combo), dup=b.combo&&hk2Set().keys.find(x=>x.combo===b.combo&&x.id!==E.id&&x.on), names=hk2Names();
+ const lay=[]; for(const l of S.layouts||[]) for(const x of l.widgets||[]) lay.push([x.id,(x.name||(TYPES[x.type]||{}).label||x.type)+(S.layouts.length>1?` — ${l.name||""}`:"")]);
+ const trig=(typeof v21Lib==="function"?v21Lib().trig:[]).filter(t=>t.alertId);
+ const snd=[...new Set([b.act==="snd_play"?b.val:"",...(()=>{ try{ return [...SC().fav,...SC().user.map(u=>"up:"+u.id),...((SNDX&&SNDX.items)||[]).slice(0,200).map(x=>x.src)] }catch(e){ return [] } })()].filter(Boolean))];
+ let val="";
+ if(A.val==="dur") val=`<div class="row" style="gap:8px"><input class="inp" type="number" min="0.001" step="any" value="${b.n}" data-hk2f="n" style="max-width:120px"><select class="inp" data-hk2f="unit" style="max-width:140px">${Object.entries(HK_UNITS).map(([k,[,n]])=>`<option value="${k}" ${b.unit===k?"selected":""}>${n}</option>`).join("")}</select></div>${b.act==="sa_sub"?`<label class="sh2-ck"><input type="checkbox" data-hk2f="override" ${b.override?"checked":""}><span><b>تجاوز حماية الوقت</b><small>يشتغل فقط إذا سمحت بالتجاوز في إعدادات الحماية</small></span></label>`:""}`;
+ else if(A.val==="alert") val=trig.length?`<select class="inp" data-hk2f="val"><option value="">اختر الأليرت</option>${trig.map(t=>`<option value="${t.id}" ${b.val===t.id?"selected":""}>${esc(names[t.id]||t.id)}</option>`).join("")}</select><small class="mut">يشتغل كتجربة — ما يُحتسب دعماً ولا يزيد الوقت.</small>`:`<p class="mut small">ما عندك أليرتات مفعّلة.</p>`;
+ else if(A.val==="sound") val=`<select class="inp" data-hk2f="val"><option value="">اختر الصوت</option>${snd.map(x=>`<option value="${esc(x)}" ${b.val===x?"selected":""}>${esc((typeof sndInfo==="function"&&(sndInfo(x)||{}).name)||x)}</option>`).join("")}</select>`;
+ else if(A.val==="widget") val=`<select class="inp" data-hk2f="val"><option value="">اختر العنصر</option>${lay.map(([i,n])=>`<option value="${esc(i)}" ${b.val===i?"selected":""}>${esc(n)}</option>`).join("")}</select>`;
+ else if(A.val==="widgets") val=`<div class="hk2-ws">${lay.map(([i,n])=>`<label class="sh2-ck"><input type="checkbox" data-hk2w="${esc(i)}" ${(b.val||[]).includes(i)?"checked":""}><span>${esc(n)}</span></label>`).join("")}</div><small class="mut">كل ضغطة تُظهر العنصر التالي وتخفي البقية.</small>`;
+ return `<div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">${E.id?"تعديل اختصار":"إضافة اختصار"}</h3><button class="btn sm" data-hk2x>✕</button></div>
+ <div class="hk2e-step"><span>1</span><div><b>اضغط الزر اللي تبي تخصصه</b><button class="hk2e-cap ${S.hkCapture?"rec":""}" data-hk2cap>${S.hkCapture?"اضغط الآن… (Esc للإلغاء)":b.combo?`<kbd>${esc(hkLabel(b.combo))}</kbd> <small>تغيير</small>`:"اضغط هنا ثم الزر"}</button>
+  ${dup?`<small class="bad">⚠️ الزر مستخدم لـ «${esc(hkDesc(dup,names))}» — الحفظ يوقف القديم</small>`:w?`<small class="${w.level}">${esc(w.text)}</small>`:""}<small class="mut">يدعم F1–F24، الأرقام، Numpad، الحروف، Ctrl / Alt / Shift ومجموعاتها، وأزرار الماوس الجانبية.</small></div></div>
+ <div class="hk2e-step"><span>2</span><div><b>اختر الوظيفة</b><select class="inp" data-hk2f="act">${Object.entries(HK_CATS).map(([k,cat])=>`<optgroup label="${cat.label}">${HK_ACTS.filter(a=>a[2]===k).map(a=>`<option value="${a[0]}" ${b.act===a[0]?"selected":""}>${a[1]}</option>`).join("")}</optgroup>`).join("")}</select></div></div>
+ ${A.val!=="none"?`<div class="hk2e-step"><span>3</span><div><b>${A.val==="dur"?"حدد المدة":"حدد القيمة"}</b>${val}</div></div>`:""}
+ <label class="sh2-ck"><input type="checkbox" data-hk2f="repeat" ${b.repeat?"checked":""}><span><b>تكرار الأمر مع استمرار الضغط</b><small>بدونها: الضغطة الطويلة = أمر واحد</small></span></label>
+ <div class="row" style="justify-content:flex-end;gap:8px;margin-top:10px"><button class="btn" data-hk2x>إلغاء</button><button class="btn pri" data-hk2save>حفظ</button></div>` }
+function hk2EditRender(){ const m=S.hk2em; if(m&&m.isConnected) m.querySelector(".hk2e").innerHTML=hk2EditHTML() }
+function hk2Capture(){ S.hkCapture=true; hk2EditRender();
+ const done=()=>{ S.hkCapture=false; document.removeEventListener("keydown",kd,true); document.removeEventListener("mousedown",md,true); hk2EditRender() };
+ const kd=e=>{ e.preventDefault(); e.stopImmediatePropagation(); if(e.key==="Escape"&&!e.ctrlKey&&!e.altKey&&!e.shiftKey) return done(); if(["Control","Alt","Shift","Meta"].includes(e.key)) return; const c=hkFromEvent(e); if(!c) return toast("هذا الزر غير مدعوم"); S.hk2e.b.combo=c; done() };
+ const md=e=>{ if(e.button!==3&&e.button!==4) return; e.preventDefault(); e.stopImmediatePropagation(); const c=hkFromEvent(e); if(c){ S.hk2e.b.combo=c; done() } };
+ document.addEventListener("keydown",kd,true); document.addEventListener("mousedown",md,true) }
+function hk2EditSave(){ const E=S.hk2e, b=hkBinding(E.b), A=HK_ACT[b.act];
+ if(!b.combo) return toast("اضغط الزر أولاً"); const w=hkWarn(b.combo); if(w&&w.level==="bad") return toast(w.text);
+ if(A.val==="dur"&&!(hkMs(b)>0)) return toast("أدخل مدة صحيحة أكبر من صفر"); if(A.val==="dur"&&hkMs(b)>R.C.subathon.maxMs) return toast("المدة أكبر من الحد الأقصى للمؤقت ("+fmtDur(R.C.subathon.maxMs)+")");
+ if(["alert","sound","widget"].includes(A.val)&&!b.val) return toast("حدد القيمة"); if(A.val==="widgets"&&(b.val||[]).length<2) return toast("اختر عنصرين أو أكثر للتبديل");
+ hk2Mut((c,s)=>{ for(const x of s.keys) if(x.combo===b.combo&&x.id!==E.id) x.on=false; const i=s.keys.findIndex(x=>x.id===E.id); if(i>=0) s.keys[i]={...b,id:E.id}; else s.keys.push(b) },"تم حفظ الاختصار "+hkLabel(b.combo)); S.hk2em&&S.hk2em.remove() }
+const HK2_PRESET=[["F1","sa_add",5,"m"],["F2","sa_add",40,"m"],["F3","sa_sub",5,"m"],["F4","sa_add",1,"h"],["F5","sa_sub",1,"m"],["F6","sa_pause"],["F7","sa_resume"],["F8","sh_on"],["F9","sh_off"],["F10","sa_undo"]];
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-hk2k],[data-hk2a],[data-hk2ed],[data-hk2del],[data-hk2try],[data-hk2cap],[data-hk2save],[data-hk2x]"); if(!b) return; e.stopImmediatePropagation(); const d=b.dataset;
+ if(d.hk2k){ const bs=hk2Set().keys.filter(x=>x.combo===d.hk2k); return hk2Edit(bs[0]&&bs[0].id,d.hk2k) }
+ if(d.hk2ed) return hk2Edit(d.hk2ed); if(d.hk2del) return hk2Mut((c,s)=>{ s.keys=s.keys.filter(x=>x.id!==d.hk2del) },"تم حذف الاختصار");
+ if(d.hk2try){ const x=hk2Set().keys.find(k=>k.id===d.hk2try); if(x){ if(!hk2Cfg().enabled) return toast("الاختصارات معطّلة"); hk2Fire(x.combo,false,"test") } return }
+ if(d.hasOwnProperty("hk2cap")) return hk2Capture(); if(d.hasOwnProperty("hk2save")) return hk2EditSave(); if(d.hasOwnProperty("hk2x")){ S.hkCapture=false; return S.hk2em&&S.hk2em.remove() }
+ const a=d.hk2a;
+ if(a==="add") return hk2Edit();
+ if(a==="newset"){ const n=prompt("اسم المجموعة الجديدة","مجموعة اللعب"); if(!n) return; return hk2Mut(c=>{ const id="set"+Date.now().toString(36); c.sets.push({id,name:n.slice(0,30),keys:[]}); c.active=id },"تم إنشاء المجموعة") }
+ if(a==="rename"){ const n=prompt("اسم المجموعة",hk2Set().name); if(n) hk2Mut((c,s)=>{ s.name=n.slice(0,30) }); return }
+ if(a==="delset"){ if(!confirm("حذف المجموعة «"+hk2Set().name+"» واختصاراتها؟")) return; return hk2Mut(c=>{ c.sets=c.sets.filter(s=>s.id!==c.active); c.active=c.sets[0].id },"تم حذف المجموعة") }
+ if(a==="export"){ const t=hkExport(hk2Set()); try{ navigator.clipboard.writeText(t); toast("تم نسخ المجموعة — الصقها عند الاستيراد") }catch(_){ prompt("انسخ النص",t) } return }
+ if(a==="import"){ const t=prompt("الصق نص مجموعة الاختصارات"); if(!t) return; const s=hkImport(t); if(!s) return toast("النص غير صالح"); return hk2Mut(c=>{ c.sets.push(s); c.active=s.id },"تم استيراد «"+s.name+"» ("+s.keys.length+")") }
+ if(a==="preset") return hk2Mut((c,s)=>{ const used=new Set(s.keys.map(x=>x.combo)); for(const [k,act,n,unit] of HK2_PRESET) if(!used.has(k)) s.keys.push(hkBinding({combo:k,act,n,unit})) },"تمت إضافة الاقتراح") },true);
+document.addEventListener("change",e=>{ const t=e.target, d=t.dataset||{};
+ if(d.hk2opt) return hk2Mut(c=>{ c[d.hk2opt]=t.checked }); if(d.hasOwnProperty("hk2set")) return hk2Mut(c=>{ c.active=t.value },"المجموعة النشطة: "+t.selectedOptions[0].textContent);
+ if(d.hk2on) return hk2Mut((c,s)=>{ const x=s.keys.find(k=>k.id===d.hk2on); if(x) x.on=t.checked });
+ if(d.hasOwnProperty("hk2auto")){ const D=hk2Desk(); if(D&&D.autostart) D.autostart(t.checked); return }
+ if(d.hk2f&&S.hk2e){ const b=S.hk2e.b; if(t.type==="checkbox") b[d.hk2f]=t.checked; else if(d.hk2f==="n") b.n=+t.value; else b[d.hk2f]=t.value; if(d.hk2f==="act"){ const A=HK_ACT[b.act]; b.val=A.val==="widgets"?[]:""; if(A.val==="dur"&&!(b.n>0)){ b.n=5; b.unit="m" } } return hk2EditRender() }
+ if(d.hk2w&&S.hk2e){ const v=new Set(S.hk2e.b.val||[]); t.checked?v.add(d.hk2w):v.delete(d.hk2w); S.hk2e.b.val=[...v] } },true);
+
+/* ---------- التركيب: صفحة السابثون + زر في الإعدادات والاستوديو ---------- */
+const _renderPage272=renderPage; renderPage=function(soft){ _renderPage272(soft); const pg=document.getElementById("pg"); if(!pg) return;
+ if(S.page==="subathon"&&!pg.querySelector(".sa2-bar")){ const h=pg.querySelector(".t71-row")||pg.querySelector(".top"); const html=sa2BarHTML(); h?h.insertAdjacentHTML("afterend",html):pg.insertAdjacentHTML("afterbegin",html) }
+ if((S.page==="settings"||S.page==="studio")&&!pg.querySelector("[data-sa2='keys']")){ const h=pg.querySelector(".t71-row")||pg.querySelector(".top"); const html=`<div class="sa2-mini"><button class="btn sm" data-sa2="keys">⌨️ الاختصارات</button>${S.page==="studio"?`<button class="btn sm" data-sa2="shield">🛡️ حماية الوقت</button>`:""}</div>`; h?h.insertAdjacentHTML("afterend",html):pg.insertAdjacentHTML("afterbegin",html) } };
+setInterval(()=>{ if(S.page!=="subathon") return; const pg=document.getElementById("pg"); const bar=pg&&pg.querySelector(".sa2-bar"); if(!bar) return; const n=document.createElement("div"); n.innerHTML=sa2BarHTML(); const nb=n.querySelector(".sa2-bar"); if(nb&&nb.innerHTML!==bar.innerHTML) bar.innerHTML=nb.innerHTML; const lg=pg.querySelector("[data-sa2log]"); if(lg){ const h=sa2LogHTML(); if(lg.innerHTML!==h) lg.innerHTML=h } },1500);
+(function(){ const st=document.createElement("style"); st.id="v272-css"; st.textContent=(typeof SHIELD_CSS==="string"?SHIELD_CSS:"")+`
+.sa2-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:0 0 14px}@media(max-width:760px){.sa2-bar{grid-template-columns:1fr}}
+.sa2-b{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:14px;border:1px solid var(--line,#ffffff1a);background:var(--card,#0b111e);color:inherit;cursor:pointer;text-align:start}.sa2-b:hover{border-color:#3d7bff77}
+.sa2-b i{font-style:normal;font-size:22px;width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:#ffffff0d}.sa2-b span{display:flex;flex-direction:column;gap:2px}.sa2-b small{color:var(--mut,#8c97b2);font-size:12.5px}
+.sa2-b.gold{border-color:#e9b94977;background:linear-gradient(135deg,#2a210a,#0b111e)}.sa2-b.gold small{color:#f5d98b}
+.sa2-log{margin-bottom:14px}.sa2-log summary{cursor:pointer;padding:4px 0}.sa2-t{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.sa2-t th,.sa2-t td{padding:6px 8px;border-bottom:1px solid #ffffff10;text-align:start}.sa2-t th{color:var(--mut,#8c97b2);font-weight:500}.sa2-t tr.sh td{color:#f5d98b}.sa2-t b.p{color:#4ade80}.sa2-t b.n{color:#f87171}
+kbd{font:600 12px/1 ui-monospace,monospace;padding:3px 7px;border-radius:6px;background:#ffffff14;border:1px solid #ffffff26;direction:ltr;display:inline-block}
+.sa2-mini{display:flex;gap:8px;margin:0 0 12px}
+.sh2-modal .mbox,.hk2-modal .mbox{max-width:860px;width:94vw;max-height:90vh;overflow:auto}.hk2e-modal .mbox{max-width:560px;width:94vw}
+.sh2,.hk2,.hk2e{display:flex;flex-direction:column;gap:12px}.sh2 h4{margin:8px 0 0;font-size:15px}
+.sh2-main{display:flex;align-items:center;gap:14px;padding:14px;border-radius:14px;border:1px solid #ffffff1a;background:#ffffff06}.sh2-main.on{border-color:#e9b94988;background:linear-gradient(135deg,#2a210a,#0b111e)}.sh2-main div{display:flex;flex-direction:column}
+.sh2-chips{display:flex;gap:6px;flex-wrap:wrap}.sh2-chips button,.sh2-styles>button{padding:8px 13px;border-radius:999px;border:1px solid #ffffff22;background:#ffffff08;color:inherit;cursor:pointer;font-size:13.5px}.sh2-chips button.on{background:#e9b949;color:#1a1405;border-color:#e9b949;font-weight:700}
+.sh2-cus{display:flex;gap:8px}.sh2-cus.hid{display:none}.sh2-cus .inp{max-width:140px}
+.sh2-ck{display:flex;gap:10px;align-items:flex-start;padding:6px 0;cursor:pointer}.sh2-ck span{display:flex;flex-direction:column;gap:2px}.sh2-ck small{color:var(--mut,#8c97b2);font-size:12.5px}
+.sh2-adv{border:1px solid #ffffff14;border-radius:12px;padding:8px 12px}.sh2-adv summary{cursor:pointer;color:#a9c3ff}
+.sh2-styles{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}@media(max-width:700px){.sh2-styles{grid-template-columns:repeat(2,1fr)}}.sh2-styles>button{border-radius:12px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px}.sh2-styles>button.on{border-color:#e9b949;background:#e9b94914}
+.sh2-pv{height:44px;display:grid;place-items:center;font-size:13px}.sh2-pv .shb{font-size:13px}
+.sh2-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px 16px}.sh2-grid label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--mut,#8c97b2)}@media(max-width:700px){.sh2-grid{grid-template-columns:1fr}}
+.hk2-top{display:flex;gap:14px;flex-wrap:wrap;align-items:center}.hk2-sets{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-inline-start:auto}.hk2-sets .inp{width:auto}
+.hk2-desk{padding:10px 14px;border-radius:12px;background:#3d7bff12;border:1px solid #3d7bff44;font-size:13.5px;line-height:1.7}.hk2-desk.on{background:#22c55e12;border-color:#22c55e55}.hk2-desk a{color:#9bb8ff}
+.hk2-board{display:flex;gap:16px;direction:ltr;overflow:auto;padding:12px;border-radius:14px;background:#05070d;border:1px solid #ffffff14}.hk2-main,.hk2-num{display:flex;flex-direction:column;gap:5px}.hk2-num{padding-left:14px;border-left:1px solid #ffffff14}
+.hk2-row{display:flex;gap:5px}.hk2-row:nth-child(3){padding-left:18px}.hk2-row:nth-child(4){padding-left:28px}.hk2-row:nth-child(5){padding-left:44px}.hk2-num .hk2-row{padding-left:0!important}
+.hk2-k{position:relative;width:46px;height:46px;border-radius:8px;border:1px solid #ffffff1f;background:linear-gradient(180deg,#151c2c,#0c111d);color:#c9d2e6;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;box-shadow:0 2px 0 #00000080;padding:2px}
+.hk2-k b{font-size:12.5px}.hk2-k small{font-size:9.5px;line-height:1.1;max-width:100%;overflow:hidden;white-space:nowrap;direction:ltr;unicode-bidi:isolate}.hk2-k:hover{border-color:#ffffff55}
+.hk2-k.set{border-color:var(--kc);background:linear-gradient(180deg,color-mix(in srgb,var(--kc) 38%,#0c111d),#0c111d);color:#fff;box-shadow:0 0 12px -4px var(--kc),0 2px 0 #00000080}
+.hk2-k em{position:absolute;top:2px;right:3px;font-style:normal;font-size:9px;background:#a855f7;color:#fff;border-radius:6px;padding:0 4px}
+.hk2-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--mut,#8c97b2)}.hk2-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:5px;vertical-align:-1px}
+.hk2-list{display:flex;flex-direction:column;gap:6px}.hk2-r{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;background:#ffffff06;border:1px solid #ffffff12;border-inline-start:3px solid var(--kc)}.hk2-r.off{opacity:.5}.hk2-r.conf{border-color:#ef4444}
+.hk2-r kbd{min-width:70px;text-align:center}.hk2-d{flex:1;display:flex;flex-direction:column;gap:2px}.hk2-d small{font-size:12px;color:var(--mut,#8c97b2)}small.bad{color:#f87171!important}small.warn{color:#fbbf24!important}small.info{color:#93c5fd!important}
+.hk2e-step{display:flex;gap:12px;align-items:flex-start}.hk2e-step>span{flex:none;width:28px;height:28px;border-radius:50%;background:#3d7bff;color:#fff;display:grid;place-items:center;font-weight:700}.hk2e-step>div{flex:1;display:flex;flex-direction:column;gap:6px}
+.hk2e-cap{padding:14px;border-radius:12px;border:2px dashed #ffffff33;background:#ffffff06;color:inherit;cursor:pointer;font-size:14px}.hk2e-cap.rec{border-color:#ef4444;color:#fca5a5;animation:hk2rec 1s infinite}@keyframes hk2rec{50%{border-color:#ef444455}}.hk2e-cap kbd{font-size:16px;padding:6px 12px}
+.hk2-ws{display:grid;grid-template-columns:1fr 1fr;gap:0 10px;max-height:200px;overflow:auto}
+#hk2-toasts{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:9999;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+.hk2-t{display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:12px;background:#0b111ef2;border:1px solid #22c55e88;color:#fff;font-size:14px;box-shadow:0 10px 30px #000a;transition:opacity .4s,transform .4s}.hk2-t.no{border-color:#e9b949aa}.hk2-t.out{opacity:0;transform:translateY(-8px)}
 `; document.head.appendChild(st) })();
 
 

@@ -17,6 +17,7 @@ import { alCfg, alFill, alNewState, alertsOnEvent, alertsOnLogs, alertsOnLive, a
 import { giftStreak, glogPush } from "./giftstreak.js";
 import { modState, modApply, modPin, modCheck, modAutoState, modAutoCfg, modKey } from "./chatmod.js";
 import { chatMsgOf } from "./chat.js";
+import { hkCfg, hkFind, hkMs, hkDesc, HK_ACT } from "./hotkeys.js";
 import { sndCfg, sndNewState, sndOnEvent, sndOnLogs, sndSessionReset, sndManual, SND_EVENTS, sndRef } from "./sounds.js";
 import { dgFxOnDonation } from "./dgoalcore.js";
 import { liveState, sessDecide, sessOpen, sessClose, sessPublic, okStart, sessStats } from "./session.js";
@@ -107,7 +108,9 @@ function roomDgFx(R,now,out){ try{ const DC=(R.botCtx||{}).donCfg; if(!DC||!Arra
    if(f.fx.soundId) out.push({t:"snd",items:[{id:"dg:"+f.goalId+":"+f.m+":"+now,rule:"dg:"+f.goalId,ev:"goal",s:sndRef({src:f.fx.soundId,vol:100}),prio:50,at:now,merged:0,test:false,low:false}]}) } }catch(e){} }
 function roomSounds(R,ev,logs,now,out){ const c0=roomSoundCfg(R), c=c0&&c0.on?c0:null; R.SND=R.SND||sndNewState(); if(!c&&!(logs&&logs.length)) return; try{
   const ac=roomAlertCfg(R), ctx={totalLikes:R.D&&R.D.tot?R.D.tot.likes:0,goals:roomSoundGoals(R),explore:!!R.explore,rates:ac&&ac.don&&ac.don.rates};
-  const items=[...(ev&&c?sndOnEvent(c,R.SND,ev,now,ctx):[]),...sndOnLogs(c,R.SND,logs||[],now,{rules:R.C&&R.C.subathon&&R.C.subathon.rules&&R.C.subathon.rules.list,soundsOff:R.C&&R.C.subathon&&R.C.subathon.soundsOff})]; if(items.length) out.push({t:"snd",items}) }catch(e){} }
+  const items=[...(ev&&c?sndOnEvent(c,R.SND,ev,now,ctx):[]),...sndOnLogs(c,R.SND,logs||[],now,{rules:R.C&&R.C.subathon&&R.C.subathon.rules&&R.C.subathon.rules.list,soundsOff:R.C&&R.C.subathon&&R.C.subathon.soundsOff})];
+  { const sa=R.C&&R.C.subathon, sh=sa&&sa.shield; const hit=(logs||[]).find(l=>l.sa==="shield_on"||l.sa==="shield_enable"); if(hit&&sh&&sh.sound&&!sa.soundsOff&&sndRef({src:sh.sound}).src) items.push({id:"shield:"+hit.seq,rule:"shield",ev:"shield",s:sndRef({src:sh.sound,vol:100}),prio:60,at:now,merged:0,test:false,low:false}) } // صوت الحماية مرة واحدة عند الدخول فقط
+  if(items.length) out.push({t:"snd",items}) }catch(e){} }
 function roomAlerts(R,ev,logs,now,out){ const c=roomAlertCfg(R); if(!c) return; try{ const items=[...(ev?alertsOnEvent(c,R.AL,ev,now,{totalLikes:R.D&&R.D.tot?R.D.tot.likes:0}):[]),...alertsOnLogs(c,R.AL,logs||[],now)]; if(!items.length) return; out.push({t:"alert",items});
   // القارئ الصوتي (اختياري لكل قاعدة): يمر عبر مركز البوتات — مفتاح خدمة الصوت يبقى على الخادم
   const say=items.map(it=>{ const r=c.rules.find(x=>x.id===it.ruleId); if(!r||!r.over.tts||!r.over.ttsText) return null; const text=alFill(r.over.ttsText,it.vars).slice(0,200); return text?{id:"al_tts_"+it.id,kind:"reply",bot:"alerts",text,speech:text,show:false,say:true,user:{name:it.vars.display_name||""},at:now,test:!!it.test}:null }).filter(Boolean); if(say.length) out.push({t:"bot",items:say}) }catch(e){} }
@@ -165,6 +168,40 @@ function roomActions(R,ev,now,out){ const rules=R.botCfg&&R.botCfg.actions; if(!
   const bad=f.actions.filter(a=>a.ok===false); actLog(R.ACT,now,f.rule,f.ev,f.actions,!bad.length,bad.map(a=>a.t+": "+(a.why||"فشل")).join(" · ")) }
  out.push({t:"actlog",log:R.ACT.log.slice(0,30)}) }
 export function roomBots(R,cfg,ctx){ R.botCfg=cfg||null; R.botCtx=ctx||{}; R.B=R.B||newBotState() }
+
+/** V27.2 — تنفيذ اختصار على الخادم (تسلسلي داخل الغرفة: لا تعارض مع الدعم المتزامن).
+   m={combo,pid,at,rep}: at بتوقيت الخادم التقديري — أمر قديم بعد انقطاع لا يُنفَّذ. */
+export function roomHotkey(R,m,now){
+ const cfg=hkCfg(R.botCfg&&R.botCfg.hotkeys), combo=String(m.combo||"").slice(0,40), pid=String(m.pid||"").slice(0,40);
+ const res=(ok,msg,x)=>({out:[{t:"hkres",ok,msg,combo,pid,at:now,...(x||{})}],logs:[]});
+ if(!cfg.enabled) return res(false,"الاختصارات معطّلة مؤقتاً");
+ const at=+m.at||0; if(!at||Math.abs(now-at)>6000) return res(false,"تم تجاهل أمر قديم وصل بعد انقطاع الاتصال",{stale:1});
+ R.HKP=R.HKP||[]; if(pid&&R.HKP.includes(pid)) return {out:[],logs:[]}; if(pid){ R.HKP.push(pid); if(R.HKP.length>300) R.HKP.shift() }
+ const b=hkFind(cfg,combo); if(!b) return res(false,"لا يوجد اختصار مفعّل لهذا الزر");
+ R.HKL=R.HKL||{}; const last=R.HKL[b.id]||0; R.HKL[b.id]=now;
+ if(!b.repeat&&(m.rep||now-last<200)) return {out:[],logs:[]}; // استمرار الضغط لا يكرر الأمر إلا إذا فعّل التكرار
+ const A=HK_ACT[b.act], s=R.C.subathon, op=(target,o)=>roomClockOp(R,{target,...o},now), msgOf=d=>`${combo} — ${d}`;
+ const saOp=(o,okMsg)=>{ const r=op("subathon",{...o,source:"hotkey",key:combo}); const l=r.logs.find(x=>x.deltaMs||x.sa||x.shielded); r.out.push({t:"hkres",ok:!!l,msg:l?(l.shielded&&!l.deltaMs?"🛡️ الوقت محمي — لم يتم الإنقاص":okMsg(l)):"لم يتغير شيء (المؤقت غير شغّال؟)",combo,pid,at:now,act:b.act}); return r };
+ switch(b.act){
+  case "sa_add": case "sa_sub": { const ms=hkMs(b)*(b.act==="sa_sub"?-1:1); if(!ms) return res(false,"مدة غير صالحة");
+   return saOp({op:"add",ms,override:!!b.override,reason:msgOf(hkDesc(b))},l=>`${hkDesc(b)} — ${l.shielded?"توقف عند حد الحماية":b.act==="sa_add"?"تمت إضافة الوقت بنجاح":"تم إنقاص الوقت"}`) }
+  case "sa_pause": return saOp({op:"pause"},()=>"⏸ تم إيقاف المؤقت مؤقتاً");
+  case "sa_resume": return saOp({op:"resume"},()=>"▶ تم استكمال المؤقت");
+  case "sa_toggle": return saOp({op:s.status==="running"?"pause":"resume"},()=>s.status==="running"?"▶ تم استكمال المؤقت":"⏸ تم إيقاف المؤقت مؤقتاً");
+  case "sa_undo": return saOp({op:"undo"},l=>l.sa==="undo_none"?"لا يوجد تعديل يدوي للتراجع عنه":"↩ تم التراجع عن آخر تعديل يدوي");
+  case "sh_on": case "sh_off": case "sh_toggle": return saOp({op:"shield",on:b.act==="sh_toggle"?null:b.act==="sh_on"},l=>l.sa==="shield_enable"?"🛡️ تم تفعيل حماية الوقت":"تم إيقاف حماية الوقت");
+  case "al_fire": { const r=op("alerts",{op:"trigtest",id:b.val}); r.out.push({t:"hkres",ok:r.out.some(x=>x.t==="alert"),msg:"تشغيل أليرت (تجربة — لا يُحتسب دعماً)",combo,pid,at:now}); return r }
+  case "al_skip": case "al_stop": case "al_mute": case "al_unmute": case "al_replay": { const o=b.act.slice(3); const r=op("alerts",{op:o}); r.out.push({t:"hkres",ok:true,msg:A.label,combo,pid,at:now}); return r }
+  case "snd_play": { const r=op("sounds",{op:"play",s:{src:b.val,vol:100}}); r.out.push({t:"hkres",ok:r.out.length>0,msg:r.out.length?"🔊 تشغيل الصوت":"الصوت غير متاح",combo,pid,at:now}); return r }
+  case "snd_stop": { const r=op("sounds",{op:"stopall"}); r.out.push({t:"hkres",ok:true,msg:"تم إيقاف جميع الأصوات",combo,pid,at:now}); return r }
+  case "mu_toggle": case "mu_next": case "mu_up": case "mu_down": case "mu_mute": { const M=R.C.music||{}; let o;
+   if(b.act==="mu_toggle") o={op:M.paused?"resume":"pause"}; else if(b.act==="mu_next") o={op:"next"};
+   else if(b.act==="mu_mute"){ if(+M.volume>0){ R.HKmv=+M.volume; o={op:"volume",v:0} } else o={op:"volume",v:R.HKmv||60} }
+   else o={op:"volume",v:Math.max(0,Math.min(100,(+M.volume||0)+(b.act==="mu_up"?10:-10)))};
+   const r=op("music",o); r.out.push({t:"hkres",ok:true,msg:A.label+(o.v!=null?` (${o.v}%)`:""),combo,pid,at:now}); return r }
+  default: if(A&&A.cat==="ui") return {out:[{t:"hkui",act:b.act,val:b.val,combo,pid,at:now},{t:"hkres",ok:true,msg:A.label,combo,pid,at:now}],logs:[]}; // الطبقات ملك لوحة التحكم: تنفذها وتحفظ التخطيط
+ }
+ return res(false,"وظيفة غير معروفة") }
 /** أوامر لوحة التحكم للمؤقتات والسبثون */
 export function roomClockOp(R,m,now){
  let logs=[];

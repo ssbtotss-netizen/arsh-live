@@ -1,7 +1,7 @@
 // مركز البث: غرفة لكل صانع محتوى. الخادم هو المرجع للوقت والبيانات.
 // استقبال الأحداث (tiktok.ts) ← غرفة (engine/room.js: منع التكرار → محرك القوائم + محرك السبثون/المؤقتات) ← العملاء
 import type { WebSocketServer, WebSocket } from "ws";
-import { newRoom, roomEvent, roomClockOp, roomTick, roomLive, roomSnapshot, roomBots, roomMusicSetLib, roomMusicRequest, roomMusicCfg, roomMusicFound, roomSessionConnect, roomSessionEnd, roomSessionOp, roomStats } from "../lib/core";
+import { roomHotkey, newRoom, roomEvent, roomClockOp, roomTick, roomLive, roomSnapshot, roomBots, roomMusicSetLib, roomMusicRequest, roomMusicCfg, roomMusicFound, roomSessionConnect, roomSessionEnd, roomSessionOp, roomStats } from "../lib/core";
 import type { Layout, LiveEvent } from "../lib/core";
 import { startTikTok, type TikTokHandle, type TkInfo } from "./tiktok";
 import { perfNew, perfPrio, perfTick, perfLag, perfPublic, perfGlobal, dbTimed, type RoomPerf } from "./perf";
@@ -218,6 +218,8 @@ export function createHub(wss: WebSocketServer, opt: HubOptions) {
       if (m.t === "kitdemo" && m.ev && typeof m.ev.type === "string") { const e = m.ev, u = e.user || {}; const str = (v: any, n: number) => String(v ?? "").slice(0, n);
         return broadcast(r, { t: "kitdemo", wid: str(m.wid, 60), ev: { type: str(e.type, 16), id: "demo:" + Date.now(), test: true, user: { id: str(u.id, 60), name: str(u.name, 40), avatar: /^(https:|\/|data:image\/svg)/.test(str(u.avatar, 4000)) ? str(u.avatar, 4000) : "" }, gift: str(e.gift, 40), image: /^(https:|\/)/.test(str(e.image, 500)) ? str(e.image, 500) : "", count: Math.max(1, Math.min(9999, +e.count || 1)), value: Math.max(0, Math.min(1e6, +e.value || 0)), ...(e.type === "alertdemo" ? { alertId: str(e.alertId, 80), screen: str(e.screen, 60), text: str(e.text, 120), dur: Math.max(0, Math.min(600, +e.dur || 0)) } : {}) } }); }
       if (m.t === "clock-op" && typeof m.target === "string" && typeof m.op === "string") return commit(id, r, roomClockOp(r, m, Date.now()));
+      // V27.2 اختصارات الكيبورد (من المتصفح أو تطبيق ويندوز عبر لوحة التحكم المصرّح لها): التنفيذ هنا على الخادم بالتسلسل
+      if (m.t === "hk" && typeof m.combo === "string") return commit(id, r, roomHotkey(r as any, m, Date.now()));
       // جلسات البث من لوحة التحكم: إعدادات التصفير، «تصفير التكبيس الآن»، «بدء جلسة بث جديدة»
       if (m.t === "chatdiag-get") return send(ws, { t: "chatdiag", D: (r as any).chatDiag || {} });
       if (m.t === "session-op" && typeof m.op === "string") {
