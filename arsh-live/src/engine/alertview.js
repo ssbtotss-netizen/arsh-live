@@ -70,7 +70,9 @@ Object.assign(View.prototype,{
  aboxCtl(op){ const A=this.ab||(this.ab={Q:alQueue(),busy:false,cur:null,last:null,paused:false}); const cur0=A=>{ const c=A.cur; if(c){ for(const k of ["audio","audio2"]) if(c[k]) c[k].muted=!!A.muted } }; if(op==="skip"&&A.cur) A.cur.skip=true; if(op==="stop"){ A.Q.q.length=0; if(A.cur) A.cur.skip=true } if(op==="pause") A.paused=true; if(op==="resume"){ A.paused=false; this.aboxNext() } if(op==="clear") A.Q.q.length=0; if(op==="mute"||op==="unmute"){ A.muted=op==="mute"; for(const m of this.el.querySelectorAll("video,audio")) m.muted=A.muted||m.dataset.abm==="1"; try{ cur0(A) }catch(e){} } if(op==="replay"&&A.last){ A.Q.q.unshift({...A.last,id:A.last.id+":r"+Date.now()}); this.aboxNext() } },
  async aboxNext(){ const A=this.ab; if(!A||A.busy||A.paused) return; const it=alQueueNext(A.Q); if(!it) return; A.busy=true; A.cur={it,skip:false};
   // حارس: آيرت تالف/مقطع لا ينتهي لا يوقف بقية الطابور (حد أعلى 3 دقائق لكل آيرت)
+  if(!this.opts.editor&&View.abBefore){ try{ await View.abBefore(it) }catch(e){} } if(!this.opts.editor&&View.abHook) View.abHook("start",it);
   const cur=A.cur; let wd; try{ await Promise.race([this.aboxPlay(it,cur),new Promise(ok=>{ wd=setTimeout(()=>{ cur.skip=true; try{ cur.audio&&cur.audio.pause(); cur.audio2&&cur.audio2.pause() }catch(e){} ok() },180000) })]) }catch(e){} clearTimeout(wd);
+  if(!this.opts.editor&&View.abHook) View.abHook("end",it);
   A.last=it; A.cur=null; A.busy=false; if(A.Q.q.length) setTimeout(()=>this.aboxNext(),Math.max(0,+this.w.abGap||600)) },
  /** يرسم الآيرت: الطبقات (ملف + صورة بإطار + نصوص + تأثير) ثم دخول ← بقاء ← خروج ← شفاف */
  async aboxPlay(it,cur){ const d=AB_DEFS[it.alertId]; if(!d) return; const w=this.w, H=this.abH||300, ed=this.opts.editor;

@@ -1,7 +1,7 @@
 // مركز البث: غرفة لكل صانع محتوى. الخادم هو المرجع للوقت والبيانات.
 // استقبال الأحداث (tiktok.ts) ← غرفة (engine/room.js: منع التكرار → محرك القوائم + محرك السبثون/المؤقتات) ← العملاء
 import type { WebSocketServer, WebSocket } from "ws";
-import { roomHotkey, newRoom, roomEvent, roomClockOp, roomTick, roomLive, roomSnapshot, roomBots, roomMusicSetLib, roomMusicRequest, roomMusicCfg, roomMusicFound, roomSessionConnect, roomSessionEnd, roomSessionOp, roomStats } from "../lib/core";
+import { roomHotkey, roomTtsOp, newRoom, roomEvent, roomClockOp, roomTick, roomLive, roomSnapshot, roomBots, roomMusicSetLib, roomMusicRequest, roomMusicCfg, roomMusicFound, roomSessionConnect, roomSessionEnd, roomSessionOp, roomStats } from "../lib/core";
 import type { Layout, LiveEvent } from "../lib/core";
 import { startTikTok, type TikTokHandle, type TkInfo } from "./tiktok";
 import { perfNew, perfPrio, perfTick, perfLag, perfPublic, perfGlobal, dbTimed, type RoomPerf } from "./perf";
@@ -31,6 +31,7 @@ export type HubOptions = {
   onChatReply?(room: string, platform: string, text: string): void;
   /** بحث YouTube لطلب أغنية من الشات (غير متزامن) */
   ytFind?(q: string, opts: { maxDurSec: number; region: string }): Promise<any>;
+  ttsSynth?(it: any): Promise<{ ok: boolean; url?: string; ms?: number; error?: string }>;
 };
 
 /** الحفظ فقط: حالة الغرفة + قائمة هدايا TikTok (لا تُرسل مع كل تحديث للروابط) */
@@ -137,6 +138,14 @@ export function createHub(wss: WebSocketServer, opt: HubOptions) {
       if (m.t === "musicsearch") { const find = opt.ytFind ? opt.ytFind(m.q, m.cfg) : Promise.resolve({ ok: false, message: "البحث في YouTube غير متاح على هذا الخادم" });
         find.catch(() => ({ ok: false, message: "تعذر البحث في YouTube" })).then(yr => commit(id, r, { out: roomMusicFound(r as any, m, yr, Date.now()).out, logs: [] })); continue; }
       // إدارة الشات على المنصة الأصلية: لا تُبث — تُنفَّذ عبر الربط الرسمي فقط (الخادم يتحقق من الربط والصلاحيات) والنتيجة الحقيقية للوحة
+      // V28.1 صوت بطوط: التوليد على الخادم (المفتاح لا يغادره) ثم التشغيل في رابط بث واحد فقط (المشغّل المختار) — والتجربة للوحة التحكم فقط
+      if (m.t === "ttsreq") { const it = m.it || {}; const run = opt.ttsSynth ? opt.ttsSynth(it) : Promise.resolve({ ok: false, error: "خدمة الصوت غير متاحة على هذا الخادم" });
+        run.catch((e: any) => ({ ok: false, error: String(e?.message || e) })).then((res: any) => {
+          if (it.local) { const s = JSON.stringify({ t: "ttspv", id: it.id, ok: !!res.ok, url: res.url, error: res.error, text: it.text, blocked: !!it.blocked, reason: it.reason || "" }); r.clients.forEach(c => c.readyState === 1 && c.canEdit && c.send(s)); return; }
+          commit(id, r, roomTtsOp(r as any, { target: "tts", op: res.ok ? "synthok" : "synthfail", id: it.id, url: res.url, ms: res.ms, why: res.error }, Date.now()));
+          if (res.ok) bcast(r, { t: "tts", pid: (r as any).TTSP?.pid || "", it: { id: it.id, url: res.url, ms: res.ms, timing: it.timing || "now", delay: it.delay || 0, alertId: it.alertId || "", vol: it.vol ?? .9, duck: it.duck || null, prio: it.prio || 0, test: !!it.test } });
+        }); continue; }
+      if (m.t === "ttsq") { const s = JSON.stringify(m); r.clients.forEach(c => c.readyState === 1 && c.canEdit && c.send(s)); continue; } // أسماء ورسائل الداعمين للوحة التحكم فقط
       if (m.t === "modnative") { const a = m.a; const run = opt.moderate ? opt.moderate(id, a) : Promise.resolve({ ok: false, error: "الإدارة على المنصات غير متاحة على هذا الخادم" });
         run.catch((e: any) => ({ ok: false, error: String(e?.message || e).slice(0, 160) })).then((res: any) => { const s = JSON.stringify({ t: "modres", a, ok: !!res?.ok, error: res?.error || "", local: true }); r.clients.forEach(c => c.readyState === 1 && c.canEdit && c.send(s)); }); continue; }
       bcast(r, m); if (m.t === "notify") opt.onNotify?.(id, m); if (m.t === "report") opt.onReport?.(id, m.report); if (m.t === "bot") for (const it of m.items || []) if (it.chat && it.text) opt.onChatReply?.(id, it.chat, it.text); }
@@ -201,6 +210,8 @@ export function createHub(wss: WebSocketServer, opt: HubOptions) {
       const id = ws.room, r = rooms.get(id)!;
       // مشغل الأغاني (رابط OBS للقراءة فقط): يُسمح فقط بتقارير حالته — تولّي التشغيل، الحالة، الانتهاء، الخطأ
       if (m.t === "mplayer" && ["claim", "pstate", "pended", "perror"].includes(m.op)) { if (r) commit(id, r, roomClockOp(r, { target: "music", op: m.op, pid: m.pid, kind: m.kind, qid: m.qid, status: m.status, pos: m.pos, why: m.why, embed: !!m.embed, force: ws.canEdit ? !!m.force : false }, Date.now())); return; }
+      // مشغّل صوت بطوط في رابط البث: إعلان القدرة (واحد فقط يشغّل) وحالة التشغيل
+      if (m.t === "ttsp" && ["claim", "pstate"].includes(m.op)) { if (r) commit(id, r, roomTtsOp(r as any, { target: "tts", op: m.op, pid: String(m.pid || ""), id: m.id, st: m.st }, Date.now())); return; }
       if (!ws.canEdit) return send(ws, { t: "status", text: "هذا الاتصال للقراءة فقط" });
       // «مزامنة الهدف»: لقطة كاملة جديدة لكل روابط البث المتصلة (نفس القيمة في كل مكان)
       if (m.t === "resync") { const r = rooms.get(ws.room); if (r) { flushOut(r); const snap = roomSnapshot(r, Date.now()); r.clients.forEach(c => send(c, snap)); r.layouts.forEach(layout => r.clients.forEach(c => send(c, { t: "layout", layout }))); send(ws, { t: "status", text: `🔄 تمت المزامنة مع ${[...r.clients].filter(c => !c.canEdit).length} رابط بث` }); } return; }

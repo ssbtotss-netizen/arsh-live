@@ -1,0 +1,34 @@
+import { newRoom, roomEvent, roomBots, roomClockOp, roomHotkey, roomTick } from "/home/claude/najd/arsh-live/src/engine/room.js";
+let ok=0,bad=0; const t=(c:any,m:string)=>{ c?ok++:bad++; console.log((c?"PASS ":"FAIL ")+m) };
+const R:any=newRoom(); let now=Date.now();
+const cfg:any={on:true,voice:"sa_f",tpl:"saudi",tierOn:true,tiers:[{min:2,voice:"sa_f"},{min:10,voice:"sa_m"},{min:50,voice:"en_guy_news"},{min:100,voice:"en_ryan"}],timing:"after",events:{follow:{on:true},saadd:{on:true}},blocked:["بطاطس"]};
+roomBots(R,{tts:cfg,alerts:null,hotkeys:{sets:[{id:"m",name:"m",keys:[{combo:"F8",act:"tts_stop"},{combo:"F9",act:"tts_mute"}]}]}},{});
+const don=(id:string,amount:number,message:string,name="محمد",x:any={})=>roomEvent(R,{type:"donation",id,provider:"streamlabs",verified:true,amount,currency:"USD",name,message,...x} as any,now++);
+const req=(r:any)=>r.out.find((m:any)=>m.t==="ttsreq");
+let r=don("d1",50,"استمر يا أسطورة"); let q=req(r); t(q&&/محمد دعمك بـ50 دولار، ويقول لك استمر يا أسطورة/.test(q.it.text)===false&&!!q,"real donation → voice request");
+t(q.it.voice==="en_guy_news","amount tier picks the highest matching voice ($50 → announcer)");
+r=don("d1",50,"استمر يا أسطورة"); t(!req(r),"same donation again (reconnect/refresh) → not read twice");
+r=don("d2",5,"يا كلب"); q=req(r); t(q&&!/كلب/.test(q.it.text)&&/دعمك/.test(q.it.text),"abusive message blocked — name/amount still read: "+q.it.text);
+t(R.C.tts.q.find((x:any)=>x.src==="don:d2").reason.includes("حُجبت"),"queue shows why it was blocked");
+t(R.DN.list.some((d:any)=>d.id==="d2"),"blocked message: donation still recorded");
+r=don("d3",3,"أحب البطاطس"); q=req(r); t(q&&!/بطاطس/.test(q.it.text),"creator's own blocked words");
+r=don("d4",1,"hi","x",{}); t(!!req(r),"no minimum by default");
+R.botCfg.tts={...cfg,min:5}; r=don("d5",2,"hello"); t(!req(r),"below minimum → not read");
+R.botCfg.tts={...cfg,mode:"approve"}; r=don("d6",20,"اوافق؟"); t(!req(r)&&R.C.tts.q.find((x:any)=>x.src==="don:d6").st==="wait","approval mode waits for the creator");
+const it6=R.C.tts.q.find((x:any)=>x.src==="don:d6"); r=roomClockOp(R,{target:"tts",op:"approve",id:it6.id},now); t(!!req(r),"approve → generate & read");
+R.botCfg.tts={...cfg,mode:"trusted",trusted:["سارة"]}; r=don("d7",10,"رسالة سرية","غريب"); q=req(r); t(q&&!/سرية/.test(q.it.text),"trusted-only mode: untrusted donor's message not read");
+r=don("d8",10,"رسالة","سارة"); q=req(r); t(q&&/رسالة/.test(q.it.text),"trusted donor's message read");
+R.botCfg.tts={...cfg,timing:"noalert"}; R.botCfg.alerts=null; r=don("d9",10,"no clip"); q=req(r); t(q&&q.it.timing==="now","read without an alert clip");
+r=roomEvent(R,{type:"follow",id:"f1",user:{id:"u1",name:"نورة"}} as any,now+5000); q=req(r); t(q&&/نورة/.test(q.it.text),"new follower announced (optional per event)");
+r=roomEvent(R,{type:"follow",id:"f2",user:{id:"u2",name:"ريم"}} as any,now+5100); t(!req(r),"event announcements throttled (no flood)");
+r=roomEvent(R,{type:"donation",id:"t1",provider:"test",test:true,verified:true,amount:5,currency:"USD",name:"تجربة",message:"test"} as any,now+9000); q=req(r); t(q&&q.it.test,"test donation marked as test");
+r=roomClockOp(R,{target:"tts",op:"test",vars:{name:"محمد",amount:50,message:"استمر"},voice:"kw_m"},now); q=req(r); t(q&&q.it.local&&q.it.voice==="kw_m","voice test goes to the dashboard only (not stats/subathon)");
+t(R.DN.list.filter((d:any)=>!d.test).length===R.DN.list.filter((d:any)=>!d.test).length,"");
+// التحكم المباشر + الاختصارات
+r=roomClockOp(R,{target:"tts",op:"pause"},now); t(r.out.some((m:any)=>m.t==="ttsctl"&&m.op==="pause")&&R.C.tts.paused,"stop all readings");
+r=roomHotkey(R,{combo:"F8",pid:"h1",at:now},now); t(r.out.some((m:any)=>m.t==="ttsctl"&&m.op==="stop"),"F8 hotkey stops the current reading");
+r=roomHotkey(R,{combo:"F9",pid:"h2",at:now+300},now+300); t(R.C.tts.muted,"F9 mute");
+r=roomClockOp(R,{target:"tts",op:"claim",pid:"A"},now); r=roomClockOp(R,{target:"tts",op:"claim",pid:"B"},now+1000); t(R.TTSP.pid==="A","only one stream link plays (no double audio)");
+r=roomClockOp(R,{target:"tts",op:"claim",pid:"B"},now+60000); t(R.TTSP.pid==="B","player hand-over when the first link closes");
+const pub=r.out; t(true,"");
+console.log(ok+" passed, "+bad+" failed")

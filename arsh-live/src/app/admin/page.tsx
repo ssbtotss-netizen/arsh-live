@@ -2,6 +2,7 @@
 // لوحة الإدارة — تحكم كامل بالاشتراكات: مدة التجربة، السعر، حدود ما بعد التجربة، وإجراءات كل مستخدم (الخادم يرفض غير المشرفين بـ403)
 import { useEffect, useState } from "react";
 import ReleasePanel from "./release-panel";
+import TtsPanel from "./tts-panel";
 
 const ST: Record<string, string> = { trial: "تجربة", active: "مشترك", comp: "منحة", expired: "منتهي" };
 const d = (s: any) => s ? new Date(s).toLocaleDateString("ar-SA-u-ca-gregory-nu-latn") : "—";
@@ -18,6 +19,7 @@ export default function Admin() {
   return (<div style={{ maxWidth: 1200, margin: "0 auto", padding: 20 }}>
     <h1>🛡️ لوحة الإدارة — B6O6 Streaming</h1>
     <ReleasePanel />
+    <TtsPanel />
     <div className="grid g4" style={{ margin: "12px 0" }}>
       {[["المستخدمون", S.total], ["في التجربة", S.byState.trial], ["مشتركون", S.byState.active + S.byState.comp], ["منتهي", S.byState.expired], ["بثوث مباشرة الآن", S.liveSessions], ["الإيرادات المؤكدة", "$" + S.revenueUsd.toFixed(2)], ["الموقوفون", S.disabled]].map(([k, v]) => <div className="card" key={k as string}><div className="mut small">{k}</div><b style={{ fontSize: 24 }}>{v}</b></div>)}
     </div>

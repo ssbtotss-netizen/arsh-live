@@ -67,6 +67,7 @@ function Overlay({ token }: { token: string }) {
       else if (m.t === "fx") { /* عرض حساب عند الطلب */ }
       else if (m.t === "layout-alerts") { loadBox(); return; }
       else if (m.t === "snd") { for (const v of views.values()) if (v.w.type === "sndplayer" && v.sndOn) v.sndOn(m); return; } // مكتبة الأصوات: التشغيل في هذا الرابط فقط إن كان فيه مشغل الأصوات
+      else if (m.t === "tts" || m.t === "ttsctl" || m.t === "ttslead") { (View as any).ttsMsg?.(m); return; } // صوت بطوط: يشغّله رابط واحد فقط
       else if (!["bot", "act", "alert", "alertctl"].includes(m.t)) return; // ردود البوت، الإجراءات، وصندوق الآيرتات
       deliver(views.values(), m, src());
     }
@@ -74,7 +75,7 @@ function Overlay({ token }: { token: string }) {
     function connect() {
       try { ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`); } catch { n++; startPoll(); retry = setTimeout(connect, 5000); return; }
       const opened = ws; setTimeout(() => { if (!closed && opened.readyState !== 1) startPoll(); }, 5000); // متصفح البث لم يفتح WebSocket خلال 5 ث: نبدأ الجلب الدوري فوراً
-      ws.onopen = () => { n = 0; lastMsg = Date.now(); stopPoll(); ws!.send(JSON.stringify({ t: "join", room: token, b: 1 })); };
+      ws.onopen = () => { n = 0; lastMsg = Date.now(); stopPoll(); ws!.send(JSON.stringify({ t: "join", room: token, b: 1 })); (View as any).ttsSend = (x: any) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(x)); }; setTimeout(() => (View as any).ttsClaim?.(), 1500); };
       ws.onmessage = e => { let m: any; try { m = JSON.parse(e.data); } catch { return; }
         // دفعة أحداث من الخادم: كل رسالة تُعالج على حدة (خطأ في واحدة لا يوقف البقية)
         if (m && m.t === "batch" && Array.isArray(m.ms)) { lastMsg = Date.now(); for (const x of m.ms) { try { onMsg(x); } catch {} } return; }
@@ -82,7 +83,7 @@ function Overlay({ token }: { token: string }) {
       ws.onclose = () => { if (closed) return; if (++n >= 3) startPoll(); retry = setTimeout(connect, Math.min(15000, 1000 * n)); }; // يعيد الاتصال ويستلم لقطة كاملة بلا تكرار
     }
     const hb = setInterval(() => {
-      if (ws && ws.readyState === 1) { ws.send(JSON.stringify({ t: "hb" })); if (Date.now() - lastMsg > 45_000) { try { ws.close(); } catch {} } } // اتصال معلّق: نعيد الاتصال
+      if (ws && ws.readyState === 1) { ws.send(JSON.stringify({ t: "hb" })); (View as any).ttsClaim?.(); if (Date.now() - lastMsg > 45_000) { try { ws.close(); } catch {} } } // اتصال معلّق: نعيد الاتصال
     }, 15_000);
     function poll() { fetch(`/api/overlay/${token}/state`, { cache: "no-store" }).then(r => r.json()).then(d => { if (!d || d.error) return; st.DN = d.DN; if (d.donCfg) st.DC = d.donCfg; st.skew = (d.now || Date.now()) - Date.now(); deliver(views.values(), { t: "snapshot" }, src()); }).catch(() => {}); }
     function startPoll() { if (!pollT) { poll(); pollT = setInterval(poll, 5000); } }

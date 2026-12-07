@@ -105,3 +105,5 @@ export * from "../engine/dgoal24.js";
 export * from "../engine/shield.js";
 export * from "../engine/hotkeys.js";
 export * from "../engine/parts.js";
+export * from "../engine/tts.js";
+export * from "../engine/ttsplay.js";

@@ -7,6 +7,7 @@ import { PrismaClient } from "@prisma/client";
 import { createHub } from "./src/server/live-hub";
 import { ffmpegPath } from "./src/server/media";
 import { createYouTube } from "./src/server/youtube";
+import { ttsSynth } from "./src/server/tts";
 const youtube = createYouTube();
 import { createPlatformService } from "./src/server/platforms";
 import { createPubChat } from "./src/server/pubchat";
@@ -50,6 +51,8 @@ app.prepare().then(() => {
     // ردود بوت الأغاني في شات YouTube / Twitch / Kick (TikTok لا يسمح بالإرسال)
     // بوت الأغاني: البحث في YouTube Data API الرسمي (المفتاح على الخادم فقط)
     ytFind: (q: string, o: any) => youtube.find(q, o),
+    // صوت بطوط الذكي: Azure Speech على الخادم فقط (AZURE_SPEECH_KEY / AZURE_SPEECH_REGION)
+    ttsSynth: (it: any) => ttsSynth(it),
     // إدارة الشات على المنصة الأصلية (رسمي فقط): YouTube/Twitch/Kick حسب الربط والصلاحيات — TikTok محلي فقط
     async moderate(room: string, a: any) { const uid = await userIdOf(room); const p = (globalThis as any).__b6o6?.platforms; if (!uid || !p?.moderate) return { ok: false, error: "الخدمة غير جاهزة" }; return p.moderate(uid, a); },
     onChatReply(room: string, platform: string, text: string) { userIdOf(room).then(uid => { if (uid) (globalThis as any).__b6o6?.platforms?.sendChat(uid, platform, text); }).catch(() => {}); },

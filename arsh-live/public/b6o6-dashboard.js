@@ -662,6 +662,13 @@ const HK_ACTS = [
   ["al_replay", "إعادة آخر أليرت كتجربة", "fx", "none"],
   ["snd_play", "تشغيل صوت من المكتبة", "fx", "sound"],
   ["snd_stop", "إيقاف جميع الأصوات", "fx", "none"],
+  ["tts_stop", "صوت بطوط: إيقاف القراءة الحالية", "fx", "none"],
+  ["tts_skip", "صوت بطوط: تخطي الرسالة", "fx", "none"],
+  ["tts_pause", "صوت بطوط: إيقاف جميع القراءات", "fx", "none"],
+  ["tts_resume", "صوت بطوط: استئناف القراءة", "fx", "none"],
+  ["tts_replay", "صوت بطوط: إعادة آخر رسالة آمنة", "fx", "none"],
+  ["tts_mute", "صوت بطوط: كتم / إلغاء الكتم", "fx", "none"],
+  ["tts_clear", "صوت بطوط: مسح قائمة الانتظار", "fx", "none"],
   ["w_show", "إظهار عنصر / طبقة", "ui", "widget"],
   ["w_hide", "إخفاء عنصر / طبقة", "ui", "widget"],
   ["w_toggle", "إظهار / إخفاء عنصر", "ui", "widget"],
@@ -1749,6 +1756,7 @@ const DU_MILESTONES=[[12,"12 ساعة"],[24,"24 ساعة"],[48,"يومين"],[72
 
 
 
+
 const LIVE_TYPES=new Set(["like","gift","comment","superchat","cheer","raid","follow","subscribe","share","join","reset","shuffle","donation","donation_refund","donation_session","donation_clear_tests"]);
 const DON_TYPES=new Set(["donation","donation_refund","donation_session","donation_clear_tests"]);
 function newRoom(){ return {D:emptyData(),H:[],C:newClockState(),DN:emptyDonations(),seen:new Map(),live:false,logs:[]} }
@@ -1770,7 +1778,7 @@ function roomEvent(R,ev,now){
   const out=[{t:"event",ev}], logs=ev.type==="donation"?subathonOnDonation(R.C.subathon,ev,now):[]; keep(R,logs); if(logs.length) out.push({t:"clock",C:R.C,now,logs});
  roomActions(R,ev,now,out); if(ev.type==="donation"){ const nm=String(ev.name||""), cur=String(ev.currency||"").toUpperCase(); ev.donorTotal=nm&&!ev.anonymous?R.DN.list.filter(d=>d.name===nm&&d.currency===cur&&!d.test).reduce((a,d)=>a+Math.max(0,d.amount-(d.refunded||0)),0):""; }
  if((ev.type==="donation"||ev.type==="donation_refund")&&statsOnEvent(R.C,ev,now)) out.push({t:"stats",ST:R.C.stats});
- roomAlerts(R,ev,logs,now,out); roomSounds(R,ev,logs,now,out); if(ev.type==="donation"&&!ev.test) roomDgFx(R,now,out); botOut(R,ev,now,out); return {out,logs} }
+ roomAlerts(R,ev,logs,now,out); roomSounds(R,ev,logs,now,out); if(ev.type==="donation"&&!ev.test) roomDgFx(R,now,out); roomTts(R,ev,logs,now,out); botOut(R,ev,now,out); return {out,logs} }
  // هدايا TikTok: السلاسل ترسل عدداً تراكمياً — نحتسب الزيادة الجديدة فقط (وسجل الهدايا يوضح كل حدث)
  let gdiag=null;
  if(ev.type==="gift"){ const g=giftStreak(R.C,ev,now); gdiag=g.diag; if(!g.ev){ const it=glogPush(R.C,gdiag); return {out:[{t:"glog",it}],logs:[],gsdup:true} } ev=g.ev }
@@ -1795,7 +1803,7 @@ function roomEvent(R,ev,now){
  if(gdiag){ const mine=logs.filter(l=>l.eventId===ev.id), ms=mine.reduce((a,l)=>a+(+l.deltaMs||0),0), capped=mine.some(l=>l.requestedMs!==l.deltaMs);
   const it=glogPush(R.C,gdiag,{ms,why:ms?"":giftWhy(R.C.subathon,ev)}); if(capped) it.why="وصل السبثون للحد الأقصى — أُضيف جزء من الوقت"; out.push({t:"glog",it}) }
  if(logs.length) out.push({t:"clock",C:R.C,now,logs});
- roomAlerts(R,ev,logs,now,out); roomSounds(R,ev,logs,now,out); if(topEv) roomSounds(R,topEv,[],now,out);
+ roomAlerts(R,ev,logs,now,out); roomSounds(R,ev,logs,now,out); if(topEv) roomSounds(R,topEv,[],now,out); roomTts(R,ev,logs,now,out);
  botOut(R,ev,now,out);
  return {out,logs};
 }
@@ -1919,6 +1927,7 @@ function roomHotkey(R,m,now){
   case "al_skip": case "al_stop": case "al_mute": case "al_unmute": case "al_replay": { const o=b.act.slice(3); const r=op("alerts",{op:o}); r.out.push({t:"hkres",ok:true,msg:A.label,combo,pid,at:now}); return r }
   case "snd_play": { const r=op("sounds",{op:"play",s:{src:b.val,vol:100}}); r.out.push({t:"hkres",ok:r.out.length>0,msg:r.out.length?"🔊 تشغيل الصوت":"الصوت غير متاح",combo,pid,at:now}); return r }
   case "snd_stop": { const r=op("sounds",{op:"stopall"}); r.out.push({t:"hkres",ok:true,msg:"تم إيقاف جميع الأصوات",combo,pid,at:now}); return r }
+  case "tts_stop": case "tts_skip": case "tts_pause": case "tts_resume": case "tts_replay": case "tts_mute": case "tts_clear": { const T=ttsState(R); const o=b.act==="tts_mute"?(T.muted?"unmute":"mute"):b.act.slice(4); const r=op("tts",{op:o}); r.out.push({t:"hkres",ok:true,msg:A.label,combo,pid,at:now}); return r }
   case "mu_toggle": case "mu_next": case "mu_up": case "mu_down": case "mu_mute": { const M=R.C.music||{}; let o;
    if(b.act==="mu_toggle") o={op:M.paused?"resume":"pause"}; else if(b.act==="mu_next") o={op:"next"};
    else if(b.act==="mu_mute"){ if(+M.volume>0){ R.HKmv=+M.volume; o={op:"volume",v:0} } else o={op:"volume",v:R.HKmv||60} }
@@ -1927,8 +1936,56 @@ function roomHotkey(R,m,now){
   default: if(A&&A.cat==="ui") return {out:[{t:"hkui",act:b.act,val:b.val,combo,pid,at:now},{t:"hkres",ok:true,msg:A.label,combo,pid,at:now}],logs:[]}; // الطبقات ملك لوحة التحكم: تنفذها وتحفظ التخطيط
  }
  return res(false,"وظيفة غير معروفة") }
+
+/* ===== V28.1 — صوت بطوط الذكي: بناء النص وفحصه وترتيب القائمة على الخادم (الصوت يُولَّد بمفتاح الخادم ويُشغَّل في رابط بث واحد) ===== */
+function ttsTimeAr(ms){ const m=Math.round(Math.abs(ms)/60000), s=Math.round(Math.abs(ms)/1000); return m>=60?`${Math.round(m/6)/10} ساعة`:m>=1?(m===1?"دقيقة":m===2?"دقيقتين":m<=10?`${m} دقائق`:`${m} دقيقة`):`${s} ثانية` }
+function roomTts(R,ev,logs,now,out){ let c; try{ c=ttsCfg(R.botCfg&&R.botCfg.tts) }catch(e){ return } if(!c.on) return; const T=ttsState(R), push=it=>{ const req=ttsEnqueue(R,it,now); if(req) out.push({t:"ttsreq",it:{...req,rate:c.rate,pitch:c.pitch,vol:c.vol,fallback:c.fallback,duck:c.duck}}); out.push({t:"ttsq",T:ttsPub(R)}) };
+ const ev2=(k,v,src,vx)=>{ const E=c.events[k]; if(!E||!E.on) return; T.lastK=T.lastK||{}; if(now-(T.lastK[k]||0)<4000) return; T.lastK[k]=now; const text=ttsFill(E.tpl,v,c); if(text) push({src,kind:k,name:v.name||"",text,voice:c.voice,timing:"during",...(vx||{})}) };
+ try{
+ if(ev&&ev.type==="donation"&&!ev.refund){ const usd=alConvert(+ev.amount||0,ev.currency||"USD","USD"); if(usd<c.min) return;
+  const trusted=c.mode!=="trusted"||c.trusted.some(n=>n.toLowerCase()===String(ev.name||"").toLowerCase()), voice=ttsVoiceFor(c,usd);
+  const d=ttsDonText(trusted?c:{...c,read:{...c.read,msg:false}},{name:ev.name,amount:ev.amount,currency:ev.currency,message:ev.message,anonymous:ev.anonymous},voice); if(!d.text) return;
+  const al=out.find(m=>m.t==="alert"&&m.items&&m.items.some(i=>i.event==="donation")), alIt=al&&al.items.find(i=>i.event==="donation");
+  if(c.timing==="noalert"&&al){ al.items=al.items.filter(i=>i.event!=="donation"); if(!al.items.length) out.splice(out.indexOf(al),1) }
+  push({src:"don:"+ev.id,kind:"donation",name:ttsSafeName(ev.anonymous?"مجهول":ev.name),amount:`${Math.round((+ev.amount||0)*100)/100} ${ev.currency||""}`,msg:d.blocked?"":ttsClean(ev.message,c.maxLen).text,text:d.text,voice,prio:c.prioBig&&usd>=c.bigAt?1:0,
+   st:c.mode==="approve"?"wait":"synth",reason:d.blocked?"حُجبت الرسالة: "+d.reason:(!trusted?"داعم غير موثوق — قُرئ الاسم والمبلغ فقط":d.reason),timing:c.timing==="noalert"||!alIt?"now":c.timing,delay:c.delay,alertId:alIt?alIt.id:"",test:!!ev.test}); return }
+ if(ev&&ev.type==="gift"&&(ev.repeatEnd||!ev.streak)){ const val=(+ev.diamonds||+ev.value||0)*(+ev.count||1); if(val>=(c.events.gift.min||0)) ev2("gift",{name:ttsSafeName(ev.user&&ev.user.name),gift:ttsClean(ev.gift||"هدية",30).text,count:ev.count||1,value:val},"gift:"+ev.id) }
+ if(ev&&ev.type==="follow") ev2("follow",{name:ttsSafeName(ev.user&&ev.user.name)},"fol:"+(ev.user&&ev.user.id||ev.id));
+ if(ev&&ev.type==="subscribe") ev2("sub",{name:ttsSafeName(ev.user&&ev.user.name)},"sub:"+ev.id);
+ if(ev&&ev.type==="comment"&&c.events.chat.on&&ev.user&&(ev.user.mod||ev.user.isModerator)){ const m=/^\s*(!قول|!tts)\s+(.+)/i.exec(String(ev.text||"")); if(m){ const md=ttsModerate(m[2],c); if(md.ok) ev2("chat",{name:ttsSafeName(ev.user.name),message:md.text},"chat:"+ev.id) } }
+ if(ev&&ev.type==="like"&&c.events.likegoal.on){ const step=Math.max(1000,c.events.likegoal.min||100000), tot=R.D&&R.D.tot?R.D.tot.likes:0, k=Math.floor(tot/step); T.likeK=T.likeK||k; if(k>T.likeK){ T.likeK=k; ev2("likegoal",{value:(k*step).toLocaleString("en-US")},"lg:"+k+":"+(R.C.live&&R.C.live.roomId||"")) } }
+ if(out.some(m=>m.t==="dgfx")){ const f=out.find(m=>m.t==="dgfx"); ev2("dongoal",{goal:String(f.title||f.goalTitle||"الدعم")},"dg:"+(f.goalId||"")+":"+(f.m||"")) }
+ for(const l of logs||[]){ if(l.deltaMs&&l.source==="rule"&&!l.shielded){ ev2(l.deltaMs>0?"saadd":"sasub",{name:ttsSafeName(l.user||"داعم"),time:ttsTimeAr(l.deltaMs)},"sa:"+l.seq) } if(l.sa==="shield_on"){ const ms=(R.C.subathon.shield||{}).ms||180000; ev2("salast",{time:ttsTimeAr(ms)},"sl:"+l.seq) } }
+ }catch(e){} }
+/** نسخة القائمة للوحة التحكم (بدون النص الأصلي للرسائل المحجوبة) */
+function ttsPub(R){ const T=ttsState(R); return {q:T.q.slice(-25).map(x=>({id:x.id,kind:x.kind,name:x.name,amount:x.amount,msg:x.msg,text:x.st==="blocked"?"":x.text,voice:x.voice,st:x.st,reason:x.reason,at:x.at,prio:x.prio,test:x.test})),paused:!!T.paused,muted:!!T.muted,player:!!(R.TTSP&&R.TTSP.pid&&Date.now()-R.TTSP.at<45000)} }
+/** أوامر التحكم المباشر (لوحة التحكم + الاختصارات) ونتائج التوليد والتشغيل */
+function roomTtsOp(R,m,now){ const T=ttsState(R), c=ttsCfg(R.botCfg&&R.botCfg.tts), out=[], ctl=op=>out.push({t:"ttsctl",op,id:m.id||""}), done=()=>{ out.push({t:"ttsq",T:ttsPub(R)}); return {out,logs:[]} };
+ const it=m.id?ttsFind(R,m.id):null;
+ switch(m.op){
+  case "stop": ctl("stop"); break; case "skip": ctl("skip"); break;
+  case "pause": T.paused=true; ctl("pause"); break; case "resume": T.paused=false; ctl("resume"); break;
+  case "mute": T.muted=true; ctl("mute"); break; case "unmute": T.muted=false; ctl("unmute"); break;
+  case "clear": for(const x of T.q) if(["synth","ready","wait","queued"].includes(x.st)) x.st="skipped"; ctl("clear"); break;
+  case "replay": { const L=T.last&&ttsFind(R,T.last); if(!L||!L.url) return {out:[{t:"status",text:"لا توجد رسالة سابقة للإعادة"}],logs:[]}; out.push({t:"tts",it:{id:L.id+"r"+now.toString(36),url:L.url,timing:"now",vol:c.vol,duck:c.duck,prio:1,replay:true},pid:R.TTSP&&R.TTSP.pid}); break }
+  case "approve": if(it&&it.st==="wait"){ it.st="synth"; out.push({t:"ttsreq",it:{...it,rate:c.rate,pitch:c.pitch,vol:c.vol,fallback:c.fallback,duck:c.duck,timing:"now"}}) } break;
+  case "reject": if(it&&["wait","ready","queued","synth"].includes(it.st)){ it.st="skipped"; ctl("skipid") } break;
+  case "skipid": if(it){ it.st="skipped"; ctl("skipid") } break;
+  case "play": if(it&&it.url){ out.push({t:"tts",it:{id:it.id+"p"+now.toString(36),url:it.url,timing:"now",vol:c.vol,duck:c.duck,prio:1},pid:R.TTSP&&R.TTSP.pid}) } else if(it&&(it.st==="skipped"||it.st==="failed")){ it.st="synth"; out.push({t:"ttsreq",it:{...it,rate:c.rate,pitch:c.pitch,vol:c.vol,fallback:c.fallback,duck:c.duck,timing:"now"}}) } break;
+  case "test": { const v=m.vars||{}, voice=TTS_VOICE[m.voice]?m.voice:c.voice, d=ttsDonText(c,{name:v.name||"محمد",amount:+v.amount||50,currency:v.currency||"USD",message:v.message||"استمر يا أسطورة"},voice);
+   return {out:[{t:"ttsreq",it:{id:"tst_"+now.toString(36),text:d.text||"تجربة الصوت",voice,rate:c.rate,pitch:c.pitch,vol:c.vol,local:true,test:true,blocked:d.blocked,reason:d.reason}}],logs:[]} }
+  case "preview": { const voice=TTS_VOICE[m.voice]?m.voice:c.voice, txt=ttsClean(m.text||(TTS_VOICE[voice].voice.startsWith("en-")?"Thank you for the support, legend!":"يا سلام! محمد دعمك بخمسين دولار، ويقول لك استمر يا أسطورة."),160).text;
+   return {out:[{t:"ttsreq",it:{id:"pv_"+now.toString(36),text:txt,voice,rate:c.rate,pitch:c.pitch,vol:c.vol,local:true,test:true}}],logs:[]} }
+  /* نتائج الخادم والمشغّل */
+  case "synthok": if(it){ it.url=m.url; it.ms=m.ms||0; if(it.st==="synth") it.st="queued" } return {out:[{t:"ttsq",T:ttsPub(R)}],logs:[]};
+  case "synthfail": if(it){ it.st="failed"; it.reason=String(m.why||"تعذر توليد الصوت").slice(0,120) } return {out:[{t:"ttsq",T:ttsPub(R)}],logs:[]};
+  case "claim": { const P=R.TTSP; if(!P||P.pid===m.pid||now-P.at>45000) R.TTSP={pid:String(m.pid||"").slice(0,40),at:now}; return {out:[{t:"ttslead",pid:R.TTSP.pid}],logs:[]} }
+  case "pstate": { if(R.TTSP&&R.TTSP.pid===m.pid) R.TTSP.at=now; if(it&&["playing","done","blocked","error","skipped"].includes(m.st)){ it.st=m.st; if(m.st==="done"&&it.url&&!it.test) T.last=it.id; if(m.st==="blocked") it.reason="المتصفح منع تشغيل الصوت تلقائياً" } return {out:[{t:"ttsq",T:ttsPub(R)}],logs:[]} }
+  default: return {out:[],logs:[]} }
+ return done() }
 /** أوامر لوحة التحكم للمؤقتات والسبثون */
 function roomClockOp(R,m,now){
+ if(m.target==="tts") return roomTtsOp(R,m,now);
  let logs=[];
  if(m.target==="music"){ R.C.music=R.C.music||newMusicState(); if(m.op==="lib"){ roomMusicSetLib(R,m.lib); return {out:[],logs:[]} } if(!musicOp(R.C.music,m,now,roomMusicCfg(R),roomMusicLib(R))) return {out:[],logs:[]}; return {out:[{t:"clock",C:R.C,now,logs:[],mu:m.op}],logs:[]} }
  // القوائم المتناوبة: إيقاف/استئناف/تثبيت/التالي/السابق — تُحفظ في حالة الغرفة وتصل لكل الروابط فوراً
@@ -1983,7 +2040,7 @@ function roomTick(R,now){
  for(const t of R.C.timers) if(timerTick(t,now)) changed=true;
  if(R.C.battle&&battleTick(R.C.battle,now)) changed=true; if(R.btDirty){ R.btDirty=false; changed=true }
  if(rep) bo.push({t:"report",report:rep});
- if(logs.length){ const so=[]; roomSounds(R,null,logs,now,so); bo.push(...so) }
+ if(logs.length){ const so=[]; roomSounds(R,null,logs,now,so); roomTts(R,null,logs,now,so); bo.push(...so) }
  return changed?{out:[{t:"clock",C:R.C,now,logs},...bo],logs}:{out:bo,logs:[]};
 }
 /** حالة الاتصال بالبث: إيقاف/استكمال السبثون تلقائياً حسب الإعداد، وتشغيل مؤقت مدة البث */
@@ -4933,6 +4990,7 @@ function deliver(views,msg,src){
  else if(msg.t==="snapshot"){ for(const v of views){ if(TYPES[v.w.type]?.chat){ // سجل الشات: من اللقطة أو من سجل الصفحة — ولا نفرّغ الطبقة إذا لم يُرسل سجل (كان تحديث التخطيط يمسح رسائل OBS)
    const list=Array.isArray(msg.CH)?msg.CH:(src&&(src.CHAT||src.CH)); if(Array.isArray(list)) v.chatLoad(list); else v.ucRender&&v.ucRender(false); continue } v.refresh(src,true) } }
  else if(msg.t==="alert"&&Array.isArray(msg.items)){ for(const v of views) if(TYPES[v.w.type]?.abox) v.aboxPush(msg.items) }
+ else if((msg.t==="tts"||msg.t==="ttsctl"||msg.t==="ttslead")&&View.ttsMsg){ View.ttsMsg(msg) }
  else if(msg.t==="alertctl"){ for(const v of views) if(TYPES[v.w.type]?.abox) v.aboxCtl(msg.op) }
  else if(msg.t==="act"&&Array.isArray(msg.items)){ for(const v of views) if(TYPES[v.w.type]?.act) v.actPush(msg.items) }
  else if(msg.t==="bot"&&Array.isArray(msg.items)){ for(const v of views) if(TYPES[v.w.type]?.bot) v.botPush(msg.items) }
@@ -10031,7 +10089,9 @@ Object.assign(View.prototype,{
  aboxCtl(op){ const A=this.ab||(this.ab={Q:alQueue(),busy:false,cur:null,last:null,paused:false}); const cur0=A=>{ const c=A.cur; if(c){ for(const k of ["audio","audio2"]) if(c[k]) c[k].muted=!!A.muted } }; if(op==="skip"&&A.cur) A.cur.skip=true; if(op==="stop"){ A.Q.q.length=0; if(A.cur) A.cur.skip=true } if(op==="pause") A.paused=true; if(op==="resume"){ A.paused=false; this.aboxNext() } if(op==="clear") A.Q.q.length=0; if(op==="mute"||op==="unmute"){ A.muted=op==="mute"; for(const m of this.el.querySelectorAll("video,audio")) m.muted=A.muted||m.dataset.abm==="1"; try{ cur0(A) }catch(e){} } if(op==="replay"&&A.last){ A.Q.q.unshift({...A.last,id:A.last.id+":r"+Date.now()}); this.aboxNext() } },
  async aboxNext(){ const A=this.ab; if(!A||A.busy||A.paused) return; const it=alQueueNext(A.Q); if(!it) return; A.busy=true; A.cur={it,skip:false};
   // حارس: آيرت تالف/مقطع لا ينتهي لا يوقف بقية الطابور (حد أعلى 3 دقائق لكل آيرت)
+  if(!this.opts.editor&&View.abBefore){ try{ await View.abBefore(it) }catch(e){} } if(!this.opts.editor&&View.abHook) View.abHook("start",it);
   const cur=A.cur; let wd; try{ await Promise.race([this.aboxPlay(it,cur),new Promise(ok=>{ wd=setTimeout(()=>{ cur.skip=true; try{ cur.audio&&cur.audio.pause(); cur.audio2&&cur.audio2.pause() }catch(e){} ok() },180000) })]) }catch(e){} clearTimeout(wd);
+  if(!this.opts.editor&&View.abHook) View.abHook("end",it);
   A.last=it; A.cur=null; A.busy=false; if(A.Q.q.length) setTimeout(()=>this.aboxNext(),Math.max(0,+this.w.abGap||600)) },
  /** يرسم الآيرت: الطبقات (ملف + صورة بإطار + نصوص + تأثير) ثم دخول ← بقاء ← خروج ← شفاف */
  async aboxPlay(it,cur){ const d=AB_DEFS[it.alertId]; if(!d) return; const w=this.w, H=this.abH||300, ed=this.opts.editor;
@@ -15412,6 +15472,214 @@ PV.partsTitle = function (w, force) {
 };
 PV.apply = function (w, a) { const r = pvApply.call(this, w, a); try { this.applyParts(w) } catch (e) { } return r };
 PV.refresh = function (src, silent) { const r = pvRefresh.call(this, src, silent); try { const p = this.w && this.w.parts; if (p && p.title && p.title.pos && p.title.pos !== "tilt") this.partsTitle(this.w) } catch (e) { } return r };
+
+/* ---- engine/tts.js ---- */
+/* V28.1 — B6O6 Smart Voice (صوت بطوط الذكي) — المنطق الخالص (الخادم + المتصفح)
+   الإعدادات: bots.tts (بحساب صانع المحتوى، تصل للخادم مع التخطيط). القائمة الصوتية: R.C.tts (تُحفظ مع حالة الغرفة ⇒ لا تكرار بعد إعادة الاتصال أو التحديث).
+   النص يُبنى ويُفحص على الخادم، ثم يُحوَّل لصوت بمفتاح خدمة لا يغادر الخادم، ويُشغَّل في رابط بث واحد فقط. */
+
+/* الأصوات المعتمدة — تُعرض فقط إذا كانت موجودة فعلاً في حساب خدمة الصوت (تُطابق مع قائمة الخدمة على الخادم) */
+const TTS_VOICES = [
+  // [المعرّف, الاسم, اللهجة, الجنس, النبرة, اسم صوت الخدمة, النمط]
+  ["sa_f", "زارية", "سعودي", "f", "طبيعي", "ar-SA-ZariyahNeural", ""],
+  ["sa_m", "حامد", "سعودي", "m", "طبيعي", "ar-SA-HamedNeural", ""],
+  ["ae_f", "فاطمة", "إماراتي (خليجي)", "f", "طبيعي", "ar-AE-FatimaNeural", ""],
+  ["ae_m", "حمدان", "إماراتي (خليجي)", "m", "طبيعي", "ar-AE-HamdanNeural", ""],
+  ["kw_f", "نورة", "كويتي", "f", "طبيعي", "ar-KW-NouraNeural", ""],
+  ["kw_m", "فهد", "كويتي", "m", "طبيعي", "ar-KW-FahedNeural", ""],
+  ["qa_f", "أمل", "قطري", "f", "طبيعي", "ar-QA-AmalNeural", ""],
+  ["qa_m", "معاذ", "قطري", "m", "طبيعي", "ar-QA-MoazNeural", ""],
+  ["bh_f", "ليلى", "بحريني", "f", "طبيعي", "ar-BH-LailaNeural", ""],
+  ["bh_m", "علي", "بحريني", "m", "طبيعي", "ar-BH-AliNeural", ""],
+  ["om_f", "عائشة", "عماني", "f", "طبيعي", "ar-OM-AyshaNeural", ""],
+  ["om_m", "عبدالله", "عماني", "m", "طبيعي", "ar-OM-AbdullahNeural", ""],
+  ["lb_f", "ليلى", "لبناني", "f", "طبيعي", "ar-LB-LaylaNeural", ""],
+  ["lb_m", "رامي", "لبناني", "m", "طبيعي", "ar-LB-RamiNeural", ""],
+  ["eg_f", "سلمى", "مصري", "f", "طبيعي", "ar-EG-SalmaNeural", ""],
+  ["eg_m", "شاكر", "مصري", "m", "طبيعي", "ar-EG-ShakirNeural", ""],
+  ["jo_f", "سناء", "أردني", "f", "طبيعي", "ar-JO-SanaNeural", ""],
+  ["jo_m", "تيم", "أردني", "m", "طبيعي", "ar-JO-TaimNeural", ""],
+  ["en_jenny", "Jenny", "إنجليزي (أمريكي)", "f", "مساعد ودود", "en-US-JennyNeural", ""],
+  ["en_jenny_x", "Jenny — حماسي", "إنجليزي (أمريكي)", "f", "حماسي", "en-US-JennyNeural", "excited"],
+  ["en_guy", "Guy", "إنجليزي (أمريكي)", "m", "طبيعي", "en-US-GuyNeural", ""],
+  ["en_guy_news", "Guy — مذيع", "إنجليزي (أمريكي)", "m", "مذيع رسمي", "en-US-GuyNeural", "newscast"],
+  ["en_davis_calm", "Davis — هادئ", "إنجليزي (أمريكي)", "m", "هادئ", "en-US-DavisNeural", "whispering"],
+  ["en_ryan", "Ryan", "إنجليزي (بريطاني)", "m", "سينمائي عميق", "en-GB-RyanNeural", ""],
+  ["en_sonia", "Sonia", "إنجليزي (بريطاني)", "f", "طبيعي", "en-GB-SoniaNeural", ""],
+].map(([id, name, dialect, g, tone, voice, style]) => ({ id, name, dialect, g, tone, voice, style }));
+const TTS_VOICE = Object.fromEntries(TTS_VOICES.map(v => [v.id, v]));
+
+const TTS_TPL = {
+  formal: "وصل دعم بقيمة {amount} من {name}، ويقول {message}.",
+  saudi: "يا سلام! {name} دعمك بـ{amount}، ويقول لك {message}.",
+  hype: "يا عيال رحبوا بالأسطورة {name}، دعمنا بـ{amount}، ويقول {message}.",
+  msg: "{message}",
+};
+const TTS_TPL_EN = { formal: "{name} donated {amount} and says: {message}.", saudi: "Wow! {name} just donated {amount} and says: {message}.", hype: "Everyone welcome the legend {name}! {amount}, and they say: {message}." };
+const TTS_EVENTS = [
+  ["gift", "دعم تيك توك بالكوينز والهدايا", "{name} أرسل {gift} ×{count}، شكراً يا عسل!"],
+  ["follow", "المتابعين الجدد", "أهلاً {name}، شكراً على المتابعة!"],
+  ["sub", "المشتركين", "{name} اشترك في القناة، شكراً!"],
+  ["likegoal", "تحقيق أهداف التكبيس", "مبروك يا عسل، وصلنا إلى {value} تكبيسة!"],
+  ["dongoal", "تحقيق أهداف الدعم", "مبروك! تحقق هدف {goal}."],
+  ["saadd", "زيادة وقت السابثون", "الأسطورة {name} زاد السابثون {time}."],
+  ["sasub", "إنقاص وقت السابثون", "{name} نقّص السابثون {time}."],
+  ["salast", "آخر دقائق السابثون (الحماية)", "انتبهوا! السابثون في آخر {time}، الوقت محمي."],
+  ["chat", "رسائل الشات المصرح بقراءتها (أمر !قول من المشرفين)", "{name} يقول: {message}"],
+];
+const TTS_CUR = { USD: ["دولار", "dollars"], SAR: ["ريال", "riyals"], EUR: ["يورو", "euros"], GBP: ["جنيه إسترليني", "pounds"], AED: ["درهم", "dirhams"], KWD: ["دينار كويتي", "Kuwaiti dinars"], QAR: ["ريال قطري", "riyals"], BHD: ["دينار بحريني", "dinars"], OMR: ["ريال عماني", "riyals"], EGP: ["جنيه مصري", "pounds"], JOD: ["دينار أردني", "dinars"], TRY: ["ليرة تركية", "lira"], CAD: ["دولار كندي", "dollars"], AUD: ["دولار أسترالي", "dollars"] };
+const TS_ = (v, n) => String(v == null ? "" : v).slice(0, n);
+const TN_ = (v, a, b, d) => { v = +v; return isFinite(v) ? Math.max(a, Math.min(b, v)) : d };
+
+function ttsCfg(c) {
+  c = c && typeof c === "object" ? c : {}; const R = c.read || {}, D = c.duck || {}, E = c.events || {};
+  return {
+    on: !!c.on, voice: TTS_VOICE[c.voice] ? c.voice : "sa_f", fallback: TTS_VOICE[c.fallback] ? c.fallback : "", vol: TN_(c.vol, 0, 1, .9), rate: TN_(c.rate, -50, 100, 0), pitch: TN_(c.pitch, -50, 50, 0),
+    min: TN_(c.min, 0, 100000, 0), mode: ["auto", "approve", "trusted"].includes(c.mode) ? c.mode : "auto", trusted: (Array.isArray(c.trusted) ? c.trusted : []).map(x => TS_(x, 40).trim()).filter(Boolean).slice(0, 200),
+    tpl: ["formal", "saudi", "hype", "msg", "custom"].includes(c.tpl) ? c.tpl : "saudi", custom: TS_(c.custom, 200),
+    read: { name: R.name !== false, amount: R.amount !== false, msg: R.msg !== false, cur: R.cur !== false, thanks: !!R.thanks, thanksText: TS_(R.thanksText || "شكراً من القلب!", 80) },
+    tiers: (Array.isArray(c.tiers) ? c.tiers : []).filter(t => t && TTS_VOICE[t.voice]).map(t => ({ min: TN_(t.min, 0, 100000, 0), voice: t.voice })).sort((a, b) => a.min - b.min).slice(0, 12), tierOn: !!c.tierOn,
+    timing: ["after", "before", "during", "delay", "noalert"].includes(c.timing) ? c.timing : "after", delay: TN_(c.delay, 0, 60, 2),
+    duck: { on: D.on !== false, pct: TN_(D.pct, 0, 95, 70) },
+    blocked: (Array.isArray(c.blocked) ? c.blocked : String(c.blocked || "").split(/[,\n،]/)).map(x => TS_(x, 40).trim()).filter(Boolean).slice(0, 300),
+    maxLen: TN_(c.maxLen, 20, 300, 180), prioBig: c.prioBig !== false, bigAt: TN_(c.bigAt, 1, 100000, 50),
+    events: Object.fromEntries(TTS_EVENTS.map(([k, , def]) => { const e = E[k] || {}; return [k, { on: !!e.on, tpl: TS_(e.tpl || def, 200), min: TN_(e.min, 0, 1e9, 0) }] })),
+  };
+}
+/** صوت الفئة المناسبة (الأعلى المطابق فقط — بدون تكرار) */
+function ttsVoiceFor(c, amountUsd) { let v = c.voice; if (c.tierOn) for (const t of c.tiers) if (amountUsd >= t.min) v = t.voice; return v }
+
+/* ---------- الفحص قبل القراءة ---------- */
+// قوائم أساسية (عربي + إنجليزي) — تُكمَّل بالكلمات المحظورة الخاصة بصانع المحتوى. الهدف: عدم قراءة المسيء، لا حذف الدعم.
+const TTS_BAD = ["كلب", "حمار", "حقير", "وسخ", "زبالة", "تفو", "يلعن", "لعنة", "ملعون", "قحب", "شرموط", "منيوك", "نيك", "زب", "كس ", "طيز", "خول", "عرص", "منيك", "متناك", "لوطي", "شاذ", "عاهر", "داعر", "ديوث", "خنزير", "حيوان", "يا ابن", "يا بن", "ابن الكلب",
+  "زنجي", "صرصور", "حثالة", "اقتلك", "بقتلك", "راح اقتل", "اذبحك", "بذبحك", "تفجير", "انتحر", "موت يا", 
+  "fuck", "shit", "bitch", "cunt", "dick", "pussy", "whore", "slut", "nigg", "fag", "retard", "kys", "kill you", "rape", "porn", "sexy", "nude", "boobs"];
+const TTS_NORM = s => String(s || "").toLowerCase().replace(/[أإآا]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/[ً-ٟـ]/g, "").replace(/(.)\1{2,}/g, "$1$1");
+function ttsClean(t, maxLen) {
+  let s = String(t || "");
+  const links = /(https?:\/\/|www\.|\b[\w-]+\.(com|net|org|io|gg|me|ly|xyz|sa|ae|co|tv|link|app|site|store)\b)/i.test(s);
+  s = s.replace(/https?:\/\/\S+|www\.\S+|\b[\w-]+\.(com|net|org|io|gg|me|ly|xyz|sa|ae|co|tv|link|app|site|store)\S*/gi, " ");
+  s = s.replace(/[\p{Extended_Pictographic}‍️]/gu, " ").replace(/[#@*_~^`|<>{}\[\]\\=+$%]+/g, " ");
+  s = s.replace(/(.)\1{2,}/g, "$1$1").replace(/([!?؟.،,])\1+/g, "$1").replace(/\s+/g, " ").trim();
+  if (s.length > maxLen) s = s.slice(0, maxLen).replace(/\s+\S*$/, "") + "…";
+  return { text: s, links };
+}
+/** فحص الرسالة: {ok, text, reason} — الحظر يمنع القراءة فقط */
+function ttsModerate(raw, c) {
+  const { text, links } = ttsClean(raw, c.maxLen); const n = " " + TTS_NORM(text) + " ";
+  if (/\b\d{9,}\b|\+?\d[\d\s-]{8,}\d|[\w.+-]+@[\w-]+\.\w+|\b\d{10}\b/.test(raw || "")) return { ok: false, text: "", reason: "معلومات شخصية (رقم أو بريد)" };
+  const toks = n.trim().split(/[\s،,.!؟?:;"'()]+/).filter(Boolean);
+  const hit = w => { const k = TTS_NORM(w).trim(); if (!k) return false; if (/\s/.test(k)) return n.includes(" " + k + " ") || n.includes(" " + k);
+    return toks.some(t => t === k || t.replace(/^(وال|بال|فال|يا|ال|و|ف|ب|ل)/, "") === k || (k.length >= 4 && t.startsWith(k)) || (/^[a-z]+$/.test(k) && k.length >= 4 && t.includes(k))) };
+  for (const w of TTS_BAD) if (hit(w)) return { ok: false, text: "", reason: "كلمات مسيئة" };
+  for (const w of c.blocked) if (hit(w)) return { ok: false, text: "", reason: "كلمة محظورة من قائمتك" };
+  return { ok: true, text, reason: links ? "حُذف رابط من الرسالة" : "" };
+}
+function ttsSafeName(n) { const { text } = ttsClean(n, 40); const m = ttsModerate(text, { maxLen: 40, blocked: [] }); return m.ok && text ? text : "داعم" }
+function ttsAmount(amount, cur, voiceId) { const v = TTS_VOICE[voiceId], en = v && v.voice.startsWith("en-"), c = TTS_CUR[String(cur || "USD").toUpperCase()]; const a = Math.round((+amount || 0) * 100) / 100; return `${a} ${c ? (en ? c[1] : c[0]) : String(cur || "")}`.trim() }
+/** نص الدونيشن حسب القالب والعناصر المختارة */
+function ttsDonText(c, d, voiceId) {
+  const en = TTS_VOICE[voiceId] && TTS_VOICE[voiceId].voice.startsWith("en-");
+  const m = c.read.msg ? ttsModerate(d.message, c) : { ok: true, text: "" };
+  const name = c.read.name ? ttsSafeName(d.anonymous ? (en ? "Anonymous" : "داعم مجهول") : d.name) : "";
+  const amount = c.read.amount ? (c.read.cur ? ttsAmount(d.amount, d.currency, voiceId) : String(Math.round((+d.amount || 0) * 100) / 100)) : "";
+  const message = m.ok ? m.text : "";
+  let s;
+  if (name && amount && message && c.tpl !== "msg") s = (c.tpl === "custom" ? (c.custom || TTS_TPL.saudi) : en ? TTS_TPL_EN[c.tpl] || TTS_TPL_EN.formal : TTS_TPL[c.tpl]).replace(/\{name\}/g, name).replace(/\{amount\}/g, amount).replace(/\{message\}/g, message).replace(/\{currency\}/g, d.currency || "");
+  else if (c.tpl === "msg") s = message || (name ? (en ? `${name}, thank you!` : `شكراً ${name}!`) : "");
+  else { const a = []; if (name && amount) a.push(en ? `${name} donated ${amount}` : `${name} دعمك بـ${amount}`); else if (name) a.push(en ? `${name} sent a donation` : `${name} دعمك`); else if (amount) a.push(en ? `New donation of ${amount}` : `وصل دعم بقيمة ${amount}`);
+    if (message) a.push(a.length ? (en ? `and says: ${message}` : `ويقول ${message}`) : message); s = a.join(en ? " " : "، ").replace("، ويقول", "، ويقول") + "."; }
+  if (c.read.thanks && c.read.thanksText) s += " " + ttsClean(c.read.thanksText, 80).text;
+  s = String(s || "").replace(/\s+([،,.!؟])/g, "$1").replace(/([،,.!؟])\s*\./g, "$1").replace(/\.\./g, ".").replace(/\s+/g, " ").trim();
+  return { text: s.length > 2 ? s : "", blocked: !m.ok, reason: m.reason || "" };
+}
+function ttsFill(tpl, v, c) { let s = String(tpl || ""); for (const [k, x] of Object.entries(v)) s = s.split("{" + k + "}").join(String(x)); return ttsClean(s.replace(/\{\w+\}/g, ""), c.maxLen).text }
+
+/* ---------- حالة القائمة (R.C.tts) ---------- */
+function ttsState(R) { R.C.tts = R.C.tts && typeof R.C.tts === "object" ? R.C.tts : { q: [], seen: [], paused: false, muted: false, last: null }; const T = R.C.tts; T.q = Array.isArray(T.q) ? T.q : []; T.seen = Array.isArray(T.seen) ? T.seen : []; return T }
+/** عنصر جديد في القائمة (لا يتكرر لنفس الحدث) — يرجع طلب توليد الصوت للخادم أو null */
+function ttsEnqueue(R, it, now) {
+  const T = ttsState(R); if (it.src && T.seen.includes(it.src)) return null; if (it.src) { T.seen.push(it.src); if (T.seen.length > 400) T.seen.splice(0, T.seen.length - 400) }
+  const item = { id: "tts_" + now.toString(36) + Math.random().toString(36).slice(2, 6), src: it.src || "", kind: it.kind || "donation", name: TS_(it.name, 40), amount: it.amount || "", msg: TS_(it.msg, 200), text: TS_(it.text, 400), voice: it.voice, prio: it.prio || 0, at: now,
+    st: it.st || "synth", reason: it.reason || "", timing: it.timing || "after", delay: it.delay || 0, alertId: it.alertId || "", test: !!it.test };
+  T.q.push(item); if (T.q.length > 40) T.q.splice(0, T.q.length - 40);
+  return item.st === "synth" ? item : null;
+}
+function ttsFind(R, id) { return ttsState(R).q.find(x => x.id === id) }
+
+/* ---- engine/ttsplay.js ---- */
+/* V28.1 — مشغّل صوت بطوط داخل رابط البث (OBS / TikTok LIVE Studio / الرابط الموحد)
+   • رابط واحد فقط يشغّل (يطالب الخادم بالدور) ⇒ لا يتكرر الصوت إذا كان الرابط الموحد ورابط الأليرت مفتوحين معاً
+   • التوقيت مع مقطع الأليرت: قبل / أثناء / بعد (الافتراضي) / بعد ثوانٍ / بدون أليرت
+   • قائمة منظمة (الدعم الكبير أولاً بدون تجاهل البقية) + خفض أصوات المنصة أثناء القراءة */
+
+
+const TTP = { pid: "tp" + Math.random().toString(36).slice(2, 10), lead: "", cap: false, q: [], cur: null, paused: false, muted: false, al: new Map(), seen: new Set() };
+View.ttsState = TTP;
+const ttpSend = m => { try { View.ttsSend && View.ttsSend(m) } catch (e) { } };
+const ttpSt = (id, s) => ttpSend({ t: "ttsp", op: "pstate", pid: TTP.pid, id, st: s });
+/** يُستدعى من رابط البث: إعلان أن هذا الرابط يحتوي صندوق أليرتات ويستطيع تشغيل الصوت */
+View.ttsClaim = () => { if (TTP.cap) ttpSend({ t: "ttsp", op: "claim", pid: TTP.pid }) };
+const tpApply = View.prototype.apply;
+View.prototype.apply = function (w, a) { const r = tpApply.call(this, w, a); try { if (TYPES[w.type] && TYPES[w.type].abox && !this.opts.editor && !this.opts.mute && !TTP.cap) { TTP.cap = true; setTimeout(View.ttsClaim, 300) } } catch (e) { } return r };
+
+/* ---------- خفض الأصوات (Smart Audio Ducking) — يشمل روابط البث الأخرى في نفس برنامج البث ---------- */
+let ttpBc = null; try { ttpBc = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("b6o6-duck") : null } catch (e) { }
+const ttpDucked = new Map();
+function ttpDuckLocal(on, pct, except) {
+  if (typeof document === "undefined") return;
+  if (on) { for (const m of document.querySelectorAll("audio,video")) { if (m === except || m.dataset.tts) continue; if (!ttpDucked.has(m)) ttpDucked.set(m, m.volume); m.volume = Math.max(0, ttpDucked.get(m) * (1 - pct / 100)) } }
+  else { for (const [m, v] of ttpDucked) { try { m.volume = v } catch (e) { } } ttpDucked.clear() }
+}
+if (ttpBc) ttpBc.onmessage = e => { const d = e.data || {}; if (d.t === "duck") ttpDuckLocal(!!d.on, +d.pct || 0) };
+function ttpDuck(on, it, a) { const D = it && it.duck; if (!D || D.on === false) return; ttpDuckLocal(on, +D.pct || 70, a); try { ttpBc && ttpBc.postMessage({ t: "duck", on, pct: +D.pct || 70 }) } catch (e) { } }
+
+/* ---------- التزامن مع مقاطع الأليرت ---------- */
+View.abHook = (ph, it) => { if (!it || !it.id) return; TTP.al.set(it.id, { ph, at: Date.now() }); if (TTP.al.size > 80) TTP.al.delete(TTP.al.keys().next().value); ttpPump() };
+View.abBefore = async it => { // «قبل الأليرت»: نقرأ أولاً ثم يبدأ المقطع (ننتظر وصول الصوت 3.5 ث كحد أقصى)
+  if (!it || !it.id || TTP.lead !== TTP.pid) return; const t0 = Date.now(); let x;
+  while (!(x = TTP.q.find(q => q.alertId === it.id && q.timing === "before")) && Date.now() - t0 < 3500) await new Promise(r => setTimeout(r, 120));
+  if (!x) return; TTP.q.splice(TTP.q.indexOf(x), 1); await ttpPlay(x) };
+function ttpReady(x) {
+  if (x.timing === "now" || !x.alertId) return true;
+  const a = TTP.al.get(x.alertId), age = Date.now() - x.got;
+  if (x.timing === "before") return !!a || age > 6000; // المقطع بدأ قبل وصول الصوت: نقرأ مباشرة
+  if (x.timing === "during") return !!a || age > 4000;
+  if (x.timing === "delay") return a ? Date.now() - a.at >= (x.delay || 0) * 1000 || a.ph === "end" : age > 4000 + (x.delay || 0) * 1000;
+  return (a && a.ph === "end") || (!a && age > 4000) || age > 90000; // after (الافتراضي)
+}
+function ttpPick() { // الدعم الكبير أولاً، والبقية بالترتيب، وما يتجاوز أي رسالة أكثر من مرتين
+  let best = -1; for (let i = 0; i < TTP.q.length; i++) { const x = TTP.q[i]; if (!ttpReady(x)) continue; if (best < 0) { best = i; continue } const b = TTP.q[best]; if (x.prio > b.prio && (b.jumped || 0) < 2) best = i }
+  if (best < 0) return null; for (let i = 0; i < best; i++) TTP.q[i].jumped = (TTP.q[i].jumped || 0) + 1; return TTP.q.splice(best, 1)[0];
+}
+let ttpPumpT = 0;
+function ttpPump() { clearTimeout(ttpPumpT); if (TTP.cur || TTP.paused || !TTP.q.length) return; const x = ttpPick(); if (!x) { ttpPumpT = setTimeout(ttpPump, 400); return } ttpPlay(x).then(() => setTimeout(ttpPump, 300)) }
+function ttpPlay(x) {
+  return new Promise(res => {
+    if (typeof Audio === "undefined") return res();
+    const a = new Audio(x.url); a.dataset.tts = "1"; a.volume = Math.max(0, Math.min(1, +x.vol || .9)); a.muted = TTP.muted; TTP.cur = { x, a, res };
+    let ended = false; const fin = s => { if (ended) return; ended = true; clearTimeout(wd); ttpDuck(false, x); TTP.cur = null; ttpSt(x.id, s); res() };
+    a.onended = () => fin("done"); a.onerror = () => fin("error");
+    const wd = setTimeout(() => { try { a.pause() } catch (e) { } fin("done") }, Math.max(8000, (+x.ms || 6000) + 6000));
+    ttpDuck(true, x, a); ttpSt(x.id, "playing");
+    const p = a.play(); if (p && p.catch) p.catch(e => fin(e && e.name === "NotAllowedError" ? "blocked" : "error"));
+    TTP.cur.fin = fin;
+  });
+}
+View.ttsMsg = m => {
+  if (m.t === "ttslead") { TTP.lead = m.pid; return }
+  if (m.t === "tts") { if (m.pid) TTP.lead = m.pid; if (!TTP.cap || m.pid !== TTP.pid) return; const x = m.it || {}; if (!x.id || !x.url || TTP.seen.has(x.id)) return; TTP.seen.add(x.id); if (TTP.seen.size > 300) TTP.seen.delete(TTP.seen.values().next().value); TTP.q.push({ ...x, got: Date.now() }); ttpPump(); return }
+  if (m.t === "ttsctl") {
+    const ttpStopCur = s => { if (TTP.cur) { try { TTP.cur.a.pause() } catch (e) { } TTP.cur.fin && TTP.cur.fin(s) } };
+    if (m.op === "stop" || m.op === "skip") ttpStopCur("skipped");
+    else if (m.op === "pause") { TTP.paused = true; ttpStopCur("skipped") }
+    else if (m.op === "resume") { TTP.paused = false; ttpPump() }
+    else if (m.op === "mute") { TTP.muted = true; if (TTP.cur) TTP.cur.a.muted = true }
+    else if (m.op === "unmute") { TTP.muted = false; if (TTP.cur) TTP.cur.a.muted = false }
+    else if (m.op === "clear") { for (const x of TTP.q) ttpSt(x.id, "skipped"); TTP.q.length = 0 }
+    else if (m.op === "skipid") { if (TTP.cur && TTP.cur.x.id === m.id) ttpStopCur("skipped"); TTP.q = TTP.q.filter(x => x.id !== m.id) }
+  }
+};
 
 const LOGO="data:image/svg+xml;base64,PHN2ZyBjbGFzcz0iYjYtZW1ibGVtIiB2aWV3Qm94PSIwIDAgMTIwIDEyMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiBhcmlhLWxhYmVsPSJCNk82Ij48ZGVmcz4KIDxsaW5lYXJHcmFkaWVudCBpZD0iZW1iMWciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiM5ZmQwZmYiLz48c3RvcCBvZmZzZXQ9Ii41NSIgc3RvcC1jb2xvcj0iIzRkOGRmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzE1NDZjOSIvPjwvbGluZWFyR3JhZGllbnQ+CiA8bGluZWFyR3JhZGllbnQgaWQ9ImVtYjFmIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMGExMjI2Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMDUwOTE0Ii8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+CiAKIDxwYXRoIGQ9Ik02MCA4IDEwMyAzM3Y1NEw2MCAxMTIgMTcgODdWMzNaIiBmaWxsPSJ1cmwoI2VtYjFmKSIgc3Ryb2tlPSJ1cmwoI2VtYjFnKSIgc3Ryb2tlLXdpZHRoPSI1IiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+CiA8cGF0aCBkPSJNNjAgMTkgOTQgMzl2NDJMNjAgMTAxIDI2IDgxVjM5WiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNGQ4ZGZmIiBzdHJva2Utb3BhY2l0eT0iLjIyIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgogPHBhdGggZD0iTTUwIDQydjM2bDI5LTE4WiIgZmlsbD0idXJsKCNlbWIxZykiIHN0cm9rZT0idXJsKCNlbWIxZykiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgogPHBhdGggY2xhc3M9ImVtYi13MSIgZD0iTTg0IDQ0YTIyIDIyIDAgMCAxIDAgMzIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzlmZDBmZiIgc3Ryb2tlLXdpZHRoPSI0IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KIDxwYXRoIGNsYXNzPSJlbWItdzIiIGQ9Ik0zNiA0NGEyMiAyMiAwIDAgMCAwIDMyIiBmaWxsPSJub25lIiBzdHJva2U9IiM5ZmQwZmYiIHN0cm9rZS1vcGFjaXR5PSIuNTUiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiA8L3N2Zz4=";
 /* ================= النقل: نفس المتصفح (BroadcastChannel) أو الخادم (WebSocket) ================= */
@@ -22540,6 +22808,85 @@ const _renderPage282=renderPage; renderPage=function(soft){ _renderPage282(soft)
 .p2-stage{position:relative;margin:auto;border-radius:12px;overflow:hidden;background:repeating-conic-gradient(#0d1322 0 25%,#0a0f1b 0 50%) 0 0/18px 18px;outline:1px solid #ffffff1a;cursor:pointer;touch-action:none}
 .p2-panel{display:flex;flex-direction:column;gap:10px}.p2-sec{padding:12px;border-radius:12px;background:#ffffff06;border:1px solid #ffffff12}.p2-sec summary{cursor:pointer}.p2-tool{border-color:#3d7bff88;background:#3d7bff0d}
 .p2-units{margin-top:8px}.p2-mine{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}.p2-sabar{display:flex;gap:10px;align-items:center;margin:-4px 0 14px;flex-wrap:wrap}
+`; document.head.appendChild(st) })();
+
+/* ====== V28.1 — B6O6 Smart Voice (صوت بطوط الذكي) — داخل صفحة الدونيشن فقط (بدون قسم جديد في القائمة)
+   الإعدادات: S.bots.tts (حساب صانع المحتوى ← الخادم مع التخطيط). التوليد والفحص والقائمة على الخادم، والتشغيل في رابط البث. ====== */
+const tv2Cfg=()=>ttsCfg(S.bots&&S.bots.tts);
+function tv2Save(patch,msg){ const c={...((S.bots&&S.bots.tts)||{}),...patch}; S.bots.tts=c; save(); try{ pushLayout() }catch(e){} try{ syncBots() }catch(e){} if(msg) toast(msg); tv2Render() }
+let TV2={voices:null,configured:null,err:"",at:0,q:null,pv:null,filter:"all"};
+async function tv2LoadVoices(){ if(!CFG){ TV2.configured=false; TV2.err="الأصوات تعمل على المنصة المنشورة"; return } if(TV2.voices&&Date.now()-TV2.at<300000) return; try{ const r=await fetch("/api/tts/voices"); const j=await r.json(); TV2.voices=j.voices||[]; TV2.configured=!!j.configured; TV2.err=j.error||""; TV2.at=Date.now() }catch(e){ TV2.err="تعذر جلب الأصوات" } tv2Render() }
+const tv2Op=(op,x)=>clockOp("tts",op,x||{});
+function tv2Queue(){ return TV2.q||(R.C&&R.C.tts?{q:(R.C.tts.q||[]).slice(-25),paused:R.C.tts.paused,muted:R.C.tts.muted,player:null}:{q:[],paused:false,muted:false}) }
+const TV2_ST={synth:["⏳","يتولّد الصوت"],queued:["🕒","بالانتظار"],ready:["🕒","جاهز"],wait:["✋","بانتظار موافقتك"],playing:["🔊","يُقرأ الآن"],done:["✅","قُرئ"],skipped:["⏭","تم التخطي"],failed:["⚠️","تعذر التوليد"],blocked:["🔇","المتصفح منع الصوت"],error:["⚠️","خطأ تشغيل"]};
+function tv2VoiceCard(v,c){ const fav=(c.fav||[]).includes(v.id), on=c.voice===v.id; return `<div class="tv2-v ${on?"on":""}"><div class="tv2-vh"><b>${esc(v.name)}</b><span class="tv2-g ${v.g}">${v.g==="f"?"امرأة":"رجل"}</span></div><small>${esc(v.dialect)} · ${esc(v.tone)}</small>
+ <div class="row" style="gap:4px;margin-top:6px"><button class="btn xs" data-tv2pv="${v.id}">▶ استماع</button><button class="btn xs ${on?"pri":""}" data-tv2pick="${v.id}">${on?"✓ مختار":"اختيار"}</button><button class="btn xs tv2-fav ${fav?"on":""}" data-tv2fav="${v.id}" title="المفضلة">${fav?"♥":"♡"}</button></div></div>` }
+function tv2HTML(){ const raw=(S.bots&&S.bots.tts)||{}, c={...tv2Cfg(),fav:raw.fav||[]}, Q=tv2Queue(), V=TV2.voices||[], avail=new Set(V.map(v=>v.id)), cur=TTS_VOICE[c.voice];
+ const list=V.filter(v=>TV2.filter==="all"?true:TV2.filter==="fav"?c.fav.includes(v.id):TV2.filter==="f"||TV2.filter==="m"?v.g===TV2.filter:TV2.filter==="en"?v.voice.startsWith("en-"):!v.voice.startsWith("en-"));
+ const sw=(k,l,on,sub)=>`<label class="tv2-sw"><input type="checkbox" data-tv2b="${k}" ${on?"checked":""}><span><b>${l}</b>${sub?`<small>${sub}</small>`:""}</span></label>`;
+ const vsel=(attr,val)=>`<select class="inp" ${attr}>${(V.length?V:TTS_VOICES).map(v=>`<option value="${v.id}" ${val===v.id?"selected":""} ${V.length&&!avail.has(v.id)?"disabled":""}>${esc(v.name)} — ${esc(v.dialect)} (${v.g==="f"?"امرأة":"رجل"})</option>`).join("")}</select>`;
+ const svc=TV2.configured===false?`<div class="q71-warn">⚙️ ${esc(TV2.err||"خدمة الصوت غير مفعّلة على الخادم بعد")} — الإعدادات تنحفظ الحين، والقراءة تبدأ تلقائياً أول ما تتفعّل الخدمة.</div>`:TV2.err?`<div class="q71-warn">⚠️ ${esc(TV2.err)}</div>`:"";
+ const noPlayer=c.on&&Q.player===false?`<div class="q71-warn">🔈 ما فيه رابط بث يشغّل الصوت الآن. افتح رابط «صندوق الأليرتات» أو الرابط الموحد (اللي فيه صندوق الأليرتات) في OBS أو TikTok LIVE Studio عشان يسمعه المشاهدين.</div>`:"";
+ return `<div class="card tv2" id="tv2"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><div><h3 style="margin:0">🔊 القراءة الصوتية لرسائل الدعم</h3><small class="mut">صوت بطوط الذكي — يقرأ رسالة الداعم داخل البث بعد الأليرت، ويسمعه المشاهدين</small></div>
+ <label class="tv2-main ${c.on?"on":""}"><input type="checkbox" data-tv2b="on" ${c.on?"checked":""}><span>${c.on?"مفعّلة":"متوقفة"}</span></label></div>${svc}${noPlayer}
+ <div class="tv2-ctl"><button class="btn sm" data-tv2op="stop">⏹ إيقاف القراءة الحالية</button><button class="btn sm" data-tv2op="skip">⏭ تخطي</button><button class="btn sm ${Q.paused?"on":""}" data-tv2op="${Q.paused?"resume":"pause"}">${Q.paused?"▶ استئناف القراءة":"⏸ إيقاف جميع القراءات"}</button><button class="btn sm" data-tv2op="replay">🔁 إعادة آخر رسالة آمنة</button><button class="btn sm ${Q.muted?"on":""}" data-tv2op="${Q.muted?"unmute":"mute"}">${Q.muted?"🔇 مكتوم — إلغاء":"🔈 كتم الصوت"}</button><button class="btn sm" data-tv2op="clear">🧹 مسح قائمة الانتظار</button><button class="btn sm" data-sa2="keys">⌨️ اختصارات</button></div>
+ <div class="tv2-q"><b class="small">قائمة الانتظار الصوتية</b>${(Q.q||[]).length?`<div class="tv2-ql">${Q.q.slice().reverse().slice(0,12).map(x=>{ const s=TV2_ST[x.st]||["•",x.st]; return `<div class="tv2-qr ${x.st}"><span class="tv2-qs" title="${s[1]}">${s[0]}</span><span class="tv2-qn"><b>${esc(x.name||x.kind)}</b>${x.amount?` <em>${esc(x.amount)}</em>`:""}${x.test?' <em class="mut">تجربة</em>':""}<small>${esc(x.msg||x.text||"")}</small>${x.reason?`<small class="warn">${esc(x.reason)}</small>`:""}</span><small class="mut">${esc((TTS_VOICE[x.voice]||{}).name||"")}</small><span class="tv2-qa">${x.st==="wait"?`<button class="btn xs pri" data-tv2qi="approve" data-id="${x.id}">✓ اقرأ</button><button class="btn xs" data-tv2qi="reject" data-id="${x.id}">✕</button>`:["queued","synth","ready","playing"].includes(x.st)?`<button class="btn xs" data-tv2qi="skipid" data-id="${x.id}">تخطي</button>`:`<button class="btn xs" data-tv2qi="play" data-id="${x.id}">▶ تشغيل</button>`}</span></div>` }).join("")}</div>`:`<p class="mut small">ما فيه رسائل بعد.</p>`}</div>
+ <div class="grid g2" style="gap:14px;align-items:start;margin-top:12px"><div>
+  <div class="tv2-sec"><b>الصوت</b><div class="tv2-cur">${cur?`<b>${esc(cur.name)}</b> <small class="mut">${esc(cur.dialect)} · ${cur.g==="f"?"امرأة":"رجل"} · ${esc(cur.tone)}</small> <button class="btn xs" data-tv2pv="${cur.id}">▶</button>`:""}</div>
+   <div class="tv2-r">${[["vol","مستوى الصوت",0,1,.05,c.vol,v=>Math.round(v*100)+"%"],["rate","سرعة الكلام",-50,100,5,c.rate,v=>(v>0?"+":"")+v+"%"],["pitch","نبرة الصوت",-50,50,5,c.pitch,v=>(v>0?"+":"")+v+"%"]].map(([k,l,a,b,s,v,f])=>`<div class="fld"><label><span>${l}</span><span>${f(v)}</span></label><input type="range" min="${a}" max="${b}" step="${s}" value="${v}" data-tv2n="${k}"></div>`).join("")}
+   <div class="fld"><label>الحد الأدنى للدعم لتفعيل القراءة ($)</label><input class="inp" type="number" min="0" step="0.5" value="${c.min}" data-tv2n="min"></div></div></div>
+  <div class="tv2-sec"><b>طريقة القراءة</b><div class="tv2-tpl">${[["saudi","النمط السعودي","يا سلام! محمد دعمك بـ50 دولار، ويقول لك…"],["formal","النمط الرسمي","وصل دعم بقيمة 50 دولار من محمد، ويقول…"],["hype","النمط الحماسي","يا عيال رحبوا بالأسطورة محمد…"],["msg","الرسالة فقط","قراءة رسالة الداعم بدون اسم ومبلغ"],["custom","مخصص","اكتب العبارة بنفسك"]].map(([k,n,d])=>`<label class="tv2-t ${c.tpl===k?"on":""}"><input type="radio" name="tv2tpl" value="${k}" data-tv2tpl ${c.tpl===k?"checked":""}><span><b>${n}</b><small>${d}</small></span></label>`).join("")}</div>
+   ${c.tpl==="custom"?`<div class="fld"><label>عبارتك — استخدم {name} {amount} {message}</label><input class="inp" data-tv2s="custom" value="${esc(c.custom)}" maxlength="200" placeholder="الأسطورة {name} دعمنا بـ{amount}، ويقول {message}"></div>`:""}
+   <div class="tv2-sws">${sw("read.name","اسم الداعم",c.read.name)}${sw("read.amount","مبلغ الدعم",c.read.amount)}${sw("read.msg","رسالة الداعم",c.read.msg)}${sw("read.cur","العملة",c.read.cur)}${sw("read.thanks","عبارة شكر",c.read.thanks)}</div>${c.read.thanks?`<input class="inp" data-tv2s="read.thanksText" value="${esc(c.read.thanksText)}" maxlength="80">`:""}</div>
+  <div class="tv2-sec"><b>التوقيت</b><select class="inp" data-tv2s="timing">${[["after","بعد انتهاء الأليرت (مستحسن)"],["before","قبل تشغيل الأليرت"],["during","أثناء تشغيل الأليرت"],["delay","بعد عدد ثوانٍ من بداية الأليرت"],["noalert","قراءة الرسالة بدون مقطع أليرت"]].map(([k,n])=>`<option value="${k}" ${c.timing===k?"selected":""}>${n}</option>`).join("")}</select>${c.timing==="delay"?`<div class="fld"><label>بعد (ثانية)</label><input class="inp" type="number" min="0" max="60" value="${c.delay}" data-tv2n="delay"></div>`:""}
+   ${sw("duck.on","خفض أصوات المنصة أثناء القراءة",c.duck.on,"الموسيقى ومؤثرات بطوط ستريم تنخفض ثم ترجع — أصوات اللعبة وOBS ما نلمسها")}${c.duck.on?`<div class="fld"><label><span>نسبة الخفض</span><span>${c.duck.pct}%</span></label><input type="range" min="10" max="95" step="5" value="${c.duck.pct}" data-tv2n="duck.pct"></div>`:""}</div>
+ </div><div>
+  <div class="tv2-sec"><b>الحماية من الرسائل المسيئة</b><p class="mut small">قبل القراءة تُفحص الرسالة: السب، العنصرية، المحتوى الجنسي، التهديد، أرقام الجوال والبريد، والروابط. الرسالة المحظورة ما تنقرأ، والدعم نفسه ينحسب عادي.</p>
+   <div class="tv2-tpl">${[["auto","قراءة تلقائية بعد الفحص"],["approve","موافقتي قبل كل قراءة"],["trusted","الرسائل من الداعمين الموثوقين فقط"]].map(([k,n])=>`<label class="tv2-t ${c.mode===k?"on":""}"><input type="radio" name="tv2mode" value="${k}" data-tv2mode ${c.mode===k?"checked":""}><span><b>${n}</b></span></label>`).join("")}</div>
+   ${c.mode==="trusted"?`<div class="fld"><label>الداعمين الموثوقين (اسم في كل سطر)</label><textarea class="inp" rows="3" data-tv2l="trusted">${esc(c.trusted.join("\n"))}</textarea></div>`:""}
+   <div class="fld"><label>كلماتك المحظورة (افصل بفاصلة أو سطر)</label><textarea class="inp" rows="2" data-tv2l="blocked">${esc(c.blocked.join("، "))}</textarea></div></div>
+  <div class="tv2-sec"><b>صوت حسب مبلغ الدعم</b>${sw("tierOn","صوت مختلف لكل فئة دعم",c.tierOn,"إذا تطابقت عدة فئات يُختار الأعلى فقط")}
+   ${c.tierOn?`<div class="tv2-tiers">${c.tiers.map((t,i)=>`<div class="row" style="gap:6px;align-items:center"><span class="mut small">من $</span><input class="inp" type="number" min="0" value="${t.min}" data-tv2tm="${i}" style="width:80px">${vsel(`data-tv2tv="${i}"`,t.voice)}<button class="btn xs" data-tv2tx="${i}">✕</button></div>`).join("")}<button class="btn xs" data-tv2tadd>+ فئة</button></div>`:""}</div>
+  <div class="tv2-sec"><b>أحداث أخرى (اختياري)</b>${TTS_EVENTS.map(([k,l])=>{ const e=c.events[k]; return `<details class="tv2-ev"><summary><label class="tv2-sw" onclick="event.stopPropagation()"><input type="checkbox" data-tv2ev="${k}" ${e.on?"checked":""}><span>${esc(l)}</span></label></summary><input class="inp" data-tv2et="${k}" value="${esc(e.tpl)}" maxlength="200">${k==="gift"||k==="likegoal"?`<div class="fld"><label>${k==="gift"?"أقل قيمة (كوينز)":"كل كم تكبيسة"}</label><input class="inp" type="number" min="0" value="${e.min||(k==="likegoal"?100000:0)}" data-tv2em="${k}"></div>`:""}</details>` }).join("")}</div>
+ </div></div>
+ <div class="tv2-sec"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px"><b>مكتبة الأصوات (${V.length})</b><div class="seg">${[["all","الكل"],["ar","عربي"],["en","إنجليزي"],["f","امرأة"],["m","رجل"],["fav","المفضلة"]].map(([k,n])=>`<button class="btn xs ${TV2.filter===k?"on":""}" data-tv2f="${k}">${n}</button>`).join("")}</div></div>
+  ${V.length?`<div class="tv2-vs">${list.map(v=>tv2VoiceCard(v,c)).join("")||'<p class="mut small">لا توجد أصوات بهذا التصنيف.</p>'}</div>`:`<p class="mut small">${TV2.configured===false?"تظهر الأصوات المتاحة فعلاً هنا بعد تفعيل خدمة الصوت.":"جاري التحميل…"}</p>`}
+  <p class="mut small">الأصوات من Microsoft Azure Speech (مرخصة للاستخدام التجاري). اللهجة تظهر في النطق واللكنة، والصوت يقرأ النص المكتوب كما هو.</p></div>
+ <div class="tv2-sec tv2-test"><b>تجربة الصوت قبل البث</b><div class="row" style="gap:6px;flex-wrap:wrap"><input class="inp" data-tv2tt="name" value="محمد" placeholder="اسم الداعم" style="max-width:140px"><input class="inp" type="number" data-tv2tt="amount" value="50" style="max-width:90px"><input class="inp" data-tv2tt="message" value="استمر يا أسطورة" placeholder="الرسالة" style="flex:1;min-width:160px">${vsel("data-tv2tt=\"voice\"",c.voice)}<button class="btn pri sm" data-tv2test>▶ تشغيل التجربة</button></div>
+  <small class="mut">التجربة تشتغل عندك فقط — ما تنحسب دعم ولا تدخل الإحصائيات ولا تزيد وقت السابثون.</small>${TV2.pv?`<div class="tv2-pvr ${TV2.pv.ok?"":"bad"}">${TV2.pv.ok?"🔊 ":"⚠️ "}${esc(TV2.pv.ok?TV2.pv.text:TV2.pv.error||"تعذر")}${TV2.pv.blocked?` <small class="warn">(${esc(TV2.pv.reason)} — ما انقرأت الرسالة)</small>`:""}</div>`:""}</div></div>` }
+function tv2Render(){ const el=document.getElementById("tv2"); if(!el) return; const op=[...el.querySelectorAll("details.tv2-ev")].map(d=>d.open); const n=document.createElement("div"); n.innerHTML=tv2HTML(); el.replaceWith(n.firstElementChild); document.querySelectorAll("#tv2 details.tv2-ev").forEach((d,i)=>{ if(op[i]) d.open=true }) }
+const tv2Set=(path,v)=>{ const c={...((S.bots&&S.bots.tts)||{})}; const [a,b]=path.split("."); if(b) c[a]={...(c[a]||tv2Cfg()[a]),[b]:v}; else c[a]=v; return c };
+document.addEventListener("change",e=>{ const t=e.target, d=t.dataset||{}; if(!t.closest||!t.closest("#tv2")) return;
+ if(d.tv2b){ const c=tv2Set(d.tv2b,t.checked); if(d.tv2b==="tierOn"&&t.checked&&!(c.tiers&&c.tiers.length)) c.tiers=[[2,"sa_f"],[5,"en_jenny"],[10,"sa_m"],[20,"ae_m"],[50,"en_guy_news"],[100,"en_ryan"],[200,"kw_f"],[500,"en_ryan"]].map(([min,voice])=>({min,voice})); if(d.tv2b==="on"&&t.checked) tv2LoadVoices(); S.bots.tts=c; return tv2Save({},d.tv2b==="on"?(t.checked?"تم تفعيل القراءة الصوتية":"تم إيقاف القراءة الصوتية"):"") }
+ if(d.tv2n){ const v=+t.value; if(!isFinite(v)) return; S.bots.tts=tv2Set(d.tv2n,v); return tv2Save({}) }
+ if(d.tv2s){ S.bots.tts=tv2Set(d.tv2s,t.value); return tv2Save({}) }
+ if(d.hasOwnProperty("tv2tpl")) return tv2Save({tpl:t.value}); if(d.hasOwnProperty("tv2mode")) return tv2Save({mode:t.value});
+ if(d.tv2l) return tv2Save({[d.tv2l]:t.value.split(/[\n,،]/).map(x=>x.trim()).filter(Boolean)});
+ if(d.tv2tm!=null||d.tv2tv!=null){ const T=tv2Cfg().tiers; const i=+(d.tv2tm??d.tv2tv); if(d.tv2tm!=null) T[i].min=+t.value; else T[i].voice=t.value; return tv2Save({tiers:T}) }
+ if(d.tv2ev||d.tv2et||d.tv2em){ const E={...(tv2Cfg().events)}; const k=d.tv2ev||d.tv2et||d.tv2em; E[k]={...E[k]}; if(d.tv2ev) E[k].on=t.checked; else if(d.tv2et) E[k].tpl=t.value; else E[k].min=+t.value; return tv2Save({events:E}) } },true);
+document.addEventListener("input",e=>{ const t=e.target, d=t.dataset||{}; if(!t.closest||!t.closest("#tv2")||!d.tv2n||t.type!=="range") return; const s=t.closest(".fld")&&t.closest(".fld").querySelector("label span:last-child"); if(s) s.textContent=d.tv2n==="vol"?Math.round(t.value*100)+"%":(d.tv2n==="duck.pct"?t.value+"%":(t.value>0?"+":"")+t.value+"%") },true);
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("#tv2 [data-tv2op],#tv2 [data-tv2qi],#tv2 [data-tv2pv],#tv2 [data-tv2pick],#tv2 [data-tv2fav],#tv2 [data-tv2f],#tv2 [data-tv2tadd],#tv2 [data-tv2tx],#tv2 [data-tv2test]"); if(!b) return; e.stopImmediatePropagation(); const d=b.dataset;
+ if(d.tv2op){ if(d.tv2op==="clear"&&!confirm("مسح كل الرسائل اللي بالانتظار؟")) return; return tv2Op(d.tv2op) }
+ if(d.tv2qi) return tv2Op(d.tv2qi,{id:d.id});
+ if(d.tv2pv){ if(!CFG) return toast("الاستماع يعمل على المنصة المنشورة"); TV2.pvWant=d.tv2pv; return tv2Op("preview",{voice:d.tv2pv}) }
+ if(d.tv2pick) return tv2Save({voice:d.tv2pick},"تم اختيار الصوت");
+ if(d.tv2fav){ const f=new Set(((S.bots.tts||{}).fav)||[]); f.has(d.tv2fav)?f.delete(d.tv2fav):f.add(d.tv2fav); return tv2Save({fav:[...f].slice(0,40)}) }
+ if(d.tv2f){ TV2.filter=d.tv2f; return tv2Render() }
+ if(d.hasOwnProperty("tv2tadd")){ const T=tv2Cfg().tiers; T.push({min:(T.length?T[T.length-1].min*2:5),voice:tv2Cfg().voice}); return tv2Save({tiers:T}) }
+ if(d.tv2tx!=null){ const T=tv2Cfg().tiers; T.splice(+d.tv2tx,1); return tv2Save({tiers:T}) }
+ if(d.hasOwnProperty("tv2test")){ const box=b.closest(".tv2-test"), g=k=>box.querySelector(`[data-tv2tt="${k}"]`).value; if(!CFG){ const c=tv2Cfg(); const r=ttsDonText(c,{name:g("name"),amount:+g("amount"),currency:"USD",message:g("message")},g("voice")); TV2.pv={ok:true,text:r.text,blocked:r.blocked,reason:r.reason}; return tv2Render() } return tv2Op("test",{vars:{name:g("name"),amount:+g("amount"),message:g("message"),currency:"USD"},voice:g("voice")}) } },true);
+if(typeof receive==="function"){ const _recv281=receive; receive=function(m,applied){ if(m&&m.t==="ttsq"){ TV2.q=m.T; if(document.getElementById("tv2")) tv2Render(); return } if(m&&m.t==="ttspv"){ TV2.pv=m; if(m.ok&&m.url){ try{ const a=new Audio(m.url); a.volume=tv2Cfg().vol; a.play().catch(()=>{}) }catch(e){} } tv2Render(); return } if(m&&(m.t==="ttsreq")){ if(!CFG&&m.it&&m.it.local){ TV2.pv={ok:true,text:m.it.text,blocked:m.it.blocked,reason:m.it.reason}; tv2Render() } return } if(m&&(m.t==="tts"||m.t==="ttsctl"||m.t==="ttslead")) return; return _recv281(m,applied) } }
+const _renderPage281=renderPage; renderPage=function(soft){ _renderPage281(soft); const pg=document.getElementById("pg"); if(pg&&S.page==="donations"&&!pg.querySelector("#tv2")){ const after=pg.querySelector(".s71")||pg.querySelector(".t71-row")||pg.querySelector(".top"); const n=document.createElement("div"); n.innerHTML=tv2HTML(); after?after.after(n.firstElementChild):pg.prepend(n.firstElementChild); tv2LoadVoices() } };
+(function(){ const st=document.createElement("style"); st.textContent=`
+.tv2{margin:0 0 16px;border-color:#7c5cff55!important}.tv2 h3{font-size:18px}.tv2-main{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;border:1px solid #ffffff22;cursor:pointer;font-weight:700}.tv2-main.on{background:#22c55e22;border-color:#22c55e88;color:#86efac}
+.tv2-ctl{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.tv2-sec{padding:12px;border-radius:12px;background:#ffffff06;border:1px solid #ffffff12;margin-bottom:10px;display:flex;flex-direction:column;gap:8px}
+.tv2-sw{display:flex;gap:8px;align-items:flex-start;cursor:pointer;font-size:13.5px}.tv2-sw span{display:flex;flex-direction:column}.tv2-sw small{color:#8c97b2}.tv2-sws{display:flex;flex-wrap:wrap;gap:4px 14px}
+.tv2-tpl{display:flex;flex-direction:column;gap:6px}.tv2-t{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:10px;border:1px solid #ffffff14;cursor:pointer}.tv2-t.on{border-color:#7c5cff;background:#7c5cff14}.tv2-t span{display:flex;flex-direction:column}.tv2-t small{color:#8c97b2;font-size:12px}
+.tv2-vs{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}.tv2-v{padding:10px;border-radius:12px;border:1px solid #ffffff14;background:#0b111e}.tv2-v.on{border-color:#7c5cff;box-shadow:0 0 0 1px #7c5cff55}.tv2-vh{display:flex;justify-content:space-between;align-items:center}.tv2-v small{color:#8c97b2;font-size:12px}
+.tv2-g{font-size:11px;padding:1px 7px;border-radius:6px}.tv2-g.f{background:#ec489922;color:#f9a8d4}.tv2-g.m{background:#3b82f622;color:#93c5fd}.tv2-fav.on{color:#f472b6}
+.tv2-q{padding:10px;border-radius:12px;background:#05070d;border:1px solid #ffffff12}.tv2-ql{display:flex;flex-direction:column;gap:4px;margin-top:6px;max-height:260px;overflow:auto}.tv2-qr{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:9px;background:#ffffff06}.tv2-qr.playing{background:#22c55e18}.tv2-qr.wait{background:#e9b94918}
+.tv2-qn{flex:1;display:flex;flex-direction:column;min-width:0}.tv2-qn small{color:#a7b2cc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tv2-qn em{font-style:normal;color:#86efac}.tv2-qn small.warn,.tv2 small.warn{color:#fbbf24}
+.tv2-ev summary{cursor:pointer;list-style:none}.tv2-ev input.inp{margin-top:6px}.tv2-tiers{display:flex;flex-direction:column;gap:6px}.tv2-pvr{padding:8px 12px;border-radius:10px;background:#22c55e14;border:1px solid #22c55e44;font-size:14px}.tv2-pvr.bad{background:#ef444414;border-color:#ef444455}
 `; document.head.appendChild(st) })();
 
 

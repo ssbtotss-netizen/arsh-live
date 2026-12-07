@@ -13,11 +13,12 @@ import { sessionOnLive, sessionTick, sessionOnEvent } from "./poststats.js";
 import { actionsOnEvent, newActState, actLog } from "./actions.js";
 import { musicOnEvent, musicOp, newMusicState, defaultMusicCfg, musicSearch, musicAdd, musicNext, musicLog, musicAddedText } from "./music.js";
 import { botsOnEvent, botsTick, newBotState } from "./bots.js";
-import { alCfg, alFill, alNewState, alertsOnEvent, alertsOnLogs, alertsOnLive, alertsOnEnd, alertsManual, alLibTest, alVars, alTrigTest, alTrigSim } from "./alerts.js";
+import { alCfg, alFill, alNewState, alertsOnEvent, alertsOnLogs, alertsOnLive, alertsOnEnd, alertsManual, alLibTest, alVars, alTrigTest, alTrigSim, alConvert } from "./alerts.js";
 import { giftStreak, glogPush } from "./giftstreak.js";
 import { modState, modApply, modPin, modCheck, modAutoState, modAutoCfg, modKey } from "./chatmod.js";
 import { chatMsgOf } from "./chat.js";
 import { hkCfg, hkFind, hkMs, hkDesc, HK_ACT } from "./hotkeys.js";
+import { ttsCfg, ttsState, ttsEnqueue, ttsFind, ttsDonText, ttsVoiceFor, ttsFill, ttsSafeName, ttsModerate, ttsClean, TTS_VOICE } from "./tts.js";
 import { sndCfg, sndNewState, sndOnEvent, sndOnLogs, sndSessionReset, sndManual, SND_EVENTS, sndRef } from "./sounds.js";
 import { dgFxOnDonation } from "./dgoalcore.js";
 import { liveState, sessDecide, sessOpen, sessClose, sessPublic, okStart, sessStats } from "./session.js";
@@ -45,7 +46,7 @@ export function roomEvent(R,ev,now){
   const out=[{t:"event",ev}], logs=ev.type==="donation"?subathonOnDonation(R.C.subathon,ev,now):[]; keep(R,logs); if(logs.length) out.push({t:"clock",C:R.C,now,logs});
  roomActions(R,ev,now,out); if(ev.type==="donation"){ const nm=String(ev.name||""), cur=String(ev.currency||"").toUpperCase(); ev.donorTotal=nm&&!ev.anonymous?R.DN.list.filter(d=>d.name===nm&&d.currency===cur&&!d.test).reduce((a,d)=>a+Math.max(0,d.amount-(d.refunded||0)),0):""; }
  if((ev.type==="donation"||ev.type==="donation_refund")&&statsOnEvent(R.C,ev,now)) out.push({t:"stats",ST:R.C.stats});
- roomAlerts(R,ev,logs,now,out); roomSounds(R,ev,logs,now,out); if(ev.type==="donation"&&!ev.test) roomDgFx(R,now,out); botOut(R,ev,now,out); return {out,logs} }
+ roomAlerts(R,ev,logs,now,out); roomSounds(R,ev,logs,now,out); if(ev.type==="donation"&&!ev.test) roomDgFx(R,now,out); roomTts(R,ev,logs,now,out); botOut(R,ev,now,out); return {out,logs} }
  // هدايا TikTok: السلاسل ترسل عدداً تراكمياً — نحتسب الزيادة الجديدة فقط (وسجل الهدايا يوضح كل حدث)
  let gdiag=null;
  if(ev.type==="gift"){ const g=giftStreak(R.C,ev,now); gdiag=g.diag; if(!g.ev){ const it=glogPush(R.C,gdiag); return {out:[{t:"glog",it}],logs:[],gsdup:true} } ev=g.ev }
@@ -70,7 +71,7 @@ export function roomEvent(R,ev,now){
  if(gdiag){ const mine=logs.filter(l=>l.eventId===ev.id), ms=mine.reduce((a,l)=>a+(+l.deltaMs||0),0), capped=mine.some(l=>l.requestedMs!==l.deltaMs);
   const it=glogPush(R.C,gdiag,{ms,why:ms?"":giftWhy(R.C.subathon,ev)}); if(capped) it.why="وصل السبثون للحد الأقصى — أُضيف جزء من الوقت"; out.push({t:"glog",it}) }
  if(logs.length) out.push({t:"clock",C:R.C,now,logs});
- roomAlerts(R,ev,logs,now,out); roomSounds(R,ev,logs,now,out); if(topEv) roomSounds(R,topEv,[],now,out);
+ roomAlerts(R,ev,logs,now,out); roomSounds(R,ev,logs,now,out); if(topEv) roomSounds(R,topEv,[],now,out); roomTts(R,ev,logs,now,out);
  botOut(R,ev,now,out);
  return {out,logs};
 }
@@ -194,6 +195,7 @@ export function roomHotkey(R,m,now){
   case "al_skip": case "al_stop": case "al_mute": case "al_unmute": case "al_replay": { const o=b.act.slice(3); const r=op("alerts",{op:o}); r.out.push({t:"hkres",ok:true,msg:A.label,combo,pid,at:now}); return r }
   case "snd_play": { const r=op("sounds",{op:"play",s:{src:b.val,vol:100}}); r.out.push({t:"hkres",ok:r.out.length>0,msg:r.out.length?"🔊 تشغيل الصوت":"الصوت غير متاح",combo,pid,at:now}); return r }
   case "snd_stop": { const r=op("sounds",{op:"stopall"}); r.out.push({t:"hkres",ok:true,msg:"تم إيقاف جميع الأصوات",combo,pid,at:now}); return r }
+  case "tts_stop": case "tts_skip": case "tts_pause": case "tts_resume": case "tts_replay": case "tts_mute": case "tts_clear": { const T=ttsState(R); const o=b.act==="tts_mute"?(T.muted?"unmute":"mute"):b.act.slice(4); const r=op("tts",{op:o}); r.out.push({t:"hkres",ok:true,msg:A.label,combo,pid,at:now}); return r }
   case "mu_toggle": case "mu_next": case "mu_up": case "mu_down": case "mu_mute": { const M=R.C.music||{}; let o;
    if(b.act==="mu_toggle") o={op:M.paused?"resume":"pause"}; else if(b.act==="mu_next") o={op:"next"};
    else if(b.act==="mu_mute"){ if(+M.volume>0){ R.HKmv=+M.volume; o={op:"volume",v:0} } else o={op:"volume",v:R.HKmv||60} }
@@ -202,8 +204,56 @@ export function roomHotkey(R,m,now){
   default: if(A&&A.cat==="ui") return {out:[{t:"hkui",act:b.act,val:b.val,combo,pid,at:now},{t:"hkres",ok:true,msg:A.label,combo,pid,at:now}],logs:[]}; // الطبقات ملك لوحة التحكم: تنفذها وتحفظ التخطيط
  }
  return res(false,"وظيفة غير معروفة") }
+
+/* ===== V28.1 — صوت بطوط الذكي: بناء النص وفحصه وترتيب القائمة على الخادم (الصوت يُولَّد بمفتاح الخادم ويُشغَّل في رابط بث واحد) ===== */
+function ttsTimeAr(ms){ const m=Math.round(Math.abs(ms)/60000), s=Math.round(Math.abs(ms)/1000); return m>=60?`${Math.round(m/6)/10} ساعة`:m>=1?(m===1?"دقيقة":m===2?"دقيقتين":m<=10?`${m} دقائق`:`${m} دقيقة`):`${s} ثانية` }
+function roomTts(R,ev,logs,now,out){ let c; try{ c=ttsCfg(R.botCfg&&R.botCfg.tts) }catch(e){ return } if(!c.on) return; const T=ttsState(R), push=it=>{ const req=ttsEnqueue(R,it,now); if(req) out.push({t:"ttsreq",it:{...req,rate:c.rate,pitch:c.pitch,vol:c.vol,fallback:c.fallback,duck:c.duck}}); out.push({t:"ttsq",T:ttsPub(R)}) };
+ const ev2=(k,v,src,vx)=>{ const E=c.events[k]; if(!E||!E.on) return; T.lastK=T.lastK||{}; if(now-(T.lastK[k]||0)<4000) return; T.lastK[k]=now; const text=ttsFill(E.tpl,v,c); if(text) push({src,kind:k,name:v.name||"",text,voice:c.voice,timing:"during",...(vx||{})}) };
+ try{
+ if(ev&&ev.type==="donation"&&!ev.refund){ const usd=alConvert(+ev.amount||0,ev.currency||"USD","USD"); if(usd<c.min) return;
+  const trusted=c.mode!=="trusted"||c.trusted.some(n=>n.toLowerCase()===String(ev.name||"").toLowerCase()), voice=ttsVoiceFor(c,usd);
+  const d=ttsDonText(trusted?c:{...c,read:{...c.read,msg:false}},{name:ev.name,amount:ev.amount,currency:ev.currency,message:ev.message,anonymous:ev.anonymous},voice); if(!d.text) return;
+  const al=out.find(m=>m.t==="alert"&&m.items&&m.items.some(i=>i.event==="donation")), alIt=al&&al.items.find(i=>i.event==="donation");
+  if(c.timing==="noalert"&&al){ al.items=al.items.filter(i=>i.event!=="donation"); if(!al.items.length) out.splice(out.indexOf(al),1) }
+  push({src:"don:"+ev.id,kind:"donation",name:ttsSafeName(ev.anonymous?"مجهول":ev.name),amount:`${Math.round((+ev.amount||0)*100)/100} ${ev.currency||""}`,msg:d.blocked?"":ttsClean(ev.message,c.maxLen).text,text:d.text,voice,prio:c.prioBig&&usd>=c.bigAt?1:0,
+   st:c.mode==="approve"?"wait":"synth",reason:d.blocked?"حُجبت الرسالة: "+d.reason:(!trusted?"داعم غير موثوق — قُرئ الاسم والمبلغ فقط":d.reason),timing:c.timing==="noalert"||!alIt?"now":c.timing,delay:c.delay,alertId:alIt?alIt.id:"",test:!!ev.test}); return }
+ if(ev&&ev.type==="gift"&&(ev.repeatEnd||!ev.streak)){ const val=(+ev.diamonds||+ev.value||0)*(+ev.count||1); if(val>=(c.events.gift.min||0)) ev2("gift",{name:ttsSafeName(ev.user&&ev.user.name),gift:ttsClean(ev.gift||"هدية",30).text,count:ev.count||1,value:val},"gift:"+ev.id) }
+ if(ev&&ev.type==="follow") ev2("follow",{name:ttsSafeName(ev.user&&ev.user.name)},"fol:"+(ev.user&&ev.user.id||ev.id));
+ if(ev&&ev.type==="subscribe") ev2("sub",{name:ttsSafeName(ev.user&&ev.user.name)},"sub:"+ev.id);
+ if(ev&&ev.type==="comment"&&c.events.chat.on&&ev.user&&(ev.user.mod||ev.user.isModerator)){ const m=/^\s*(!قول|!tts)\s+(.+)/i.exec(String(ev.text||"")); if(m){ const md=ttsModerate(m[2],c); if(md.ok) ev2("chat",{name:ttsSafeName(ev.user.name),message:md.text},"chat:"+ev.id) } }
+ if(ev&&ev.type==="like"&&c.events.likegoal.on){ const step=Math.max(1000,c.events.likegoal.min||100000), tot=R.D&&R.D.tot?R.D.tot.likes:0, k=Math.floor(tot/step); T.likeK=T.likeK||k; if(k>T.likeK){ T.likeK=k; ev2("likegoal",{value:(k*step).toLocaleString("en-US")},"lg:"+k+":"+(R.C.live&&R.C.live.roomId||"")) } }
+ if(out.some(m=>m.t==="dgfx")){ const f=out.find(m=>m.t==="dgfx"); ev2("dongoal",{goal:String(f.title||f.goalTitle||"الدعم")},"dg:"+(f.goalId||"")+":"+(f.m||"")) }
+ for(const l of logs||[]){ if(l.deltaMs&&l.source==="rule"&&!l.shielded){ ev2(l.deltaMs>0?"saadd":"sasub",{name:ttsSafeName(l.user||"داعم"),time:ttsTimeAr(l.deltaMs)},"sa:"+l.seq) } if(l.sa==="shield_on"){ const ms=(R.C.subathon.shield||{}).ms||180000; ev2("salast",{time:ttsTimeAr(ms)},"sl:"+l.seq) } }
+ }catch(e){} }
+/** نسخة القائمة للوحة التحكم (بدون النص الأصلي للرسائل المحجوبة) */
+export function ttsPub(R){ const T=ttsState(R); return {q:T.q.slice(-25).map(x=>({id:x.id,kind:x.kind,name:x.name,amount:x.amount,msg:x.msg,text:x.st==="blocked"?"":x.text,voice:x.voice,st:x.st,reason:x.reason,at:x.at,prio:x.prio,test:x.test})),paused:!!T.paused,muted:!!T.muted,player:!!(R.TTSP&&R.TTSP.pid&&Date.now()-R.TTSP.at<45000)} }
+/** أوامر التحكم المباشر (لوحة التحكم + الاختصارات) ونتائج التوليد والتشغيل */
+export function roomTtsOp(R,m,now){ const T=ttsState(R), c=ttsCfg(R.botCfg&&R.botCfg.tts), out=[], ctl=op=>out.push({t:"ttsctl",op,id:m.id||""}), done=()=>{ out.push({t:"ttsq",T:ttsPub(R)}); return {out,logs:[]} };
+ const it=m.id?ttsFind(R,m.id):null;
+ switch(m.op){
+  case "stop": ctl("stop"); break; case "skip": ctl("skip"); break;
+  case "pause": T.paused=true; ctl("pause"); break; case "resume": T.paused=false; ctl("resume"); break;
+  case "mute": T.muted=true; ctl("mute"); break; case "unmute": T.muted=false; ctl("unmute"); break;
+  case "clear": for(const x of T.q) if(["synth","ready","wait","queued"].includes(x.st)) x.st="skipped"; ctl("clear"); break;
+  case "replay": { const L=T.last&&ttsFind(R,T.last); if(!L||!L.url) return {out:[{t:"status",text:"لا توجد رسالة سابقة للإعادة"}],logs:[]}; out.push({t:"tts",it:{id:L.id+"r"+now.toString(36),url:L.url,timing:"now",vol:c.vol,duck:c.duck,prio:1,replay:true},pid:R.TTSP&&R.TTSP.pid}); break }
+  case "approve": if(it&&it.st==="wait"){ it.st="synth"; out.push({t:"ttsreq",it:{...it,rate:c.rate,pitch:c.pitch,vol:c.vol,fallback:c.fallback,duck:c.duck,timing:"now"}}) } break;
+  case "reject": if(it&&["wait","ready","queued","synth"].includes(it.st)){ it.st="skipped"; ctl("skipid") } break;
+  case "skipid": if(it){ it.st="skipped"; ctl("skipid") } break;
+  case "play": if(it&&it.url){ out.push({t:"tts",it:{id:it.id+"p"+now.toString(36),url:it.url,timing:"now",vol:c.vol,duck:c.duck,prio:1},pid:R.TTSP&&R.TTSP.pid}) } else if(it&&(it.st==="skipped"||it.st==="failed")){ it.st="synth"; out.push({t:"ttsreq",it:{...it,rate:c.rate,pitch:c.pitch,vol:c.vol,fallback:c.fallback,duck:c.duck,timing:"now"}}) } break;
+  case "test": { const v=m.vars||{}, voice=TTS_VOICE[m.voice]?m.voice:c.voice, d=ttsDonText(c,{name:v.name||"محمد",amount:+v.amount||50,currency:v.currency||"USD",message:v.message||"استمر يا أسطورة"},voice);
+   return {out:[{t:"ttsreq",it:{id:"tst_"+now.toString(36),text:d.text||"تجربة الصوت",voice,rate:c.rate,pitch:c.pitch,vol:c.vol,local:true,test:true,blocked:d.blocked,reason:d.reason}}],logs:[]} }
+  case "preview": { const voice=TTS_VOICE[m.voice]?m.voice:c.voice, txt=ttsClean(m.text||(TTS_VOICE[voice].voice.startsWith("en-")?"Thank you for the support, legend!":"يا سلام! محمد دعمك بخمسين دولار، ويقول لك استمر يا أسطورة."),160).text;
+   return {out:[{t:"ttsreq",it:{id:"pv_"+now.toString(36),text:txt,voice,rate:c.rate,pitch:c.pitch,vol:c.vol,local:true,test:true}}],logs:[]} }
+  /* نتائج الخادم والمشغّل */
+  case "synthok": if(it){ it.url=m.url; it.ms=m.ms||0; if(it.st==="synth") it.st="queued" } return {out:[{t:"ttsq",T:ttsPub(R)}],logs:[]};
+  case "synthfail": if(it){ it.st="failed"; it.reason=String(m.why||"تعذر توليد الصوت").slice(0,120) } return {out:[{t:"ttsq",T:ttsPub(R)}],logs:[]};
+  case "claim": { const P=R.TTSP; if(!P||P.pid===m.pid||now-P.at>45000) R.TTSP={pid:String(m.pid||"").slice(0,40),at:now}; return {out:[{t:"ttslead",pid:R.TTSP.pid}],logs:[]} }
+  case "pstate": { if(R.TTSP&&R.TTSP.pid===m.pid) R.TTSP.at=now; if(it&&["playing","done","blocked","error","skipped"].includes(m.st)){ it.st=m.st; if(m.st==="done"&&it.url&&!it.test) T.last=it.id; if(m.st==="blocked") it.reason="المتصفح منع تشغيل الصوت تلقائياً" } return {out:[{t:"ttsq",T:ttsPub(R)}],logs:[]} }
+  default: return {out:[],logs:[]} }
+ return done() }
 /** أوامر لوحة التحكم للمؤقتات والسبثون */
 export function roomClockOp(R,m,now){
+ if(m.target==="tts") return roomTtsOp(R,m,now);
  let logs=[];
  if(m.target==="music"){ R.C.music=R.C.music||newMusicState(); if(m.op==="lib"){ roomMusicSetLib(R,m.lib); return {out:[],logs:[]} } if(!musicOp(R.C.music,m,now,roomMusicCfg(R),roomMusicLib(R))) return {out:[],logs:[]}; return {out:[{t:"clock",C:R.C,now,logs:[],mu:m.op}],logs:[]} }
  // القوائم المتناوبة: إيقاف/استئناف/تثبيت/التالي/السابق — تُحفظ في حالة الغرفة وتصل لكل الروابط فوراً
@@ -258,7 +308,7 @@ export function roomTick(R,now){
  for(const t of R.C.timers) if(timerTick(t,now)) changed=true;
  if(R.C.battle&&battleTick(R.C.battle,now)) changed=true; if(R.btDirty){ R.btDirty=false; changed=true }
  if(rep) bo.push({t:"report",report:rep});
- if(logs.length){ const so=[]; roomSounds(R,null,logs,now,so); bo.push(...so) }
+ if(logs.length){ const so=[]; roomSounds(R,null,logs,now,so); roomTts(R,null,logs,now,so); bo.push(...so) }
  return changed?{out:[{t:"clock",C:R.C,now,logs},...bo],logs}:{out:bo,logs:[]};
 }
 /** حالة الاتصال بالبث: إيقاف/استكمال السبثون تلقائياً حسب الإعداد، وتشغيل مؤقت مدة البث */
