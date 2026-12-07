@@ -104,3 +104,4 @@ export * from "../engine/dgoalcore.js";
 export * from "../engine/dgoal24.js";
 export * from "../engine/shield.js";
 export * from "../engine/hotkeys.js";
+export * from "../engine/parts.js";
