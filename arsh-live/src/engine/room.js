@@ -110,7 +110,7 @@ function roomDgFx(R,now,out){ try{ const DC=(R.botCtx||{}).donCfg; if(!DC||!Arra
 function roomSounds(R,ev,logs,now,out){ const c0=roomSoundCfg(R), c=c0&&c0.on?c0:null; R.SND=R.SND||sndNewState(); if(!c&&!(logs&&logs.length)) return; try{
   const ac=roomAlertCfg(R), ctx={totalLikes:R.D&&R.D.tot?R.D.tot.likes:0,goals:roomSoundGoals(R),explore:!!R.explore,rates:ac&&ac.don&&ac.don.rates};
   const items=[...(ev&&c?sndOnEvent(c,R.SND,ev,now,ctx):[]),...sndOnLogs(c,R.SND,logs||[],now,{rules:R.C&&R.C.subathon&&R.C.subathon.rules&&R.C.subathon.rules.list,soundsOff:R.C&&R.C.subathon&&R.C.subathon.soundsOff})];
-  { const sa=R.C&&R.C.subathon, sh=sa&&sa.shield; const hit=(logs||[]).find(l=>l.sa==="shield_on"||l.sa==="shield_enable"); if(hit&&sh&&sh.sound&&!sa.soundsOff&&sndRef({src:sh.sound}).src) items.push({id:"shield:"+hit.seq,rule:"shield",ev:"shield",s:sndRef({src:sh.sound,vol:100}),prio:60,at:now,merged:0,test:false,low:false}) } // صوت الحماية مرة واحدة عند الدخول فقط
+  { const sa=R.C&&R.C.subathon, sh=sa&&sa.shield; const hit=(logs||[]).find(l=>l.sa==="shield_on"); if(hit&&sh&&sh.sound&&!sa.soundsOff&&sndRef({src:sh.sound}).src) items.push({id:"shield:"+hit.seq,rule:"shield",ev:"shield",s:sndRef({src:sh.sound,vol:Math.round(100*(sh.soundVol==null?1:Math.max(0,Math.min(1,+sh.soundVol))))}),prio:60,at:now,merged:0,test:false,low:false}) } // صوت الحماية مرة واحدة عند الدخول فقط
   if(items.length) out.push({t:"snd",items}) }catch(e){} }
 function roomAlerts(R,ev,logs,now,out){ const c=roomAlertCfg(R); if(!c) return; try{ const items=[...(ev?alertsOnEvent(c,R.AL,ev,now,{totalLikes:R.D&&R.D.tot?R.D.tot.likes:0}):[]),...alertsOnLogs(c,R.AL,logs||[],now)]; if(!items.length) return; out.push({t:"alert",items});
   // القارئ الصوتي (اختياري لكل قاعدة): يمر عبر مركز البوتات — مفتاح خدمة الصوت يبقى على الخادم
@@ -207,7 +207,10 @@ export function roomHotkey(R,m,now){
 
 /* ===== V28.1 — صوت بطوط الذكي: بناء النص وفحصه وترتيب القائمة على الخادم (الصوت يُولَّد بمفتاح الخادم ويُشغَّل في رابط بث واحد) ===== */
 function ttsTimeAr(ms){ const m=Math.round(Math.abs(ms)/60000), s=Math.round(Math.abs(ms)/1000); return m>=60?`${Math.round(m/6)/10} ساعة`:m>=1?(m===1?"دقيقة":m===2?"دقيقتين":m<=10?`${m} دقائق`:`${m} دقيقة`):`${s} ثانية` }
-function roomTts(R,ev,logs,now,out){ let c; try{ c=ttsCfg(R.botCfg&&R.botCfg.tts) }catch(e){ return } if(!c.on) return; const T=ttsState(R), push=it=>{ const req=ttsEnqueue(R,it,now); if(req) out.push({t:"ttsreq",it:{...req,rate:c.rate,pitch:c.pitch,vol:c.vol,fallback:c.fallback,duck:c.duck}}); out.push({t:"ttsq",T:ttsPub(R)}) };
+function roomShieldVoice(R,logs,now,out){ const sa=R.C&&R.C.subathon, v=sa&&sa.shield&&sa.shield.voice; if(!v||!v.on) return; const hit=(logs||[]).find(l=>l.sa==="shield_on"); if(!hit) return;
+ let c; try{ c=ttsCfg(R.botCfg&&R.botCfg.tts) }catch(e){ return } const text=String(v.text||"").trim().slice(0,160); if(!text) return;
+ const req=ttsEnqueue(R,{src:"shv:"+sa.id+":"+hit.seq,kind:"salast",name:"",text,voice:v.g==="f"?"sa_f":"sa_m",timing:"during",prio:5},now); if(req) out.push({t:"ttsreq",it:{...req,rate:c.rate,pitch:c.pitch,vol:Math.max(0,Math.min(1,v.vol==null?.9:+v.vol)),fallback:"",duck:c.duck}}); out.push({t:"ttsq",T:ttsPub(R)}) }
+function roomTts(R,ev,logs,now,out){ try{ roomShieldVoice(R,logs,now,out) }catch(e){} let c; try{ c=ttsCfg(R.botCfg&&R.botCfg.tts) }catch(e){ return } if(!c.on) return; const T=ttsState(R), push=it=>{ const req=ttsEnqueue(R,it,now); if(req) out.push({t:"ttsreq",it:{...req,rate:c.rate,pitch:c.pitch,vol:c.vol,fallback:c.fallback,duck:c.duck}}); out.push({t:"ttsq",T:ttsPub(R)}) };
  const ev2=(k,v,src,vx)=>{ const E=c.events[k]; if(!E||!E.on) return; T.lastK=T.lastK||{}; if(now-(T.lastK[k]||0)<4000) return; T.lastK[k]=now; const text=ttsFill(E.tpl,v,c); if(text) push({src,kind:k,name:v.name||"",text,voice:c.voice,timing:"during",...(vx||{})}) };
  try{
  if(ev&&ev.type==="donation"&&!ev.refund){ const usd=alConvert(+ev.amount||0,ev.currency||"USD","USD"); if(usd<c.min) return;
@@ -223,7 +226,7 @@ function roomTts(R,ev,logs,now,out){ let c; try{ c=ttsCfg(R.botCfg&&R.botCfg.tts
  if(ev&&ev.type==="comment"&&c.events.chat.on&&ev.user&&(ev.user.mod||ev.user.isModerator)){ const m=/^\s*(!قول|!tts)\s+(.+)/i.exec(String(ev.text||"")); if(m){ const md=ttsModerate(m[2],c); if(md.ok) ev2("chat",{name:ttsSafeName(ev.user.name),message:md.text},"chat:"+ev.id) } }
  if(ev&&ev.type==="like"&&c.events.likegoal.on){ const step=Math.max(1000,c.events.likegoal.min||100000), tot=R.D&&R.D.tot?R.D.tot.likes:0, k=Math.floor(tot/step); T.likeK=T.likeK||k; if(k>T.likeK){ T.likeK=k; ev2("likegoal",{value:(k*step).toLocaleString("en-US")},"lg:"+k+":"+(R.C.live&&R.C.live.roomId||"")) } }
  if(out.some(m=>m.t==="dgfx")){ const f=out.find(m=>m.t==="dgfx"); ev2("dongoal",{goal:String(f.title||f.goalTitle||"الدعم")},"dg:"+(f.goalId||"")+":"+(f.m||"")) }
- for(const l of logs||[]){ if(l.deltaMs&&l.source==="rule"&&!l.shielded){ ev2(l.deltaMs>0?"saadd":"sasub",{name:ttsSafeName(l.user||"داعم"),time:ttsTimeAr(l.deltaMs)},"sa:"+l.seq) } if(l.sa==="shield_on"){ const ms=(R.C.subathon.shield||{}).ms||180000; ev2("salast",{time:ttsTimeAr(ms)},"sl:"+l.seq) } }
+ for(const l of logs||[]){ if(l.deltaMs&&l.source==="rule"&&!l.shielded){ ev2(l.deltaMs>0?"saadd":"sasub",{name:ttsSafeName(l.user||"داعم"),time:ttsTimeAr(l.deltaMs)},"sa:"+l.seq) } if(l.sa==="shield_on"&&!((R.C.subathon.shield||{}).voice||{}).on){ const ms=(R.C.subathon.shield||{}).ms||180000; ev2("salast",{time:ttsTimeAr(ms)},"sl:"+l.seq) } }
  }catch(e){} }
 /** نسخة القائمة للوحة التحكم (بدون النص الأصلي للرسائل المحجوبة) */
 export function ttsPub(R){ const T=ttsState(R); return {q:T.q.slice(-25).map(x=>({id:x.id,kind:x.kind,name:x.name,amount:x.amount,msg:x.msg,text:x.st==="blocked"?"":x.text,voice:x.voice,st:x.st,reason:x.reason,at:x.at,prio:x.prio,test:x.test})),paused:!!T.paused,muted:!!T.muted,player:!!(R.TTSP&&R.TTSP.pid&&Date.now()-R.TTSP.at<45000)} }

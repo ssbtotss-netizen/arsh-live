@@ -5,26 +5,27 @@
 // • إعلان التحديث = AppConfig("release") يعدّله المالك من لوحة الإدارة
 import { prisma } from "@/lib/db";
 
-export const PLATFORM_VERSION = "29.0.0";
-export const PLATFORM_NAME = "B6O6 STREAMING V29 — THE NEW ERA";
+export const PLATFORM_VERSION = "29.1.0";
+export const PLATFORM_NAME = "B6O6 STREAMING V29.1 — SUBATHON SHIELD";
 export const BUILD_ID = (process.env.RENDER_GIT_COMMIT || process.env.NEXT_PUBLIC_BUILD_ID || "").slice(0, 12) || "dev";
 const REPO = "ssbtotss-netizen/arsh-live";
 const GH = "https://api.github.com/repos/" + REPO;
 
 /** إعلان الإصدار الافتراضي — لا يذكر إلا ميزات منشورة فعلاً */
 export const RELEASE_DEFAULT = {
-  id: "29",
-  title: "بطوط ستريم بحلتها الجديدة!",
-  text: "يا عسل، ضبطنا لك المنصة من جديد! 💙\nرتبنا لك كل شيء، وطورنا التصاميم، وأضفنا مميزات جديدة تخلي بثك أسهل وأفخم من قبل.\nالحين كل أدوات بثك بمكان واحد، استمتع بالتحديث الجديد وخل بثك أسطوري!",
-  // ميزات منشورة ومختبرة فقط (القراءة الصوتية تُضاف تلقائياً عند تفعيل خدمة الصوت على الخادم)
+  id: "29.1",
+  title: "حماية السابثون وصلت!",
+  text: "يا عسل، الحين تقدر تحمي آخر دقائق السابثون!\nحدد مدة الحماية وخل جمهورك يزيد الوقت بدون ما يقدر ينقصه أثناء الحماية.",
+  page: "subathon",
+  // ميزات منشورة ومختبرة فقط
   notes: [
-    "ترتيب جديد للقائمة والصفحة الرئيسية مع الأيام المتبقية لاشتراكك",
-    "الأليرتات: مكتبة المقاطع الحقيقية، التفعيل السريع بعد ربط Streamlabs، ومحرر كتابة الدونيشن",
-    "تحكم كامل بعناصر التصميم: إخفاء وتلوين وتحريك كل جزء في المؤقتات والقوائم",
-    "حماية الدقائق الأخيرة للسابثون مع شارة داخل البث",
-    "اختصارات الكيبورد للسابثون والأليرتات والطبقات والأغاني",
-    "برنامج بطوط ستريم لويندوز: اختصارات أثناء اللعب، الشات العائم، وتحديث تلقائي",
-    "مساعد بطوط يوجّهك للصفحة الصحيحة ويفحص إعداداتك",
+    "🛡️ حماية الدقائق الأخيرة: من آخر 30 ثانية إلى آخر 30 دقيقة أو مدة مخصصة — من صفحة السابثون",
+    "الحماية تمنع الإنقاص من الهدايا والدونيشن وأوامر الشات، والزيادة تبقى طبيعية",
+    "صلاحيات مستقلة لك وللمشرفين واختصارات الكيبورد وتجاوز الحماية",
+    "مؤشر حماية فاخر بجانب المؤقت: درع فضي أو ذهبي، قفل كريستالي، خط متحرك، أو كتابة",
+    "قوانين السابثون تتحدث تلقائياً أثناء الحماية، حتى القوانين المتبدلة",
+    "بطاقة حالة الحماية مع عدد المحاولات الممنوعة والوقت المحمي",
+    "بوسترات ملخص البث الفاخرة في صفحة إحصائيات نهاية البث",
   ],
   updateMsg: "يا عسل، نزل تحديث جديد لبطوط ستريم! حدث البرنامج واستمتع بالمميزات الجديدة 💙",
   active: true,
@@ -33,7 +34,7 @@ export async function getAnnouncement() {
   const row = await prisma.appConfig.findUnique({ where: { key: "release" } }).catch(() => null);
   let v: any = row?.value || {};
   if (v.base !== RELEASE_DEFAULT.id) v = {}; // إعلان إصدار سابق محفوظ لا يغطي على إعلان الإصدار الجديد
-  const notes = [...RELEASE_DEFAULT.notes]; try { const { ttsConfigured } = await import("./tts"); if (ttsConfigured()) notes.splice(4, 0, "القراءة الصوتية لرسائل الدعم بأصوات رجالية ونسائية ولهجات مختلفة"); } catch {}
+  const notes = [...RELEASE_DEFAULT.notes]; try { const { ttsConfigured } = await import("./tts"); if (ttsConfigured()) notes.push("المساعد الصوتي يعلن تفعيل الحماية بصوت رجل أو امرأة"); } catch {}
   return { ...RELEASE_DEFAULT, notes, ...v, notes: Array.isArray(v.notes) && v.notes.length ? v.notes.map(String).slice(0, 12) : notes, updatedAt: row?.updatedAt || null };
 }
 export async function setAnnouncement(p: any) {

@@ -40,54 +40,80 @@ if(typeof receive==="function"){ const _recv272=receive; receive=function(m,appl
 
 /* ---------- صفحة السابثون: ثلاثة أزرار فقط + سجل التحكم ---------- */
 function sh2State(){ const s=R.C.subathon, c=shieldCfg(s); return {s,c,act:shieldActive(s,Date.now()+(typeof skew==="number"?skew:0))} }
-function sa2BarHTML(){ const {c,act}=sh2State(), n=hk2Set().keys.filter(b=>b.on).length;
+function sa2BarHTML(){ const {s,c,act}=sh2State(), n=hk2Set().keys.filter(b=>b.on).length, st=shieldStats(s);
  return `<div class="sa2-bar"><button class="sa2-b" data-sa2="timer"><i>⏱</i><span><b>إعدادات المؤقت</b><small>المدة، القوانين، الحدود</small></span></button>
- <button class="sa2-b ${c.on?"gold":""}" data-sa2="shield"><i>🛡️</i><span><b>حماية الوقت</b><small>${c.on?(act?"فعّالة الآن — ممنوع الإنقاص":`مفعّلة · آخر ${fmtDur(c.ms)}`):"متوقفة"}</small></span></button>
- <button class="sa2-b" data-sa2="keys"><i>⌨️</i><span><b>اختصارات الكيبورد</b><small>${n?`${n} اختصار${hk2Cfg().enabled?"":" (معطّلة)"}`:"غير مضافة"}</small></span></button></div>
+ <button class="sa2-b ${c.on?"gold":""}" data-sa2="shield"><i>🛡️</i><span><b>حماية الدقائق الأخيرة</b><small>${c.on?(act?"فعّالة الآن — ممنوع الإنقاص":`مفعّلة · آخر ${fmtDur(c.ms)}`):"متوقفة — اضغط للتشغيل"}</small></span></button>
+ <button class="sa2-b" data-sa2="keys"><i>⌨️</i><span><b>اختصارات الكيبورد</b><small>${n?`${n} اختصار${hk2Cfg().enabled?"":" (معطّلة)"}`:"غير مضافة"}</small></span></button>
+ <div class="sh2-card ${c.on?"on":""} ${act?"act":""}"><div class="sh2-cst"><label class="m71-sw" title="تشغيل/إيقاف الحماية"><input type="checkbox" data-sh2on ${c.on?"checked":""}><i></i></label><div><b>🛡️ حماية الدقائق الأخيرة</b><small>${c.on?"مفعّلة":"متوقفة"}</small></div></div>
+  <div class="sh2-kv"><span>المدة</span><b>آخر ${fmtDur(c.ms)}</b></div>
+  <div class="sh2-kv"><span>حالة المؤقت</span><b class="${act?"g":""}">${act?"محمي الآن":"غير محمي"}</b></div>
+  <div class="sh2-kv"><span>محاولات إنقاص ممنوعة</span><b>${st.blocked.toLocaleString("en-US")}</b></div>
+  <div class="sh2-kv"><span>وقت تمت حمايته</span><b>${st.savedMs?fmtDur(st.savedMs):"—"}</b></div>
+  <div class="sh2-ca"><button class="btn sm" data-sa2="shield">تخصيص</button>${st.blocked?`<button class="btn sm" data-sh2blk>المحاولات الممنوعة</button>`:""}</div></div></div>
  <details class="card sa2-log"><summary><b>سجل عمليات التحكم</b> <small class="mut">الاختصارات، الحماية، التعديلات اليدوية</small></summary><div data-sa2log>${sa2LogHTML()}</div></details>` }
-function sa2LogHTML(){ const s=R.C.subathon; const L=(R.logs||[]).filter(l=>l.subathonId===s.id&&(l.key||l.shielded||/^shield|^undo/.test(l.sa||"")||l.source==="manual"||l.source==="hotkey"||l.source==="undo")).slice(0,40);
+function sa2LogHTML(){ const s=R.C.subathon; const L=(R.logs||[]).filter(l=>l.subathonId===s.id&&(S.sa2Blk?l.shielded:(l.key||l.shielded||/^shield|^undo/.test(l.sa||"")||l.source==="manual"||l.source==="hotkey"||l.source==="undo"))).slice(0,40);
+ if(S.sa2Blk&&!L.length) return `<p class="mut small">ما فيه محاولات ممنوعة في السجل الحالي. <button class="btn xs" data-sh2all>عرض كل العمليات</button></p>`;
  if(!L.length) return `<p class="mut small">ما فيه عمليات بعد.</p>`;
  const src=l=>l.source==="hotkey"?"اختصار":l.source==="manual"?"يدوي":l.source==="undo"?"تراجع":l.source==="system"?"النظام":l.source==="rule"?"تفاعل":l.source||"";
  return `<table class="sa2-t"><tr><th>الوقت</th><th>العملية</th><th>المصدر</th><th>قبل</th><th>بعد</th></tr>${L.map(l=>`<tr class="${l.shielded?"sh":""}"><td>${new Date(l.at).toLocaleTimeString("ar-SA-u-nu-latn",{hour:"2-digit",minute:"2-digit",second:"2-digit"})}</td><td>${l.key?`<kbd>${esc(l.key)}</kbd> `:""}${esc(l.reason||"")}${l.deltaMs?` <b class="${l.deltaMs>0?"p":"n"}">${fmtDelta(l.deltaMs)}</b>`:""}</td><td>${src(l)}</td><td>${l.prevMs!=null?fmtClock(l.prevMs):"—"}</td><td>${l.remainingMs!=null?fmtClock(l.remainingMs):"—"}</td></tr>`).join("")}</table>` }
 document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-sa2]"); if(!b) return; e.stopImmediatePropagation(); const k=b.dataset.sa2;
  if(k==="timer"){ const pg=document.getElementById("pg"); const el=[...pg.querySelectorAll("h3,summary,h2")].find(x=>/إعدادات|الإعداد|المدة/.test(x.textContent||"")&&!x.closest(".sa2-bar,.sa2-log")); if(el){ const d=el.closest("details"); if(d) d.open=true; el.scrollIntoView({behavior:"smooth",block:"start"}) } return }
  if(k==="shield") return sh2Open(); if(k==="keys") return hk2Open() },true);
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-sh2blk],[data-sh2all]"); if(!b) return; e.stopImmediatePropagation(); S.sa2Blk=b.hasAttribute("data-sh2blk"); const pg=document.getElementById("pg"), d=pg&&pg.querySelector(".sa2-log"); if(d){ d.open=true; const x=d.querySelector("[data-sa2log]"); x.innerHTML=sa2LogHTML(); if(S.sa2Blk) d.querySelector("summary b").textContent="المحاولات الممنوعة بسبب الحماية"; else d.querySelector("summary b").textContent="سجل عمليات التحكم"; d.scrollIntoView({behavior:"smooth",block:"start"}) } },true);
 
 /* ---------- نافذة حماية الوقت ---------- */
-const SH2_PRESETS=[[30000,"آخر 30 ثانية"],[60000,"آخر دقيقة"],[120000,"آخر دقيقتين"],[180000,"آخر 3 دقائق"],[300000,"آخر 5 دقائق"],[600000,"آخر 10 دقائق"],[900000,"آخر 15 دقيقة"]];
+const SH2_PRESETS=[[30000,"آخر 30 ثانية"],[60000,"آخر دقيقة"],[120000,"آخر دقيقتين"],[180000,"آخر 3 دقائق"],[300000,"آخر 5 دقائق"],[600000,"آخر 10 دقائق"],[900000,"آخر 15 دقيقة"],[1800000,"آخر 30 دقيقة"]];
 function sh2Put(patch){ clockOp("subathon","config",{config:{shield:patch}}) }
-function sh2HTML(){ const {s,c,act}=sh2State(), o=c.ov, custom=!SH2_PRESETS.some(p=>p[0]===c.ms);
- const chk=(k,t,d)=>`<label class="sh2-ck"><input type="checkbox" data-sh2c="${k}" ${c[k]?"checked":""}><span><b>${t}</b>${d?`<small>${d}</small>`:""}</span></label>`;
+function sh2HTML(){ const {s,c,act}=sh2State(), o=c.ov, v=c.voice||{}, custom=!SH2_PRESETS.some(p=>p[0]===c.ms), st=shieldStats(s);
+ const chk=(k,t,d,inv)=>`<label class="sh2-ck"><input type="checkbox" data-sh2c="${k}" ${c[k]?"checked":""}><span><b>${t}</b>${d?`<small>${d}</small>`:""}</span></label>`;
  const snd=[...new Set([c.sound,...(()=>{ try{ return [...SC().fav,...SC().user.map(u=>"up:"+u.id),...((SNDX&&SNDX.items)||[]).slice(0,150).map(x=>x.src)] }catch(e){ return [] } })()].filter(Boolean))];
+ const aud=c.gifts&&c.donations&&c.comments&&c.other;
  return `<div class="sh2"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">🛡️ حماية الدقائق الأخيرة</h3><button class="btn sm" data-close>✕</button></div>
- <p class="mut small">لما يوصل المؤقت للمدة المحددة أو أقل، تتوقف كل عمليات إنقاص الوقت الناتجة عن الجمهور. الزيادة تبقى طبيعية، والعد التنازلي ما يتوقف، والهدايا والدونيشن تنحسب في الإحصائيات عادي — بس ما تنقص الوقت.</p>
- <div class="sh2-main ${c.on?"on":""}"><label class="m71-sw"><input type="checkbox" data-sh2on ${c.on?"checked":""}><i></i></label><div><b>${c.on?"الحماية مفعّلة":"الحماية متوقفة"}</b><small class="mut">${c.on?(act?"المؤقت داخل مدة الحماية الآن":`تتفعل تلقائياً عند ${fmtClock(c.ms)}`):"شغّلها عشان تحمي آخر دقائق البث"}</small></div></div>
- <h4>المدة</h4><div class="sh2-chips">${SH2_PRESETS.map(([ms,t])=>`<button class="${c.ms===ms?"on":""}" data-sh2ms="${ms}">${t}</button>`).join("")}<button class="${custom?"on":""}" data-sh2custom>مدة مخصصة</button></div>
+ <p class="mut small">لما يوصل المؤقت للمدة اللي تحددها أو أقل، ما يقدر الجمهور ينقص الوقت بالهدايا أو الدونيشن أو أوامر الشات. الزيادة تبقى طبيعية، والعد التنازلي ما يتوقف، والهدايا تنحسب عادي — بس ما تنقص الوقت. وإذا انزاد الوقت فوق المدة تتوقف الحماية، وترجع تلقائياً إذا نزل.</p>
+ <div class="sh2-main ${c.on?"on":""}"><label class="m71-sw"><input type="checkbox" data-sh2on ${c.on?"checked":""}><i></i></label><div><b>${c.on?"الحماية مفعّلة":"الحماية متوقفة"}</b><small class="mut">${c.on?(act?"المؤقت داخل مدة الحماية الآن":`تتفعل تلقائياً عند ${fmtClock(c.ms)}`):"شغّلها عشان تحمي آخر دقائق البث"}</small></div>${c.on?`<button class="btn sm" data-sh2stop style="margin-inline-start:auto">إيقاف الحماية فوراً</button>`:""}</div>
+ <h4>مدة الحماية</h4><div class="sh2-chips">${SH2_PRESETS.map(([ms,t])=>`<button class="${c.ms===ms?"on":""}" data-sh2ms="${ms}">${t}</button>`).join("")}<button class="${custom?"on":""}" data-sh2custom>مدة مخصصة</button></div>
  <div class="sh2-cus ${custom?"":"hid"}"><input class="inp" type="number" min="1" step="1" value="${custom?Math.round(c.ms/(c.ms%60000?1000:60000)):10}" data-sh2n><select class="inp" data-sh2u><option value="1000" ${custom&&c.ms%60000?"selected":""}>ثانية</option><option value="60000" ${custom&&!(c.ms%60000)?"selected":""}>دقيقة</option><option value="3600000">ساعة</option></select><button class="btn sm pri" data-sh2set>تطبيق</button></div>
- <details class="sh2-adv"><summary>تخصيص متقدم — من يمنع من الإنقاص</summary>
-  ${chk("gifts","منع الإنقاص الناتج عن الهدايا والكوينز")}${chk("donations","منع الإنقاص الناتج عن الدونيشن")}${chk("comments","منع الإنقاص الناتج عن أوامر الشات")}${chk("other","منع بقية إنقاصات الجمهور","التكبيس، المتابعة، المشاركة، الإجراءات التلقائية")}
-  ${chk("allowCreator","السماح بالإنقاص اليدوي لصانع المحتوى","الأزرار والاختصارات تنقص حتى داخل الحماية")}${chk("allowMods","السماح بالإنقاص للمشرفين","أوامر الشات من مشرفي البث")}${chk("allowOverride","السماح بتجاوز الحماية يدوياً","اختصار إنقاص مفعّل عليه «تجاوز الحماية»")}</details>
- <h4>داخل البث</h4>
- <label class="sh2-ck"><input type="checkbox" data-sh2ov="show" ${o.show?"checked":""}><span><b>إظهار حالة الحماية بجانب مؤقت السابثون</b><small>تظهر فقط وقت ما تكون الحماية فعّالة، وما تغطي الأرقام</small></span></label>
- <div class="sh2-styles">${Object.entries(SH_STYLES).map(([k,n])=>`<button class="${o.style===k?"on":""}" data-sh2st="${k}"><div class="sh2-pv"><div class="shb on" data-st="${k}" data-anim="${esc(o.anim)}" style="position:static;translate:none;--shc:${esc(o.color)}">${shieldBadgeHTML({...o,style:k})}</div></div><small>${n}</small></button>`).join("")}</div>
- <div class="sh2-grid"><label>الكتابة<input class="inp" data-sh2ovt="text" value="${esc(o.text)}" maxlength="40"></label><label>اللون<input type="color" data-sh2ovt="color" value="${esc(o.color)}"></label>
+ <h4>مؤشر الحماية داخل البث</h4>
+ <label class="sh2-ck"><input type="checkbox" data-sh2ov="show" ${o.show?"checked":""}><span><b>إظهار حالة الحماية بجانب مؤقت السابثون</b><small>يظهر وقت ما تكون الحماية فعّالة فقط. إذا أخفيته تبقى الحماية شغالة.</small></span></label>
+ <div class="sh2-styles">${Object.entries(SH_STYLES).map(([k,n])=>`<button class="${o.style===k?"on":""}" data-sh2st="${k}"><div class="sh2-pv"><div class="shb on" data-st="${k}" data-anim="${esc(o.anim)}" style="position:${k==="line"?"absolute":"static"};translate:none;--shc:${esc(o.style===k?o.color:SH_STYLE_COLOR[k])}">${shieldBadgeHTML({...o,style:k})}</div></div><small>${n}</small></button>`).join("")}</div>
+ <details class="sh2-adv"><summary>تخصيص متقدم</summary>
+  <h5>الصلاحيات</h5>
+  <label class="sh2-ck"><input type="checkbox" data-sh2aud ${aud?"checked":""}><span><b>منع الجمهور من إنقاص الوقت</b><small>الهدايا والكوينز، الدونيشن عبر Streamlabs، أوامر الشات، وبقية التفاعلات</small></span></label>
+  <div class="sh2-sub">${chk("gifts","الهدايا والكوينز")}${chk("donations","الدونيشن")}${chk("comments","أوامر الشات")}${chk("other","بقية التفاعلات","التكبيس، المتابعة، المشاركة، الإجراءات التلقائية")}</div>
+  ${chk("allowCreator","السماح لصاحب البث بالإنقاص اليدوي","أزرار الخصم في لوحة التحكم تشتغل حتى داخل الحماية")}${chk("allowMods","السماح للمشرفين المصرّح لهم بالإنقاص","أوامر الشات من مشرفي البث")}${chk("allowHotkeys","السماح بالإنقاص عن طريق اختصارات الكيبورد","يشمل برنامج بطوط ستريم للويندوز")}${chk("allowOverride","السماح بتجاوز الحماية يدوياً","اختصار إنقاص مفعّل عليه «تجاوز الحماية» يتجاوزها")}
+  <p class="mut small">تقدر تشغّل وتوقف الحماية باختصار من <a href="#" data-sa2="keys">اختصارات الكيبورد</a> (تشغيل / إيقاف / تبديل حماية الوقت).</p>
+  <h5>شكل المؤشر</h5>
+  <div class="sh2-grid"><label>الكتابة<input class="inp" data-sh2ovt="text" value="${esc(o.text)}" maxlength="40"></label><label>اللون<input type="color" data-sh2ovt="color" value="${esc(o.color)}"></label>
   <label>الموقع<select class="inp" data-sh2ovt="pos">${[["right","زاوية يمين أعلى"],["left","زاوية يسار أعلى"],["top","أعلى المنتصف"],["bottom","أسفل المنتصف"]].map(([k,n])=>`<option value="${k}" ${o.pos===k?"selected":""}>${n}</option>`).join("")}</select></label>
   <label>الحركة<select class="inp" data-sh2ovt="anim">${[["gold","لمعة ذهبية"],["silver","لمعة فضية"],["none","بدون حركة"]].map(([k,n])=>`<option value="${k}" ${o.anim===k?"selected":""}>${n}</option>`).join("")}</select></label>
-  <label>الحجم<input type="range" min=".6" max="2" step=".1" value="${o.size}" data-sh2ovt="size"></label>
-  <label>قوانين الإنقاص المعروضة<select class="inp" data-sh2rules>${[["lock","علامة قفل بجانبها"],["paused","عبارة «متوقف مؤقتاً»"],["hide","إخفاؤها مؤقتاً"],["rule","عرض قانون الحماية + قفل"]].map(([k,n])=>`<option value="${k}" ${c.rules===k?"selected":""}>${n}</option>`).join("")}</select></label>
-  <label>صوت عند تفعيل الحماية<span class="row" style="gap:6px"><select class="inp" data-sh2snd><option value="">بدون صوت</option>${snd.map(x=>`<option value="${esc(x)}" ${c.sound===x?"selected":""}>${esc((typeof sndInfo==="function"&&(sndInfo(x)||{}).name)||x)}</option>`).join("")}</select>${c.sound?`<button class="btn sm" data-sh2pv>▶</button>`:""}</span></label></div>
- <p class="mut small">الصوت يشتغل مرة وحدة عند دخول المؤقت مدة الحماية، ما يتكرر كل ثانية. القوانين المتبدلة تتحدث تلقائياً بنفس الطريقة.</p></div>` }
+  <label>الحجم<input type="range" min=".6" max="2" step=".1" value="${o.size}" data-sh2ovt="size"></label></div>
+  <h5>قوانين السابثون المعروضة أثناء الحماية</h5>
+  <select class="inp" data-sh2rules>${[["hide","إخفاء قوانين الإنقاص مؤقتاً"],["lock","علامة قفل بجانب قوانين الإنقاص"],["paused","كتابة «الإنقاص متوقف مؤقتاً»"],["rule","عرض «حماية الدقائق الأخيرة مفعلة»"]].map(([k,n])=>`<option value="${k}" ${c.rules===k?"selected":""}>${n}</option>`).join("")}</select>
+  <p class="mut small">تشمل كل تصاميم القوانين والقوانين المتبدلة، وترجع لوضعها الطبيعي تلقائياً لما تنتهي الحماية.</p>
+  <h5>صوت التفعيل</h5>
+  <div class="sh2-grid"><label>صوت من المكتبة<span class="row" style="gap:6px"><select class="inp" data-sh2snd><option value="">بدون صوت</option>${snd.map(x=>`<option value="${esc(x)}" ${c.sound===x?"selected":""}>${esc((typeof sndInfo==="function"&&(sndInfo(x)||{}).name)||x)}</option>`).join("")}</select>${c.sound?`<button class="btn sm" data-sh2pv>▶</button>`:""}</span></label>
+  <label>مستوى الصوت<input type="range" min="0" max="1" step=".05" value="${c.soundVol==null?1:c.soundVol}" data-sh2sv></label></div>
+  <label class="sh2-ck"><input type="checkbox" data-sh2v="on" ${v.on?"checked":""}><span><b>المساعد الصوتي يعلن التفعيل</b><small>يحتاج تفعيل خدمة الصوت في المنصة وفتح رابط البث اللي فيه الأليرتات</small></span></label>
+  <div class="sh2-grid"><label style="grid-column:1/-1">العبارة<input class="inp" data-sh2vt value="${esc(v.text||"")}" maxlength="160"></label>
+  <label>الصوت<select class="inp" data-sh2vg><option value="m" ${v.g!=="f"?"selected":""}>صوت رجل</option><option value="f" ${v.g==="f"?"selected":""}>صوت امرأة</option></select></label>
+  <label>مستوى الصوت<input type="range" min="0" max="1" step=".05" value="${v.vol==null?.9:v.vol}" data-sh2vv></label></div>
+  <p class="mut small">الصوت والإعلان يشتغلون مرة وحدة عند دخول المؤقت مدة الحماية، ما يتكررون كل ثانية.</p>
+ </details>
+ <p class="mut small" style="margin-top:10px">${st.blocked?`منعت الحماية ${st.blocked} محاولة إنقاص في هذا السابثون (${fmtDur(st.savedMs)}).`:"ما انمنعت أي محاولة إنقاص في هذا السابثون بعد."}</p></div>` }
 function sh2Open(){ try{ sndLoadIndex&&sndLoadIndex() }catch(e){} const m=modal(sh2HTML()); m.classList.add("sh2-modal"); S.sh2m=m }
 function sh2Render(){ const m=S.sh2m; if(m&&m.isConnected){ const box=m.querySelector(".mbox"); const op=m.querySelector(".sh2-adv")&&m.querySelector(".sh2-adv").open; box.innerHTML=sh2HTML(); if(op) box.querySelector(".sh2-adv").open=true } }
-document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-sh2ms],[data-sh2custom],[data-sh2set],[data-sh2st],[data-sh2pv]"); if(!b) return; e.stopImmediatePropagation(); const d=b.dataset;
- if(d.sh2ms) sh2Put({ms:+d.sh2ms});
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-sh2ms],[data-sh2custom],[data-sh2set],[data-sh2st],[data-sh2pv],[data-sh2stop]"); if(!b) return; e.stopImmediatePropagation(); const d=b.dataset;
+ if(d.hasOwnProperty("sh2stop")) clockOp("subathon","shield",{on:false,source:"manual"});
+ else if(d.sh2ms) sh2Put({ms:+d.sh2ms});
  else if(d.hasOwnProperty("sh2custom")){ b.closest(".sh2").querySelector(".sh2-cus").classList.remove("hid"); return }
  else if(d.hasOwnProperty("sh2set")){ const box=b.closest(".sh2-cus"), n=+box.querySelector("[data-sh2n]").value, u=+box.querySelector("[data-sh2u]").value; if(!(n>0)||!isFinite(n)) return toast("أدخل مدة صحيحة"); const ms=Math.round(n*u); if(ms>R.C.subathon.maxMs) return toast("المدة أكبر من الحد الأقصى للمؤقت"); sh2Put({ms}) }
- else if(d.sh2st) sh2Put({ov:{style:d.sh2st}});
+ else if(d.sh2st) sh2Put({ov:{style:d.sh2st,color:SH_STYLE_COLOR[d.sh2st]||shieldCfg(R.C.subathon).ov.color}});
  else if(d.hasOwnProperty("sh2pv")){ try{ sndPreview(shieldCfg(R.C.subathon).sound) }catch(_){} return }
  setTimeout(sh2Render,60) },true);
 document.addEventListener("change",e=>{ const t=e.target, d=t.dataset||{}; let hit=true;
  if(d.hasOwnProperty("sh2on")) clockOp("subathon","shield",{on:t.checked,source:"manual"});
+ else if(d.hasOwnProperty("sh2aud")) sh2Put({gifts:t.checked,donations:t.checked,comments:t.checked,other:t.checked});
+ else if(d.sh2v) sh2Put({voice:{[d.sh2v]:t.checked}}); else if(d.hasOwnProperty("sh2vt")) sh2Put({voice:{text:t.value}}); else if(d.hasOwnProperty("sh2vg")) sh2Put({voice:{g:t.value}}); else if(d.hasOwnProperty("sh2vv")) sh2Put({voice:{vol:+t.value}}); else if(d.hasOwnProperty("sh2sv")) sh2Put({soundVol:+t.value});
  else if(d.sh2c) sh2Put({[d.sh2c]:t.checked}); else if(d.sh2ov) sh2Put({ov:{[d.sh2ov]:t.checked}});
  else if(d.sh2ovt) sh2Put({ov:{[d.sh2ovt]:t.type==="range"?+t.value:t.value}}); else if(d.hasOwnProperty("sh2rules")) sh2Put({rules:t.value}); else if(d.hasOwnProperty("sh2snd")) sh2Put({sound:t.value}); else hit=false;
  if(hit) setTimeout(sh2Render,60) },true);
@@ -170,13 +196,18 @@ document.addEventListener("change",e=>{ const t=e.target, d=t.dataset||{};
 /* ---------- التركيب: صفحة السابثون + زر في الإعدادات والاستوديو ---------- */
 const _renderPage272=renderPage; renderPage=function(soft){ _renderPage272(soft); const pg=document.getElementById("pg"); if(!pg) return;
  if(S.page==="subathon"&&!pg.querySelector(".sa2-bar")){ const h=pg.querySelector(".t71-row")||pg.querySelector(".top"); const html=sa2BarHTML(); h?h.insertAdjacentHTML("afterend",html):pg.insertAdjacentHTML("afterbegin",html) }
- if((S.page==="settings"||S.page==="studio")&&!pg.querySelector("[data-sa2='keys']")){ const h=pg.querySelector(".t71-row")||pg.querySelector(".top"); const html=`<div class="sa2-mini"><button class="btn sm" data-sa2="keys">⌨️ الاختصارات</button>${S.page==="studio"?`<button class="btn sm" data-sa2="shield">🛡️ حماية الوقت</button>`:""}</div>`; h?h.insertAdjacentHTML("afterend",html):pg.insertAdjacentHTML("afterbegin",html) } };
+ if((S.page==="settings"||S.page==="studio")&&!pg.querySelector("[data-sa2='keys']")){ const h=pg.querySelector(".t71-row")||pg.querySelector(".top"); const html=`<div class="sa2-mini"><button class="btn sm" data-sa2="keys">⌨️ الاختصارات</button>${S.page==="studio"?`<button class="btn sm" data-sa2="shield">🛡️ حماية الدقائق الأخيرة</button>`:""}</div>`; h?h.insertAdjacentHTML("afterend",html):pg.insertAdjacentHTML("afterbegin",html) } };
 setInterval(()=>{ if(S.page!=="subathon") return; const pg=document.getElementById("pg"); const bar=pg&&pg.querySelector(".sa2-bar"); if(!bar) return; const n=document.createElement("div"); n.innerHTML=sa2BarHTML(); const nb=n.querySelector(".sa2-bar"); if(nb&&nb.innerHTML!==bar.innerHTML) bar.innerHTML=nb.innerHTML; const lg=pg.querySelector("[data-sa2log]"); if(lg){ const h=sa2LogHTML(); if(lg.innerHTML!==h) lg.innerHTML=h } },1500);
 (function(){ const st=document.createElement("style"); st.id="v272-css"; st.textContent=(typeof SHIELD_CSS==="string"?SHIELD_CSS:"")+`
 .sa2-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:0 0 14px}@media(max-width:760px){.sa2-bar{grid-template-columns:1fr}}
 .sa2-b{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:14px;border:1px solid var(--line,#ffffff1a);background:var(--card,#0b111e);color:inherit;cursor:pointer;text-align:start}.sa2-b:hover{border-color:#3d7bff77}
 .sa2-b i{font-style:normal;font-size:22px;width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:#ffffff0d}.sa2-b span{display:flex;flex-direction:column;gap:2px}.sa2-b small{color:var(--mut,#8c97b2);font-size:12.5px}
 .sa2-b.gold{border-color:#e9b94977;background:linear-gradient(135deg,#2a210a,#0b111e)}.sa2-b.gold small{color:#f5d98b}
+.sh2-card{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;padding:12px 16px;border-radius:14px;border:1px solid var(--line,#ffffff1a);background:var(--card,#0b111e)}.sh2-card.on{border-color:#e9b94955}.sh2-card.act{background:linear-gradient(135deg,#2a210a,#0b111e);border-color:#e9b949aa}
+.sh2-cst{display:flex;align-items:center;gap:10px;min-width:210px}.sh2-cst div{display:flex;flex-direction:column}.sh2-cst small{color:var(--mut,#8c97b2);font-size:12px}
+.sh2-kv{display:flex;flex-direction:column;gap:2px;font-size:13px}.sh2-kv span{color:var(--mut,#8c97b2);font-size:12px}.sh2-kv b.g{color:#f5d98b}.sh2-ca{margin-inline-start:auto;display:flex;gap:6px}
+.sh2-sub{padding-inline-start:26px;opacity:.9}.sh2 h5{margin:14px 0 6px;font-size:13.5px;color:#f5d98b}
+.sh2-pv{position:relative}
 .sa2-log{margin-bottom:14px}.sa2-log summary{cursor:pointer;padding:4px 0}.sa2-t{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.sa2-t th,.sa2-t td{padding:6px 8px;border-bottom:1px solid #ffffff10;text-align:start}.sa2-t th{color:var(--mut,#8c97b2);font-weight:500}.sa2-t tr.sh td{color:#f5d98b}.sa2-t b.p{color:#4ade80}.sa2-t b.n{color:#f87171}
 kbd{font:600 12px/1 ui-monospace,monospace;padding:3px 7px;border-radius:6px;background:#ffffff14;border:1px solid #ffffff26;direction:ltr;display:inline-block}
 .sa2-mini{display:flex;gap:8px;margin:0 0 12px}

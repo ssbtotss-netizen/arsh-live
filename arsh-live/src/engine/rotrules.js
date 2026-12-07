@@ -51,9 +51,10 @@ export function rrSchedule(w, items, now) { const k = Math.max(1, Math.min(3, +w
   let order = pages.map((_, i) => i); if (w.rrOrder === "random" && pages.length > 2) { const r = rrRand(cyc + 7); for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; } }
   let t = now % total, pos = 0; for (; pos < order.length; pos++) { const d = dur[order[pos]]; if (t < d) break; t -= d; } pos = Math.min(pos, order.length - 1);
   return { page: order[pos], items: pages[order[pos]], key: cyc + ":" + pos, left: dur[order[pos]] - t, pages: pages.length }; }
+const RR_LOCK = '<svg viewBox="0 0 24 24" style="width:.85em;height:.85em;vertical-align:-.06em;margin-inline-end:.3em;display:inline-block"><path d="M7.5 10.5V8a4.5 4.5 0 0 1 9 0v2.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><rect x="5" y="10.5" width="14" height="10" rx="2.2" fill="currentColor"/></svg>';
 const rrRow = (it, w, hit) => { const ic = w.showImg === false || w.noImg ? "" : `<span class="rr-ic">${it.img ? `<img src="${esc(it.img)}" alt="">` : `<b>${esc(it.icon || "")}</b>`}</span>`;
-  const val = hit ? `${hit.ms < 0 ? "تم خصم" : "تمت إضافة"} ${rrTime(hit.ms, true)}${hit.n > 1 ? ` <small>×${hit.n}</small>` : ""}` : rrTime(it.ms);
-  return `<div class="rr-row ${it.ms < 0 ? "neg" : "pos"}${hit ? " rr-hit" : ""}" data-rid="${esc(it.id)}">${ic}${w.rrDesign === "rr_iconNum" ? "" : `<span class="rr-what">${esc(it.what)}</span><span class="rr-eq">${hit ? "—" : "="}</span>`}<span class="rr-val">${val}</span></div>`; };
+  const val = hit ? `${hit.ms < 0 ? "تم خصم" : "تمت إضافة"} ${rrTime(hit.ms, true)}${hit.n > 1 ? ` <small>×${hit.n}</small>` : ""}` : it.kind === "shield" || (it.locked && /متوقف/.test(it.text || "")) ? esc(it.text || "") : rrTime(it.ms);
+  return `<div class="rr-row ${it.ms < 0 ? "neg" : "pos"}${hit ? " rr-hit" : ""}" data-rid="${esc(it.id)}">${ic}${w.rrDesign === "rr_iconNum" ? "" : `<span class="rr-what">${it.locked ? RR_LOCK : ""}${esc(it.what)}</span><span class="rr-eq">${hit ? "—" : "="}</span>`}<span class="rr-val">${val}</span></div>`; };
 const rrSample = [{ id: "s1", icon: "🌹", what: "الوردة", ms: 5000 }, { id: "s2", icon: "❤️", what: "أحبني", ms: 30000 }, { id: "s3", icon: "👤", what: "الفولو", ms: 60000 }, { id: "s4", icon: "💵", what: "دونيشن 1 دولار", ms: 180000 }, { id: "s5", icon: "🪙", what: "100 كوين", ms: 300000 }, { id: "s6", icon: "👆", what: "1,000 تكبيسة", ms: 60000 }];
 const rrReduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -66,7 +67,7 @@ Object.assign(RRP, {
     this.rrKey = null; this.rrItems = items; },
   refreshRules(src, silent) { const w = this.w; if ((w.mode || "") !== "rrot") return oRefresh.call(this, src, silent); const s = src && src.C && src.C.subathon; if (!this.rbG) return;
     let items = s ? rrList(w, s) : []; if (!items.length && this.opts.rrSample) items = rrSample;
-    const sig = JSON.stringify([items.map((x) => [x.id, x.what, x.ms, x.icon, x.img]), w.rrDesign, w.rrCount, w.rrIconSide, w.rrTextOnly, w.rrDeco, w.nameColor, w.timeColor, w.rrBg, w.rrFrame, w.rrOp, w.fontScale, w.iconScale, w.rrSpeed, w.rrFont, w.showImg, w.noImg]);
+    const sig = JSON.stringify([items.map((x) => [x.id, x.what, x.ms, x.icon, x.img, x.locked || 0, x.text || ""]), w.rrDesign, w.rrCount, w.rrIconSide, w.rrTextOnly, w.rrDeco, w.nameColor, w.timeColor, w.rrBg, w.rrFrame, w.rrOp, w.fontScale, w.iconScale, w.rrSpeed, w.rrFont, w.showImg, w.noImg]);
     if (sig !== this.rbSig) { this.rbSig = sig; this.rbItems = items; this.buildRules(items, silent) } else this.rrItems = items;
     if (this.rrHitBusy || !items.length) return; const sc = rrSchedule(w, items, Date.now() + ((src && src.skew) || 0)); if (sc && sc.key !== this.rrKey) { this.rrKey = sc.key; this.rrShow(sc.items.map((it) => rrRow(it, w)).join(""), silent) } },
   /** تبديل بلا فراغ: الجديد يدخل فوق القديم في نفس اللحظة، ثم يُزال القديم بعد انتهاء الحركة */

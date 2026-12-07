@@ -33,7 +33,7 @@ async function v28WinOpen(){ const m=modal(`<div class="v28w"><div class="mut sm
  <div><b>طريقة التثبيت</b><ol><li>افتح الملف بعد التحميل.</li><li>لو ظهر «Windows protected your PC» اضغط More info ← Run anyway (البرنامج غير موقّع رقمياً بعد).</li><li>ثبّت وسجّل دخولك — كل إعداداتك موجودة.</li></ol></div></div>` }
 
 /* ---------- نافذة الترحيب بالإصدار (مرة واحدة لكل إعلان) ---------- */
-async function v28Welcome(){ if(!CFG||location.hash==="#float") return; const R0=await v28Rel(); const A=R0&&R0.ann; if(!A||!A.active||!A.id) return; if(S.settings.seenRel===A.id) return;
+async function v28Welcome(){ if(!CFG||location.hash==="#float") return; const R0=await v28Rel(); const A=R0&&R0.ann; if(!A||!A.active||!A.id) return; S.relAnn=A; if(S.settings.seenRel===A.id) return;
  S.settings.seenRel=A.id; save(); // يُسجّل فور الظهور: لا يتكرر مع كل تسجيل دخول أو تحديث
  const m=modal(`<div class="v28h"><div class="v28h-top"><img src="/logo-160.png" alt="" width="64" height="64" onerror="this.remove()"><h2>${esc(A.title)}</h2>${String(A.text||"").split("\n").filter(Boolean).map(p=>`<p>${esc(p)}</p>`).join("")}</div>
   <ul class="v28h-n" hidden>${(A.notes||[]).map(n=>`<li>${esc(n)}</li>`).join("")}</ul>
@@ -43,7 +43,7 @@ document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closes
  if(d.hasOwnProperty("v28win")) return v28WinOpen();
  if(d.v28h==="new"){ const u=b.closest(".v28h").querySelector(".v28h-n"); u.hidden=!u.hidden; b.textContent=u.hidden?"وش الجديد؟":"إخفاء الجديد"; return }
  const m=b.closest(".modal"); if(m) m.remove();
- if(d.v28h==="win") return v28WinOpen(); if(d.v28h==="explore"){ go("home"); setTimeout(()=>{ const n=document.querySelector("#nav"); n&&n.classList.add("v28-glow"); setTimeout(()=>n&&n.classList.remove("v28-glow"),2600) },300) } },true);
+ if(d.v28h==="win") return v28WinOpen(); if(d.v28h==="explore"){ const pg=(S.relAnn&&S.relAnn.page)||"home"; go(pg); setTimeout(()=>{ const n=document.querySelector("#nav"); n&&n.classList.add("v28-glow"); setTimeout(()=>n&&n.classList.remove("v28-glow"),2600) },300) } },true);
 
 /* ---------- زر التحميل في إعدادات الحساب ---------- */
 const _renderPage28=renderPage; renderPage=function(soft){ _renderPage28(soft); const pg=document.getElementById("pg"); if(!pg) return;

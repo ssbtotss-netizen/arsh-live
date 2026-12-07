@@ -37,17 +37,20 @@ function log(s,now,deltaMs,requestedMs,reason,source,eventId,x){ s.seq=(s.seq||0
 
 /* ===== V27.2 حماية الدقائق الأخيرة — تُطبّق على الخادم داخل عملية "add" نفسها (تسلسلية، بلا تعارض بين الأحداث المتزامنة) ===== */
 const SEC_=1000;
-export const SHIELD_PRESETS=[30*SEC_,MIN,2*MIN,3*MIN,5*MIN,10*MIN,15*MIN];
-export function shieldDefaults(){ return {on:false,ms:3*MIN,gifts:true,donations:true,comments:true,other:true,allowCreator:false,allowMods:false,allowOverride:true,
- ov:{show:true,style:"badge",text:"الوقت محمي",color:"#e9c46a",pos:"right",size:1,anim:"gold"},sound:"",rules:"lock"} }
-export function shieldCfg(s){ const d=shieldDefaults(); const c=s.shield&&typeof s.shield==="object"?s.shield:{}; return Object.assign(d,c,{ov:Object.assign(d.ov,c.ov||{})}) }
+export const SHIELD_PRESETS=[30*SEC_,MIN,2*MIN,3*MIN,5*MIN,10*MIN,15*MIN,30*MIN];
+export function shieldDefaults(){ return {on:false,ms:3*MIN,gifts:true,donations:true,comments:true,other:true,allowCreator:false,allowMods:false,allowOverride:true,allowHotkeys:false,
+ voice:{on:false,text:"تم تفعيل حماية السابثون، محد يقدر ينقص الوقت الحين!",g:"m",vol:0.9},
+ ov:{show:true,style:"gold",text:"الوقت محمي",color:"#e9c46a",pos:"right",size:1,anim:"gold"},sound:"",soundVol:1,rules:"lock"} }
+export function shieldCfg(s){ const d=shieldDefaults(); const c=s.shield&&typeof s.shield==="object"?s.shield:{}; if(c.allowHotkeys===undefined&&c.allowCreator) d.allowHotkeys=true; return Object.assign(d,c,{ov:Object.assign(d.ov,c.ov||{}),voice:Object.assign(d.voice,c.voice||{})}) }
+/** إحصائيات الحماية للسابثون الحالي: محاولات ممنوعة + وقت محمي */
+export function shieldStats(s){ const x=s&&s.shStats||{}; return {blocked:+x.blocked||0,savedMs:+x.savedMs||0,last:x.last||0} }
 /** هل الحماية فعّالة الآن؟ (مفعّلة + المؤقت داخل مدتها + السبثون شغّال أو متوقف ويحتسب) */
 export function shieldActive(s,now){ const c=shieldCfg(s); if(!c.on||!(c.ms>0)) return false; if(!(s.status==="running"||s.status==="paused")) return false; return remaining(s,now)<=c.ms }
 /** تصنيف مصدر الإنقاص: gifts | donations | comments | other (جمهور) | creator | mod | undo */
 function shieldCat(op){ const x=op.x||{}, src=op.source||"manual";
- if(src==="undo") return "undo"; if(src==="manual"||src==="hotkey"||src==="control") return "creator"; if(src==="mod"||x.mod) return "mod";
+ if(src==="undo") return "undo"; if(src==="hotkey") return "hotkey"; if(src==="manual"||src==="control") return "creator"; if(src==="mod"||x.mod) return "mod";
  if(x.kind==="gift"||x.kind==="coins") return "gifts"; if(x.kind==="donation"||x.donation!=null) return "donations"; if(x.kind==="comment") return "comments"; return "other" }
-function shieldBlocks(c,cat,op){ if(cat==="undo") return false; if(cat==="creator") return !(c.allowCreator||(op.override&&c.allowOverride)); if(cat==="mod") return !c.allowMods; return c[cat]!==false }
+function shieldBlocks(c,cat,op){ if(cat==="undo") return false; if(cat==="creator") return !(c.allowCreator||(op.override&&c.allowOverride)); if(cat==="hotkey") return !(c.allowHotkeys||(op.override&&c.allowOverride)); if(cat==="mod") return !c.allowMods; return c[cat]!==false }
 /** عملية تحكم: start | pause | resume | add | reset | end | config | shield | undo — ترجع سجلات العمليات */
 export function subathonOp(s,op,now){
  const out=[];
@@ -79,7 +82,7 @@ export function subathonOp(s,op,now){
    if(req<0) next=Math.max(next,Math.min(cur,s.minMs)); // الخصم لا ينزل تحت الحد الأدنى
    let shielded=false;
    if(req<0){ const sc=shieldCfg(s); if(sc.on&&sc.ms>0&&(s.status==="running"||s.status==="paused")){ const cat=shieldCat(op);
-     if(shieldBlocks(sc,cat,op)&&next<sc.ms){ const floor=Math.min(cur,sc.ms); if(next<floor){ next=floor; shielded=true } } } } // الحدث لا ينزل بالمؤقت داخل مدة الحماية
+     if(shieldBlocks(sc,cat,op)&&next<sc.ms){ const floor=Math.min(cur,sc.ms); if(next<floor){ const st=s.shStats=s.shStats&&typeof s.shStats==="object"?s.shStats:{blocked:0,savedMs:0}; st.blocked=(+st.blocked||0)+1; st.savedMs=(+st.savedMs||0)+Math.max(0,floor-Math.max(0,next)); st.last=now; next=floor; shielded=true } } } } // الحدث لا ينزل بالمؤقت داخل مدة الحماية
    next=Math.max(0,next);
    const applied=next-cur;
    if(shielded&&!applied){ out.push(log(s,now,0,req,"🛡️ تم منع "+(op.reason||"إنقاص الوقت")+" بسبب حماية الوقت",op.source||"manual",op.eventId,Object.assign({},op.x||{},{shielded:true,prevMs:cur,key:op.key||null}))); break }
@@ -98,7 +101,7 @@ export function subathonOp(s,op,now){
    const u=(s.undo||[]).pop(); if(!u||s.status==="ended"){ out.push(log(s,now,0,0,"لا يوجد تعديل يدوي للتراجع عنه","manual",null,{sa:"undo_none",key:op.key||null})); break }
    out.push(...subathonOp(s,{op:"add",ms:-u.ms,source:"undo",reason:`تراجع عن تعديل يدوي (${fmtDelta(u.ms)})`,x:{undoOf:u.seq,key:op.key||null}},now)); break }
   case "reset":
-   s.status="idle"; s.msK=0; s.nearFired=false; s.remainingMs=s.initialMs; s.endsAt=null; s.startedAt=null; s.endedAt=null; s.totalAddedMs=0; s.likeAcc=0; s.rules.goal.reached=false; s.autoPaused=false;
+   s.status="idle"; s.msK=0; s.nearFired=false; s.remainingMs=s.initialMs; s.endsAt=null; s.startedAt=null; s.endedAt=null; s.totalAddedMs=0; s.likeAcc=0; s.rules.goal.reached=false; s.autoPaused=false; s.shStats={blocked:0,savedMs:0};
    out.push(log(s,now,0,0,"إعادة ضبط","control")); break;
   case "end":
    if(s.status==="ended") break;
@@ -107,10 +110,12 @@ export function subathonOp(s,op,now){
   case "config": { // تعديل الإعدادات (لا يغيّر الوقت الجاري إلا initialMs عند الخمول)
    const c=op.config||{};
    for(const k of ["name","desc","minMs","maxMs","maxTotalMs","pauseOnDisconnect","countWhilePaused","scheduledAt","nearEndMs","milestoneMs","soundsOff"]) if(c[k]!==undefined) s[k]=k==="nearEndMs"||k==="milestoneMs"?Math.max(0,+c[k]||0):k==="soundsOff"?c[k]===true||c[k]==="true"||c[k]==="on":c[k];
-   if(c.shield&&typeof c.shield==="object"){ const sc=shieldCfg(s), n=c.shield; for(const k of ["on","gifts","donations","comments","other","allowCreator","allowMods","allowOverride"]) if(n[k]!==undefined) sc[k]=!!n[k];
+   if(c.shield&&typeof c.shield==="object"){ const sc=shieldCfg(s), n=c.shield; for(const k of ["on","gifts","donations","comments","other","allowCreator","allowMods","allowOverride","allowHotkeys"]) if(n[k]!==undefined) sc[k]=!!n[k];
+    if(n.voice&&typeof n.voice==="object"){ const v=n.voice; if(v.on!==undefined) sc.voice.on=!!v.on; if(typeof v.text==="string") sc.voice.text=v.text.replace(/[<>]/g,"").slice(0,160); if(v.g==="m"||v.g==="f") sc.voice.g=v.g; if(v.vol!==undefined) sc.voice.vol=Math.max(0,Math.min(1,+v.vol||0)) }
+    if(n.soundVol!==undefined) sc.soundVol=Math.max(0,Math.min(1,+n.soundVol||0));
     if(n.ms!==undefined){ const v=Math.round(+n.ms); if(v>0&&v<=s.maxMs&&v<=30*24*HOUR) sc.ms=v }
     if(typeof n.sound==="string") sc.sound=n.sound.slice(0,200); if(["hide","lock","paused","rule"].includes(n.rules)) sc.rules=n.rules;
-    if(n.ov&&typeof n.ov==="object"){ const o=n.ov; if(o.show!==undefined) sc.ov.show=!!o.show; if(["badge","icon","text","safe","protected"].includes(o.style)) sc.ov.style=o.style; if(typeof o.text==="string") sc.ov.text=o.text.slice(0,40);
+    if(n.ov&&typeof n.ov==="object"){ const o=n.ov; if(o.show!==undefined) sc.ov.show=!!o.show; if(["badge","icon","text","safe","protected","silver","gold","crystal","line","clear","noreduce"].includes(o.style)) sc.ov.style=o.style; if(typeof o.text==="string") sc.ov.text=o.text.slice(0,40);
      if(/^#[0-9a-f]{3,8}$/i.test(o.color||"")) sc.ov.color=o.color; if(["right","left","top","bottom"].includes(o.pos)) sc.ov.pos=o.pos; if(o.size!==undefined) sc.ov.size=Math.max(.5,Math.min(2.5,+o.size||1)); if(["gold","silver","none"].includes(o.anim)) sc.ov.anim=o.anim }
     s.shield=sc; s.shieldIn=false }
    if(c.initialMs!==undefined){ s.initialMs=Math.max(MIN,+c.initialMs); if(s.status==="idle") s.remainingMs=s.initialMs }

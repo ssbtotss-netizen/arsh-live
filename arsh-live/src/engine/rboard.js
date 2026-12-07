@@ -24,17 +24,19 @@ export function rbItems(w,s){
  if(s&&s.shieldIn&&w.shieldView!=="off"){ const sc=shieldCfg(s), m=w.shieldView||sc.rules; // V27.2: الحماية فعّالة ← قوانين الإنقاص تتحدث تلقائياً
   if(m==="hide") L=L.filter(x=>!(x.ms<0));
   else if(m==="paused") L=L.map(x=>x.ms<0?{...x,text:"متوقف مؤقتاً",short:"متوقف",locked:1}:x);
-  else L=L.map(x=>x.ms<0?{...x,what:"🔒 "+x.what,locked:1}:x);
-  if(m==="rule") L=[{id:"shield",rid:"shield",icon:"🛡️",img:"",what:`حماية آخر ${fmtDur(sc.ms)}`,ms:0,text:"ممنوع إنقاص الوقت",short:"محمي",kind:"shield",color:"",timeColor:"",fs:0,anim:""},...L] }
+  else L=L.map(x=>x.ms<0?{...x,locked:1}:x);
+  if(m==="rule") L=[{id:"shield",rid:"shield",icon:"",img:RB_SHIELD_IMG,what:"حماية الدقائق الأخيرة مفعلة",ms:0,text:`آخر ${fmtDur(sc.ms)} — ممنوع الإنقاص`,short:"محمي",kind:"shield",color:"",timeColor:"",fs:0,anim:""},...L] }
  if(w.maxRules>0) L=L.slice(0,w.maxRules);
  return L;
 }
 const icoHTML=(it,w)=>it.img&&w.showImg!==false?`<img class="rb-img" src="${esc(it.img)}" alt="">`:`<span class="rb-emo">${esc(it.icon)}</span>`;
 /** الرقم مع الإشارة دائماً بالاتجاه الصحيح (+1 وليس 1+) */
 function rbValHTML(t){ const m=/^\u2066([^\u2069]*)\u2069\s*(.*)$/.exec(String(t||"")); return m?`<bdi dir="ltr" class="rb-n">${esc(m[1])}</bdi> ${esc(m[2])}`:`<bdi dir="ltr" class="rb-n">${esc(t)}</bdi>` }
+const RB_LOCK='<svg class="rb-lock" viewBox="0 0 24 24" style="width:.9em;height:.9em;vertical-align:-.08em;margin-inline-end:.3em;display:inline-block"><path d="M7.5 10.5V8a4.5 4.5 0 0 1 9 0v2.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><rect x="5" y="10.5" width="14" height="10" rx="2.2" fill="currentColor"/></svg>';
+const RB_SHIELD_IMG="data:image/svg+xml;utf8,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff6d6"/><stop offset=".45" stop-color="#e9c46a"/><stop offset="1" stop-color="#8a6a1f"/></linearGradient></defs><path d="M12 2 4 5.2v6.3c0 4.9 3.4 9.1 8 10.5 4.6-1.4 8-5.6 8-10.5V5.2z" fill="url(#g)"/><path d="m8.8 11.9 2.2 2.2 4.3-4.5" fill="none" stroke="#2a1f08" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>');
 const rbCol=c=>/^#[0-9a-f]{3,8}$/i.test(c||"")?c:"";
 function rowHTML(it,w){ const c=rbCol(it.color), t=rbCol(it.timeColor), st=(c?`--rc:${c};`:"")+(t?`--rt:${t};`:"");
- return `<div class="rb-row ${it.ms<0?"neg":"pos"}${it.locked?" rb-lk":""}${it.kind==="shield"?" rb-shield":""}" data-rid="${esc(it.id)}"${c?' data-c="1"':""}${t?' data-t="1"':""}${it.fs?` data-f="${+it.fs}"`:""}${st?` style="${st}"`:""}>${w.showImg!==false?`<span class="rb-ic">${icoHTML(it,w)}</span>`:""}${w.showWhat!==false?`<span class="rb-what">${esc(it.what)}</span>`:""}${w.showTime!==false?`<span class="rb-val">${rbValHTML(w.mode==="compact"?it.short:it.text)}</span>`:""}<i class="rb-ln"><b></b></i><i class="rb-swp"></i></div>`;
+ return `<div class="rb-row ${it.ms<0?"neg":"pos"}${it.locked?" rb-lk":""}${it.kind==="shield"?" rb-shield":""}" data-rid="${esc(it.id)}"${c?' data-c="1"':""}${t?' data-t="1"':""}${it.fs?` data-f="${+it.fs}"`:""}${st?` style="${st}"`:""}>${w.showImg!==false?`<span class="rb-ic">${icoHTML(it,w)}</span>`:""}${w.showWhat!==false?`<span class="rb-what">${it.locked?RB_LOCK:""}${esc(it.what)}</span>`:""}${w.showTime!==false?`<span class="rb-val">${rbValHTML(w.mode==="compact"?it.short:it.text)}</span>`:""}<i class="rb-ln"><b></b></i><i class="rb-swp"></i></div>`;
 }
 /** الحركة الرئيسية لقانون: حركة القانون الخاصة (إن سُمح بالتخصيص) وإلا حركة التصميم */
 function rbMotionFor(w,it){ const d=rbDesignOf(w.design); if(w.ruleMotion!=="design"&&it&&it.anim&&RBM_BY_ID[it.anim]) return it.anim; return (w.motion&&RBM_BY_ID[w.motion])?w.motion:d.motion }

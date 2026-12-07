@@ -290,17 +290,20 @@ function log(s,now,deltaMs,requestedMs,reason,source,eventId,x){ s.seq=(s.seq||0
 
 /* ===== V27.2 حماية الدقائق الأخيرة — تُطبّق على الخادم داخل عملية "add" نفسها (تسلسلية، بلا تعارض بين الأحداث المتزامنة) ===== */
 const SEC_=1000;
-const SHIELD_PRESETS=[30*SEC_,MIN,2*MIN,3*MIN,5*MIN,10*MIN,15*MIN];
-function shieldDefaults(){ return {on:false,ms:3*MIN,gifts:true,donations:true,comments:true,other:true,allowCreator:false,allowMods:false,allowOverride:true,
- ov:{show:true,style:"badge",text:"الوقت محمي",color:"#e9c46a",pos:"right",size:1,anim:"gold"},sound:"",rules:"lock"} }
-function shieldCfg(s){ const d=shieldDefaults(); const c=s.shield&&typeof s.shield==="object"?s.shield:{}; return Object.assign(d,c,{ov:Object.assign(d.ov,c.ov||{})}) }
+const SHIELD_PRESETS=[30*SEC_,MIN,2*MIN,3*MIN,5*MIN,10*MIN,15*MIN,30*MIN];
+function shieldDefaults(){ return {on:false,ms:3*MIN,gifts:true,donations:true,comments:true,other:true,allowCreator:false,allowMods:false,allowOverride:true,allowHotkeys:false,
+ voice:{on:false,text:"تم تفعيل حماية السابثون، محد يقدر ينقص الوقت الحين!",g:"m",vol:0.9},
+ ov:{show:true,style:"gold",text:"الوقت محمي",color:"#e9c46a",pos:"right",size:1,anim:"gold"},sound:"",soundVol:1,rules:"lock"} }
+function shieldCfg(s){ const d=shieldDefaults(); const c=s.shield&&typeof s.shield==="object"?s.shield:{}; if(c.allowHotkeys===undefined&&c.allowCreator) d.allowHotkeys=true; return Object.assign(d,c,{ov:Object.assign(d.ov,c.ov||{}),voice:Object.assign(d.voice,c.voice||{})}) }
+/** إحصائيات الحماية للسابثون الحالي: محاولات ممنوعة + وقت محمي */
+function shieldStats(s){ const x=s&&s.shStats||{}; return {blocked:+x.blocked||0,savedMs:+x.savedMs||0,last:x.last||0} }
 /** هل الحماية فعّالة الآن؟ (مفعّلة + المؤقت داخل مدتها + السبثون شغّال أو متوقف ويحتسب) */
 function shieldActive(s,now){ const c=shieldCfg(s); if(!c.on||!(c.ms>0)) return false; if(!(s.status==="running"||s.status==="paused")) return false; return remaining(s,now)<=c.ms }
 /** تصنيف مصدر الإنقاص: gifts | donations | comments | other (جمهور) | creator | mod | undo */
 function shieldCat(op){ const x=op.x||{}, src=op.source||"manual";
- if(src==="undo") return "undo"; if(src==="manual"||src==="hotkey"||src==="control") return "creator"; if(src==="mod"||x.mod) return "mod";
+ if(src==="undo") return "undo"; if(src==="hotkey") return "hotkey"; if(src==="manual"||src==="control") return "creator"; if(src==="mod"||x.mod) return "mod";
  if(x.kind==="gift"||x.kind==="coins") return "gifts"; if(x.kind==="donation"||x.donation!=null) return "donations"; if(x.kind==="comment") return "comments"; return "other" }
-function shieldBlocks(c,cat,op){ if(cat==="undo") return false; if(cat==="creator") return !(c.allowCreator||(op.override&&c.allowOverride)); if(cat==="mod") return !c.allowMods; return c[cat]!==false }
+function shieldBlocks(c,cat,op){ if(cat==="undo") return false; if(cat==="creator") return !(c.allowCreator||(op.override&&c.allowOverride)); if(cat==="hotkey") return !(c.allowHotkeys||(op.override&&c.allowOverride)); if(cat==="mod") return !c.allowMods; return c[cat]!==false }
 /** عملية تحكم: start | pause | resume | add | reset | end | config | shield | undo — ترجع سجلات العمليات */
 function subathonOp(s,op,now){
  const out=[];
@@ -332,7 +335,7 @@ function subathonOp(s,op,now){
    if(req<0) next=Math.max(next,Math.min(cur,s.minMs)); // الخصم لا ينزل تحت الحد الأدنى
    let shielded=false;
    if(req<0){ const sc=shieldCfg(s); if(sc.on&&sc.ms>0&&(s.status==="running"||s.status==="paused")){ const cat=shieldCat(op);
-     if(shieldBlocks(sc,cat,op)&&next<sc.ms){ const floor=Math.min(cur,sc.ms); if(next<floor){ next=floor; shielded=true } } } } // الحدث لا ينزل بالمؤقت داخل مدة الحماية
+     if(shieldBlocks(sc,cat,op)&&next<sc.ms){ const floor=Math.min(cur,sc.ms); if(next<floor){ const st=s.shStats=s.shStats&&typeof s.shStats==="object"?s.shStats:{blocked:0,savedMs:0}; st.blocked=(+st.blocked||0)+1; st.savedMs=(+st.savedMs||0)+Math.max(0,floor-Math.max(0,next)); st.last=now; next=floor; shielded=true } } } } // الحدث لا ينزل بالمؤقت داخل مدة الحماية
    next=Math.max(0,next);
    const applied=next-cur;
    if(shielded&&!applied){ out.push(log(s,now,0,req,"🛡️ تم منع "+(op.reason||"إنقاص الوقت")+" بسبب حماية الوقت",op.source||"manual",op.eventId,Object.assign({},op.x||{},{shielded:true,prevMs:cur,key:op.key||null}))); break }
@@ -351,7 +354,7 @@ function subathonOp(s,op,now){
    const u=(s.undo||[]).pop(); if(!u||s.status==="ended"){ out.push(log(s,now,0,0,"لا يوجد تعديل يدوي للتراجع عنه","manual",null,{sa:"undo_none",key:op.key||null})); break }
    out.push(...subathonOp(s,{op:"add",ms:-u.ms,source:"undo",reason:`تراجع عن تعديل يدوي (${fmtDelta(u.ms)})`,x:{undoOf:u.seq,key:op.key||null}},now)); break }
   case "reset":
-   s.status="idle"; s.msK=0; s.nearFired=false; s.remainingMs=s.initialMs; s.endsAt=null; s.startedAt=null; s.endedAt=null; s.totalAddedMs=0; s.likeAcc=0; s.rules.goal.reached=false; s.autoPaused=false;
+   s.status="idle"; s.msK=0; s.nearFired=false; s.remainingMs=s.initialMs; s.endsAt=null; s.startedAt=null; s.endedAt=null; s.totalAddedMs=0; s.likeAcc=0; s.rules.goal.reached=false; s.autoPaused=false; s.shStats={blocked:0,savedMs:0};
    out.push(log(s,now,0,0,"إعادة ضبط","control")); break;
   case "end":
    if(s.status==="ended") break;
@@ -360,10 +363,12 @@ function subathonOp(s,op,now){
   case "config": { // تعديل الإعدادات (لا يغيّر الوقت الجاري إلا initialMs عند الخمول)
    const c=op.config||{};
    for(const k of ["name","desc","minMs","maxMs","maxTotalMs","pauseOnDisconnect","countWhilePaused","scheduledAt","nearEndMs","milestoneMs","soundsOff"]) if(c[k]!==undefined) s[k]=k==="nearEndMs"||k==="milestoneMs"?Math.max(0,+c[k]||0):k==="soundsOff"?c[k]===true||c[k]==="true"||c[k]==="on":c[k];
-   if(c.shield&&typeof c.shield==="object"){ const sc=shieldCfg(s), n=c.shield; for(const k of ["on","gifts","donations","comments","other","allowCreator","allowMods","allowOverride"]) if(n[k]!==undefined) sc[k]=!!n[k];
+   if(c.shield&&typeof c.shield==="object"){ const sc=shieldCfg(s), n=c.shield; for(const k of ["on","gifts","donations","comments","other","allowCreator","allowMods","allowOverride","allowHotkeys"]) if(n[k]!==undefined) sc[k]=!!n[k];
+    if(n.voice&&typeof n.voice==="object"){ const v=n.voice; if(v.on!==undefined) sc.voice.on=!!v.on; if(typeof v.text==="string") sc.voice.text=v.text.replace(/[<>]/g,"").slice(0,160); if(v.g==="m"||v.g==="f") sc.voice.g=v.g; if(v.vol!==undefined) sc.voice.vol=Math.max(0,Math.min(1,+v.vol||0)) }
+    if(n.soundVol!==undefined) sc.soundVol=Math.max(0,Math.min(1,+n.soundVol||0));
     if(n.ms!==undefined){ const v=Math.round(+n.ms); if(v>0&&v<=s.maxMs&&v<=30*24*HOUR) sc.ms=v }
     if(typeof n.sound==="string") sc.sound=n.sound.slice(0,200); if(["hide","lock","paused","rule"].includes(n.rules)) sc.rules=n.rules;
-    if(n.ov&&typeof n.ov==="object"){ const o=n.ov; if(o.show!==undefined) sc.ov.show=!!o.show; if(["badge","icon","text","safe","protected"].includes(o.style)) sc.ov.style=o.style; if(typeof o.text==="string") sc.ov.text=o.text.slice(0,40);
+    if(n.ov&&typeof n.ov==="object"){ const o=n.ov; if(o.show!==undefined) sc.ov.show=!!o.show; if(["badge","icon","text","safe","protected","silver","gold","crystal","line","clear","noreduce"].includes(o.style)) sc.ov.style=o.style; if(typeof o.text==="string") sc.ov.text=o.text.slice(0,40);
      if(/^#[0-9a-f]{3,8}$/i.test(o.color||"")) sc.ov.color=o.color; if(["right","left","top","bottom"].includes(o.pos)) sc.ov.pos=o.pos; if(o.size!==undefined) sc.ov.size=Math.max(.5,Math.min(2.5,+o.size||1)); if(["gold","silver","none"].includes(o.anim)) sc.ov.anim=o.anim }
     s.shield=sc; s.shieldIn=false }
    if(c.initialMs!==undefined){ s.initialMs=Math.max(MIN,+c.initialMs); if(s.status==="idle") s.remainingMs=s.initialMs }
@@ -1842,7 +1847,7 @@ function roomDgFx(R,now,out){ try{ const DC=(R.botCtx||{}).donCfg; if(!DC||!Arra
 function roomSounds(R,ev,logs,now,out){ const c0=roomSoundCfg(R), c=c0&&c0.on?c0:null; R.SND=R.SND||sndNewState(); if(!c&&!(logs&&logs.length)) return; try{
   const ac=roomAlertCfg(R), ctx={totalLikes:R.D&&R.D.tot?R.D.tot.likes:0,goals:roomSoundGoals(R),explore:!!R.explore,rates:ac&&ac.don&&ac.don.rates};
   const items=[...(ev&&c?sndOnEvent(c,R.SND,ev,now,ctx):[]),...sndOnLogs(c,R.SND,logs||[],now,{rules:R.C&&R.C.subathon&&R.C.subathon.rules&&R.C.subathon.rules.list,soundsOff:R.C&&R.C.subathon&&R.C.subathon.soundsOff})];
-  { const sa=R.C&&R.C.subathon, sh=sa&&sa.shield; const hit=(logs||[]).find(l=>l.sa==="shield_on"||l.sa==="shield_enable"); if(hit&&sh&&sh.sound&&!sa.soundsOff&&sndRef({src:sh.sound}).src) items.push({id:"shield:"+hit.seq,rule:"shield",ev:"shield",s:sndRef({src:sh.sound,vol:100}),prio:60,at:now,merged:0,test:false,low:false}) } // صوت الحماية مرة واحدة عند الدخول فقط
+  { const sa=R.C&&R.C.subathon, sh=sa&&sa.shield; const hit=(logs||[]).find(l=>l.sa==="shield_on"); if(hit&&sh&&sh.sound&&!sa.soundsOff&&sndRef({src:sh.sound}).src) items.push({id:"shield:"+hit.seq,rule:"shield",ev:"shield",s:sndRef({src:sh.sound,vol:Math.round(100*(sh.soundVol==null?1:Math.max(0,Math.min(1,+sh.soundVol))))}),prio:60,at:now,merged:0,test:false,low:false}) } // صوت الحماية مرة واحدة عند الدخول فقط
   if(items.length) out.push({t:"snd",items}) }catch(e){} }
 function roomAlerts(R,ev,logs,now,out){ const c=roomAlertCfg(R); if(!c) return; try{ const items=[...(ev?alertsOnEvent(c,R.AL,ev,now,{totalLikes:R.D&&R.D.tot?R.D.tot.likes:0}):[]),...alertsOnLogs(c,R.AL,logs||[],now)]; if(!items.length) return; out.push({t:"alert",items});
   // القارئ الصوتي (اختياري لكل قاعدة): يمر عبر مركز البوتات — مفتاح خدمة الصوت يبقى على الخادم
@@ -1939,7 +1944,10 @@ function roomHotkey(R,m,now){
 
 /* ===== V28.1 — صوت بطوط الذكي: بناء النص وفحصه وترتيب القائمة على الخادم (الصوت يُولَّد بمفتاح الخادم ويُشغَّل في رابط بث واحد) ===== */
 function ttsTimeAr(ms){ const m=Math.round(Math.abs(ms)/60000), s=Math.round(Math.abs(ms)/1000); return m>=60?`${Math.round(m/6)/10} ساعة`:m>=1?(m===1?"دقيقة":m===2?"دقيقتين":m<=10?`${m} دقائق`:`${m} دقيقة`):`${s} ثانية` }
-function roomTts(R,ev,logs,now,out){ let c; try{ c=ttsCfg(R.botCfg&&R.botCfg.tts) }catch(e){ return } if(!c.on) return; const T=ttsState(R), push=it=>{ const req=ttsEnqueue(R,it,now); if(req) out.push({t:"ttsreq",it:{...req,rate:c.rate,pitch:c.pitch,vol:c.vol,fallback:c.fallback,duck:c.duck}}); out.push({t:"ttsq",T:ttsPub(R)}) };
+function roomShieldVoice(R,logs,now,out){ const sa=R.C&&R.C.subathon, v=sa&&sa.shield&&sa.shield.voice; if(!v||!v.on) return; const hit=(logs||[]).find(l=>l.sa==="shield_on"); if(!hit) return;
+ let c; try{ c=ttsCfg(R.botCfg&&R.botCfg.tts) }catch(e){ return } const text=String(v.text||"").trim().slice(0,160); if(!text) return;
+ const req=ttsEnqueue(R,{src:"shv:"+sa.id+":"+hit.seq,kind:"salast",name:"",text,voice:v.g==="f"?"sa_f":"sa_m",timing:"during",prio:5},now); if(req) out.push({t:"ttsreq",it:{...req,rate:c.rate,pitch:c.pitch,vol:Math.max(0,Math.min(1,v.vol==null?.9:+v.vol)),fallback:"",duck:c.duck}}); out.push({t:"ttsq",T:ttsPub(R)}) }
+function roomTts(R,ev,logs,now,out){ try{ roomShieldVoice(R,logs,now,out) }catch(e){} let c; try{ c=ttsCfg(R.botCfg&&R.botCfg.tts) }catch(e){ return } if(!c.on) return; const T=ttsState(R), push=it=>{ const req=ttsEnqueue(R,it,now); if(req) out.push({t:"ttsreq",it:{...req,rate:c.rate,pitch:c.pitch,vol:c.vol,fallback:c.fallback,duck:c.duck}}); out.push({t:"ttsq",T:ttsPub(R)}) };
  const ev2=(k,v,src,vx)=>{ const E=c.events[k]; if(!E||!E.on) return; T.lastK=T.lastK||{}; if(now-(T.lastK[k]||0)<4000) return; T.lastK[k]=now; const text=ttsFill(E.tpl,v,c); if(text) push({src,kind:k,name:v.name||"",text,voice:c.voice,timing:"during",...(vx||{})}) };
  try{
  if(ev&&ev.type==="donation"&&!ev.refund){ const usd=alConvert(+ev.amount||0,ev.currency||"USD","USD"); if(usd<c.min) return;
@@ -1955,7 +1963,7 @@ function roomTts(R,ev,logs,now,out){ let c; try{ c=ttsCfg(R.botCfg&&R.botCfg.tts
  if(ev&&ev.type==="comment"&&c.events.chat.on&&ev.user&&(ev.user.mod||ev.user.isModerator)){ const m=/^\s*(!قول|!tts)\s+(.+)/i.exec(String(ev.text||"")); if(m){ const md=ttsModerate(m[2],c); if(md.ok) ev2("chat",{name:ttsSafeName(ev.user.name),message:md.text},"chat:"+ev.id) } }
  if(ev&&ev.type==="like"&&c.events.likegoal.on){ const step=Math.max(1000,c.events.likegoal.min||100000), tot=R.D&&R.D.tot?R.D.tot.likes:0, k=Math.floor(tot/step); T.likeK=T.likeK||k; if(k>T.likeK){ T.likeK=k; ev2("likegoal",{value:(k*step).toLocaleString("en-US")},"lg:"+k+":"+(R.C.live&&R.C.live.roomId||"")) } }
  if(out.some(m=>m.t==="dgfx")){ const f=out.find(m=>m.t==="dgfx"); ev2("dongoal",{goal:String(f.title||f.goalTitle||"الدعم")},"dg:"+(f.goalId||"")+":"+(f.m||"")) }
- for(const l of logs||[]){ if(l.deltaMs&&l.source==="rule"&&!l.shielded){ ev2(l.deltaMs>0?"saadd":"sasub",{name:ttsSafeName(l.user||"داعم"),time:ttsTimeAr(l.deltaMs)},"sa:"+l.seq) } if(l.sa==="shield_on"){ const ms=(R.C.subathon.shield||{}).ms||180000; ev2("salast",{time:ttsTimeAr(ms)},"sl:"+l.seq) } }
+ for(const l of logs||[]){ if(l.deltaMs&&l.source==="rule"&&!l.shielded){ ev2(l.deltaMs>0?"saadd":"sasub",{name:ttsSafeName(l.user||"داعم"),time:ttsTimeAr(l.deltaMs)},"sa:"+l.seq) } if(l.sa==="shield_on"&&!((R.C.subathon.shield||{}).voice||{}).on){ const ms=(R.C.subathon.shield||{}).ms||180000; ev2("salast",{time:ttsTimeAr(ms)},"sl:"+l.seq) } }
  }catch(e){} }
 /** نسخة القائمة للوحة التحكم (بدون النص الأصلي للرسائل المحجوبة) */
 function ttsPub(R){ const T=ttsState(R); return {q:T.q.slice(-25).map(x=>({id:x.id,kind:x.kind,name:x.name,amount:x.amount,msg:x.msg,text:x.st==="blocked"?"":x.text,voice:x.voice,st:x.st,reason:x.reason,at:x.at,prio:x.prio,test:x.test})),paused:!!T.paused,muted:!!T.muted,player:!!(R.TTSP&&R.TTSP.pid&&Date.now()-R.TTSP.at<45000)} }
@@ -5610,17 +5618,19 @@ function rbItems(w,s){
  if(s&&s.shieldIn&&w.shieldView!=="off"){ const sc=shieldCfg(s), m=w.shieldView||sc.rules; // V27.2: الحماية فعّالة ← قوانين الإنقاص تتحدث تلقائياً
   if(m==="hide") L=L.filter(x=>!(x.ms<0));
   else if(m==="paused") L=L.map(x=>x.ms<0?{...x,text:"متوقف مؤقتاً",short:"متوقف",locked:1}:x);
-  else L=L.map(x=>x.ms<0?{...x,what:"🔒 "+x.what,locked:1}:x);
-  if(m==="rule") L=[{id:"shield",rid:"shield",icon:"🛡️",img:"",what:`حماية آخر ${fmtDur(sc.ms)}`,ms:0,text:"ممنوع إنقاص الوقت",short:"محمي",kind:"shield",color:"",timeColor:"",fs:0,anim:""},...L] }
+  else L=L.map(x=>x.ms<0?{...x,locked:1}:x);
+  if(m==="rule") L=[{id:"shield",rid:"shield",icon:"",img:RB_SHIELD_IMG,what:"حماية الدقائق الأخيرة مفعلة",ms:0,text:`آخر ${fmtDur(sc.ms)} — ممنوع الإنقاص`,short:"محمي",kind:"shield",color:"",timeColor:"",fs:0,anim:""},...L] }
  if(w.maxRules>0) L=L.slice(0,w.maxRules);
  return L;
 }
 const icoHTML=(it,w)=>it.img&&w.showImg!==false?`<img class="rb-img" src="${esc(it.img)}" alt="">`:`<span class="rb-emo">${esc(it.icon)}</span>`;
 /** الرقم مع الإشارة دائماً بالاتجاه الصحيح (+1 وليس 1+) */
 function rbValHTML(t){ const m=/^\u2066([^\u2069]*)\u2069\s*(.*)$/.exec(String(t||"")); return m?`<bdi dir="ltr" class="rb-n">${esc(m[1])}</bdi> ${esc(m[2])}`:`<bdi dir="ltr" class="rb-n">${esc(t)}</bdi>` }
+const RB_LOCK='<svg class="rb-lock" viewBox="0 0 24 24" style="width:.9em;height:.9em;vertical-align:-.08em;margin-inline-end:.3em;display:inline-block"><path d="M7.5 10.5V8a4.5 4.5 0 0 1 9 0v2.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><rect x="5" y="10.5" width="14" height="10" rx="2.2" fill="currentColor"/></svg>';
+const RB_SHIELD_IMG="data:image/svg+xml;utf8,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff6d6"/><stop offset=".45" stop-color="#e9c46a"/><stop offset="1" stop-color="#8a6a1f"/></linearGradient></defs><path d="M12 2 4 5.2v6.3c0 4.9 3.4 9.1 8 10.5 4.6-1.4 8-5.6 8-10.5V5.2z" fill="url(#g)"/><path d="m8.8 11.9 2.2 2.2 4.3-4.5" fill="none" stroke="#2a1f08" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>');
 const rbCol=c=>/^#[0-9a-f]{3,8}$/i.test(c||"")?c:"";
 function rowHTML(it,w){ const c=rbCol(it.color), t=rbCol(it.timeColor), st=(c?`--rc:${c};`:"")+(t?`--rt:${t};`:"");
- return `<div class="rb-row ${it.ms<0?"neg":"pos"}${it.locked?" rb-lk":""}${it.kind==="shield"?" rb-shield":""}" data-rid="${esc(it.id)}"${c?' data-c="1"':""}${t?' data-t="1"':""}${it.fs?` data-f="${+it.fs}"`:""}${st?` style="${st}"`:""}>${w.showImg!==false?`<span class="rb-ic">${icoHTML(it,w)}</span>`:""}${w.showWhat!==false?`<span class="rb-what">${esc(it.what)}</span>`:""}${w.showTime!==false?`<span class="rb-val">${rbValHTML(w.mode==="compact"?it.short:it.text)}</span>`:""}<i class="rb-ln"><b></b></i><i class="rb-swp"></i></div>`;
+ return `<div class="rb-row ${it.ms<0?"neg":"pos"}${it.locked?" rb-lk":""}${it.kind==="shield"?" rb-shield":""}" data-rid="${esc(it.id)}"${c?' data-c="1"':""}${t?' data-t="1"':""}${it.fs?` data-f="${+it.fs}"`:""}${st?` style="${st}"`:""}>${w.showImg!==false?`<span class="rb-ic">${icoHTML(it,w)}</span>`:""}${w.showWhat!==false?`<span class="rb-what">${it.locked?RB_LOCK:""}${esc(it.what)}</span>`:""}${w.showTime!==false?`<span class="rb-val">${rbValHTML(w.mode==="compact"?it.short:it.text)}</span>`:""}<i class="rb-ln"><b></b></i><i class="rb-swp"></i></div>`;
 }
 /** الحركة الرئيسية لقانون: حركة القانون الخاصة (إن سُمح بالتخصيص) وإلا حركة التصميم */
 function rbMotionFor(w,it){ const d=rbDesignOf(w.design); if(w.ruleMotion!=="design"&&it&&it.anim&&RBM_BY_ID[it.anim]) return it.anim; return (w.motion&&RBM_BY_ID[w.motion])?w.motion:d.motion }
@@ -15045,9 +15055,10 @@ function rrSchedule(w, items, now) { const k = Math.max(1, Math.min(3, +w.rrCoun
   let order = pages.map((_, i) => i); if (w.rrOrder === "random" && pages.length > 2) { const r = rrRand(cyc + 7); for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; } }
   let t = now % total, pos = 0; for (; pos < order.length; pos++) { const d = dur[order[pos]]; if (t < d) break; t -= d; } pos = Math.min(pos, order.length - 1);
   return { page: order[pos], items: pages[order[pos]], key: cyc + ":" + pos, left: dur[order[pos]] - t, pages: pages.length }; }
+const RR_LOCK = '<svg viewBox="0 0 24 24" style="width:.85em;height:.85em;vertical-align:-.06em;margin-inline-end:.3em;display:inline-block"><path d="M7.5 10.5V8a4.5 4.5 0 0 1 9 0v2.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><rect x="5" y="10.5" width="14" height="10" rx="2.2" fill="currentColor"/></svg>';
 const rrRow = (it, w, hit) => { const ic = w.showImg === false || w.noImg ? "" : `<span class="rr-ic">${it.img ? `<img src="${esc(it.img)}" alt="">` : `<b>${esc(it.icon || "")}</b>`}</span>`;
-  const val = hit ? `${hit.ms < 0 ? "تم خصم" : "تمت إضافة"} ${rrTime(hit.ms, true)}${hit.n > 1 ? ` <small>×${hit.n}</small>` : ""}` : rrTime(it.ms);
-  return `<div class="rr-row ${it.ms < 0 ? "neg" : "pos"}${hit ? " rr-hit" : ""}" data-rid="${esc(it.id)}">${ic}${w.rrDesign === "rr_iconNum" ? "" : `<span class="rr-what">${esc(it.what)}</span><span class="rr-eq">${hit ? "—" : "="}</span>`}<span class="rr-val">${val}</span></div>`; };
+  const val = hit ? `${hit.ms < 0 ? "تم خصم" : "تمت إضافة"} ${rrTime(hit.ms, true)}${hit.n > 1 ? ` <small>×${hit.n}</small>` : ""}` : it.kind === "shield" || (it.locked && /متوقف/.test(it.text || "")) ? esc(it.text || "") : rrTime(it.ms);
+  return `<div class="rr-row ${it.ms < 0 ? "neg" : "pos"}${hit ? " rr-hit" : ""}" data-rid="${esc(it.id)}">${ic}${w.rrDesign === "rr_iconNum" ? "" : `<span class="rr-what">${it.locked ? RR_LOCK : ""}${esc(it.what)}</span><span class="rr-eq">${hit ? "—" : "="}</span>`}<span class="rr-val">${val}</span></div>`; };
 const rrSample = [{ id: "s1", icon: "🌹", what: "الوردة", ms: 5000 }, { id: "s2", icon: "❤️", what: "أحبني", ms: 30000 }, { id: "s3", icon: "👤", what: "الفولو", ms: 60000 }, { id: "s4", icon: "💵", what: "دونيشن 1 دولار", ms: 180000 }, { id: "s5", icon: "🪙", what: "100 كوين", ms: 300000 }, { id: "s6", icon: "👆", what: "1,000 تكبيسة", ms: 60000 }];
 const rrReduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -15060,7 +15071,7 @@ Object.assign(RRP, {
     this.rrKey = null; this.rrItems = items; },
   refreshRules(src, silent) { const w = this.w; if ((w.mode || "") !== "rrot") return oRefresh.call(this, src, silent); const s = src && src.C && src.C.subathon; if (!this.rbG) return;
     let items = s ? rrList(w, s) : []; if (!items.length && this.opts.rrSample) items = rrSample;
-    const sig = JSON.stringify([items.map((x) => [x.id, x.what, x.ms, x.icon, x.img]), w.rrDesign, w.rrCount, w.rrIconSide, w.rrTextOnly, w.rrDeco, w.nameColor, w.timeColor, w.rrBg, w.rrFrame, w.rrOp, w.fontScale, w.iconScale, w.rrSpeed, w.rrFont, w.showImg, w.noImg]);
+    const sig = JSON.stringify([items.map((x) => [x.id, x.what, x.ms, x.icon, x.img, x.locked || 0, x.text || ""]), w.rrDesign, w.rrCount, w.rrIconSide, w.rrTextOnly, w.rrDeco, w.nameColor, w.timeColor, w.rrBg, w.rrFrame, w.rrOp, w.fontScale, w.iconScale, w.rrSpeed, w.rrFont, w.showImg, w.noImg]);
     if (sig !== this.rbSig) { this.rbSig = sig; this.rbItems = items; this.buildRules(items, silent) } else this.rrItems = items;
     if (this.rrHitBusy || !items.length) return; const sc = rrSchedule(w, items, Date.now() + ((src && src.skew) || 0)); if (sc && sc.key !== this.rrKey) { this.rrKey = sc.key; this.rrShow(sc.items.map((it) => rrRow(it, w)).join(""), silent) } },
   /** تبديل بلا فراغ: الجديد يدخل فوق القديم في نفس اللحظة، ثم يُزال القديم بعد انتهاء الحركة */
@@ -15297,10 +15308,18 @@ function dgCSS() { return `
 
 const SHP = View.prototype, shOrigRefresh = SHP.refresh;
 const SH_ICON = '<svg viewBox="0 0 24 24"><path d="M12 2.5 4.5 5.5v6c0 4.6 3.2 8.6 7.5 10 4.3-1.4 7.5-5.4 7.5-10v-6z" fill="currentColor" opacity=".22"/><path d="M12 2.5 4.5 5.5v6c0 4.6 3.2 8.6 7.5 10 4.3-1.4 7.5-5.4 7.5-10v-6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m8.6 12.2 2.4 2.4 4.6-4.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const SH_STYLES = { badge: "أيقونة + كتابة", icon: "أيقونة درع فقط", text: "كتابة فقط", safe: "SAFE MODE", protected: "PROTECTED" };
+const SH_LOCK = '<svg viewBox="0 0 24 24"><defs><linearGradient id="shlk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".5" stop-color="currentColor"/><stop offset="1" stop-color="#fff" stop-opacity=".55"/></linearGradient></defs><path d="M7.5 10V7.6a4.5 4.5 0 0 1 9 0V10" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M5.5 10h13l-1 10.5h-11z" fill="url(#shlk)" opacity=".9"/><path d="M5.5 10h13l-1 10.5h-11zM12 10l-3.2 10.5M12 10l3.2 10.5M5.9 14.6h12.2" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width=".8"/></svg>';
+const SH_METAL = '<svg viewBox="0 0 24 24"><defs><linearGradient id="shmt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="currentColor"/><stop offset=".6" stop-color="#000" stop-opacity=".35"/><stop offset="1" stop-color="currentColor"/></linearGradient></defs><path d="M12 2 4 5.2v6.3c0 4.9 3.4 9.1 8 10.5 4.6-1.4 8-5.6 8-10.5V5.2z" fill="url(#shmt)"/><path d="M12 4.3 6.2 6.6v4.9c0 3.7 2.5 6.9 5.8 8.1 3.3-1.2 5.8-4.4 5.8-8.1V6.6z" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width=".9"/><path d="m8.8 11.9 2.2 2.2 4.3-4.5" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+/** الأشكال المعروضة للاختيار (الأشكال القديمة badge/icon/text تبقى تعمل لمن اختارها سابقاً) */
+const SH_STYLES = { silver: "درع فضي متحرك", gold: "درع ذهبي معدني", crystal: "قفل كريستالي", line: "خط حماية متحرك", clear: "«الوقت محمي» شفافة", noreduce: "ممنوع الإنقاص", protected: "PROTECTED", safe: "SAFE MODE" };
+const SH_STYLE_COLOR = { silver: "#dfe6f2", gold: "#e9c46a", crystal: "#9fe3ff", line: "#e9c46a", clear: "#ffffff", noreduce: "#ff6b81", protected: "#e9c46a", safe: "#5eead4" };
 function shieldBadgeHTML(o) {
-  const label = o.style === "safe" ? "SAFE MODE" : o.style === "protected" ? "PROTECTED" : (o.text || "الوقت محمي");
-  return (o.style === "text" ? "" : `<i class="shb-i">${SH_ICON}</i>`) + (o.style === "icon" ? "" : `<b class="shb-t">${esc(label)}</b>`);
+  const st = o.style || "badge";
+  if (st === "line") return `<i class="shb-ln"></i>`;
+  const label = st === "safe" ? "SAFE MODE" : st === "protected" ? "PROTECTED" : st === "noreduce" ? "ممنوع الإنقاص" : (o.text || "الوقت محمي");
+  const icon = st === "crystal" ? SH_LOCK : (st === "silver" || st === "gold") ? SH_METAL : SH_ICON;
+  const noIcon = st === "text" || st === "clear" || st === "noreduce";
+  return (noIcon ? "" : `<i class="shb-i">${icon}</i>`) + (st === "icon" ? "" : `<b class="shb-t">${esc(label)}</b>`);
 }
 let shCss = false;
 function shEnsureCSS() { if (shCss || typeof document === "undefined") return; shCss = true; const st = document.createElement("style"); st.id = "b6o6-shield"; st.textContent = SHIELD_CSS; document.head.appendChild(st) }
@@ -15316,6 +15335,20 @@ const SHIELD_CSS = `
 .shb.on[data-anim=silver]{--shc:#dfe6f2;background-image:linear-gradient(110deg,transparent 30%,#ffffff40 45%,transparent 60%),linear-gradient(180deg,#0b0f1acc,#05070dcc);background-size:250% 100%,100% 100%;animation:shbSheen 3.6s linear infinite}
 @keyframes shbPulse{50%{filter:drop-shadow(0 0 6px var(--shc,#e9c46a));transform:scale(1.08)}}
 @keyframes shbSheen{from{background-position:150% 0,0 0}to{background-position:-100% 0,0 0}}
+.shb[data-st=silver],.shb[data-st=gold]{background-image:linear-gradient(110deg,transparent 30%,#ffffff38 45%,transparent 60%),linear-gradient(180deg,#141821e6,#05070de6);background-size:250% 100%,100% 100%;border-color:color-mix(in srgb,var(--shc) 70%,#fff 10%);animation:shbSheen 3.4s linear infinite}
+.shb[data-st=silver] .shb-t,.shb[data-st=gold] .shb-t{background:linear-gradient(180deg,#fff,var(--shc) 55%,color-mix(in srgb,var(--shc) 55%,#000));-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 1px 0 #0009)}
+.shb.on[data-st=silver] .shb-i,.shb.on[data-st=gold] .shb-i{animation:shbPulse 2.6s ease-in-out infinite}
+.shb[data-st=crystal]{background:linear-gradient(160deg,color-mix(in srgb,var(--shc) 22%,transparent),#0a1220cc 60%);backdrop-filter:blur(6px);border-color:color-mix(in srgb,var(--shc) 75%,#fff 20%);box-shadow:0 0 22px -4px var(--shc),inset 0 1px 0 #ffffff55}
+.shb.on[data-st=crystal] .shb-i{animation:shbGlint 2.8s ease-in-out infinite}
+.shb[data-st=clear],.shb[data-st=noreduce]{background:none;border:0;box-shadow:none;padding:.1em .2em;text-shadow:0 0 10px var(--shc),0 2px 2px #000a}
+.shb[data-st=clear] .shb-t{opacity:.88;letter-spacing:.04em}
+.shb[data-st=noreduce]{font-weight:800}
+.shb[data-st=protected],.shb[data-st=safe]{letter-spacing:.14em;font-family:"Oswald","Orbitron","Alexandria",sans-serif}
+.shb[data-st=line]{left:6%!important;right:6%!important;top:auto!important;bottom:2px!important;translate:none!important;padding:0;height:calc(var(--shs,1)*4px);border-radius:9px;border:0;background:color-mix(in srgb,var(--shc) 35%,transparent);box-shadow:0 0 12px -2px var(--shc);overflow:hidden}
+.shb-ln{position:absolute;inset:0;background:linear-gradient(90deg,transparent,var(--shc),#fff,var(--shc),transparent);background-size:40% 100%;background-repeat:no-repeat;animation:shbRun 2.2s linear infinite}
+.shb.on[data-anim=none],.shb.on[data-anim=none] *{animation:none!important}
+@keyframes shbGlint{0%,100%{filter:drop-shadow(0 0 2px var(--shc))}50%{filter:drop-shadow(0 0 9px #fff) brightness(1.25)}}
+@keyframes shbRun{from{background-position:-60% 0}to{background-position:160% 0}}
 @media (prefers-reduced-motion:reduce){.shb,.shb *{animation:none!important}}
 .rb-row.rb-lk{opacity:.62;filter:saturate(.5)}.rb-row.rb-shield{--rc:#e9c46a}
 `;
@@ -22483,54 +22516,80 @@ if(typeof receive==="function"){ const _recv272=receive; receive=function(m,appl
 
 /* ---------- صفحة السابثون: ثلاثة أزرار فقط + سجل التحكم ---------- */
 function sh2State(){ const s=R.C.subathon, c=shieldCfg(s); return {s,c,act:shieldActive(s,Date.now()+(typeof skew==="number"?skew:0))} }
-function sa2BarHTML(){ const {c,act}=sh2State(), n=hk2Set().keys.filter(b=>b.on).length;
+function sa2BarHTML(){ const {s,c,act}=sh2State(), n=hk2Set().keys.filter(b=>b.on).length, st=shieldStats(s);
  return `<div class="sa2-bar"><button class="sa2-b" data-sa2="timer"><i>⏱</i><span><b>إعدادات المؤقت</b><small>المدة، القوانين، الحدود</small></span></button>
- <button class="sa2-b ${c.on?"gold":""}" data-sa2="shield"><i>🛡️</i><span><b>حماية الوقت</b><small>${c.on?(act?"فعّالة الآن — ممنوع الإنقاص":`مفعّلة · آخر ${fmtDur(c.ms)}`):"متوقفة"}</small></span></button>
- <button class="sa2-b" data-sa2="keys"><i>⌨️</i><span><b>اختصارات الكيبورد</b><small>${n?`${n} اختصار${hk2Cfg().enabled?"":" (معطّلة)"}`:"غير مضافة"}</small></span></button></div>
+ <button class="sa2-b ${c.on?"gold":""}" data-sa2="shield"><i>🛡️</i><span><b>حماية الدقائق الأخيرة</b><small>${c.on?(act?"فعّالة الآن — ممنوع الإنقاص":`مفعّلة · آخر ${fmtDur(c.ms)}`):"متوقفة — اضغط للتشغيل"}</small></span></button>
+ <button class="sa2-b" data-sa2="keys"><i>⌨️</i><span><b>اختصارات الكيبورد</b><small>${n?`${n} اختصار${hk2Cfg().enabled?"":" (معطّلة)"}`:"غير مضافة"}</small></span></button>
+ <div class="sh2-card ${c.on?"on":""} ${act?"act":""}"><div class="sh2-cst"><label class="m71-sw" title="تشغيل/إيقاف الحماية"><input type="checkbox" data-sh2on ${c.on?"checked":""}><i></i></label><div><b>🛡️ حماية الدقائق الأخيرة</b><small>${c.on?"مفعّلة":"متوقفة"}</small></div></div>
+  <div class="sh2-kv"><span>المدة</span><b>آخر ${fmtDur(c.ms)}</b></div>
+  <div class="sh2-kv"><span>حالة المؤقت</span><b class="${act?"g":""}">${act?"محمي الآن":"غير محمي"}</b></div>
+  <div class="sh2-kv"><span>محاولات إنقاص ممنوعة</span><b>${st.blocked.toLocaleString("en-US")}</b></div>
+  <div class="sh2-kv"><span>وقت تمت حمايته</span><b>${st.savedMs?fmtDur(st.savedMs):"—"}</b></div>
+  <div class="sh2-ca"><button class="btn sm" data-sa2="shield">تخصيص</button>${st.blocked?`<button class="btn sm" data-sh2blk>المحاولات الممنوعة</button>`:""}</div></div></div>
  <details class="card sa2-log"><summary><b>سجل عمليات التحكم</b> <small class="mut">الاختصارات، الحماية، التعديلات اليدوية</small></summary><div data-sa2log>${sa2LogHTML()}</div></details>` }
-function sa2LogHTML(){ const s=R.C.subathon; const L=(R.logs||[]).filter(l=>l.subathonId===s.id&&(l.key||l.shielded||/^shield|^undo/.test(l.sa||"")||l.source==="manual"||l.source==="hotkey"||l.source==="undo")).slice(0,40);
+function sa2LogHTML(){ const s=R.C.subathon; const L=(R.logs||[]).filter(l=>l.subathonId===s.id&&(S.sa2Blk?l.shielded:(l.key||l.shielded||/^shield|^undo/.test(l.sa||"")||l.source==="manual"||l.source==="hotkey"||l.source==="undo"))).slice(0,40);
+ if(S.sa2Blk&&!L.length) return `<p class="mut small">ما فيه محاولات ممنوعة في السجل الحالي. <button class="btn xs" data-sh2all>عرض كل العمليات</button></p>`;
  if(!L.length) return `<p class="mut small">ما فيه عمليات بعد.</p>`;
  const src=l=>l.source==="hotkey"?"اختصار":l.source==="manual"?"يدوي":l.source==="undo"?"تراجع":l.source==="system"?"النظام":l.source==="rule"?"تفاعل":l.source||"";
  return `<table class="sa2-t"><tr><th>الوقت</th><th>العملية</th><th>المصدر</th><th>قبل</th><th>بعد</th></tr>${L.map(l=>`<tr class="${l.shielded?"sh":""}"><td>${new Date(l.at).toLocaleTimeString("ar-SA-u-nu-latn",{hour:"2-digit",minute:"2-digit",second:"2-digit"})}</td><td>${l.key?`<kbd>${esc(l.key)}</kbd> `:""}${esc(l.reason||"")}${l.deltaMs?` <b class="${l.deltaMs>0?"p":"n"}">${fmtDelta(l.deltaMs)}</b>`:""}</td><td>${src(l)}</td><td>${l.prevMs!=null?fmtClock(l.prevMs):"—"}</td><td>${l.remainingMs!=null?fmtClock(l.remainingMs):"—"}</td></tr>`).join("")}</table>` }
 document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-sa2]"); if(!b) return; e.stopImmediatePropagation(); const k=b.dataset.sa2;
  if(k==="timer"){ const pg=document.getElementById("pg"); const el=[...pg.querySelectorAll("h3,summary,h2")].find(x=>/إعدادات|الإعداد|المدة/.test(x.textContent||"")&&!x.closest(".sa2-bar,.sa2-log")); if(el){ const d=el.closest("details"); if(d) d.open=true; el.scrollIntoView({behavior:"smooth",block:"start"}) } return }
  if(k==="shield") return sh2Open(); if(k==="keys") return hk2Open() },true);
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-sh2blk],[data-sh2all]"); if(!b) return; e.stopImmediatePropagation(); S.sa2Blk=b.hasAttribute("data-sh2blk"); const pg=document.getElementById("pg"), d=pg&&pg.querySelector(".sa2-log"); if(d){ d.open=true; const x=d.querySelector("[data-sa2log]"); x.innerHTML=sa2LogHTML(); if(S.sa2Blk) d.querySelector("summary b").textContent="المحاولات الممنوعة بسبب الحماية"; else d.querySelector("summary b").textContent="سجل عمليات التحكم"; d.scrollIntoView({behavior:"smooth",block:"start"}) } },true);
 
 /* ---------- نافذة حماية الوقت ---------- */
-const SH2_PRESETS=[[30000,"آخر 30 ثانية"],[60000,"آخر دقيقة"],[120000,"آخر دقيقتين"],[180000,"آخر 3 دقائق"],[300000,"آخر 5 دقائق"],[600000,"آخر 10 دقائق"],[900000,"آخر 15 دقيقة"]];
+const SH2_PRESETS=[[30000,"آخر 30 ثانية"],[60000,"آخر دقيقة"],[120000,"آخر دقيقتين"],[180000,"آخر 3 دقائق"],[300000,"آخر 5 دقائق"],[600000,"آخر 10 دقائق"],[900000,"آخر 15 دقيقة"],[1800000,"آخر 30 دقيقة"]];
 function sh2Put(patch){ clockOp("subathon","config",{config:{shield:patch}}) }
-function sh2HTML(){ const {s,c,act}=sh2State(), o=c.ov, custom=!SH2_PRESETS.some(p=>p[0]===c.ms);
- const chk=(k,t,d)=>`<label class="sh2-ck"><input type="checkbox" data-sh2c="${k}" ${c[k]?"checked":""}><span><b>${t}</b>${d?`<small>${d}</small>`:""}</span></label>`;
+function sh2HTML(){ const {s,c,act}=sh2State(), o=c.ov, v=c.voice||{}, custom=!SH2_PRESETS.some(p=>p[0]===c.ms), st=shieldStats(s);
+ const chk=(k,t,d,inv)=>`<label class="sh2-ck"><input type="checkbox" data-sh2c="${k}" ${c[k]?"checked":""}><span><b>${t}</b>${d?`<small>${d}</small>`:""}</span></label>`;
  const snd=[...new Set([c.sound,...(()=>{ try{ return [...SC().fav,...SC().user.map(u=>"up:"+u.id),...((SNDX&&SNDX.items)||[]).slice(0,150).map(x=>x.src)] }catch(e){ return [] } })()].filter(Boolean))];
+ const aud=c.gifts&&c.donations&&c.comments&&c.other;
  return `<div class="sh2"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">🛡️ حماية الدقائق الأخيرة</h3><button class="btn sm" data-close>✕</button></div>
- <p class="mut small">لما يوصل المؤقت للمدة المحددة أو أقل، تتوقف كل عمليات إنقاص الوقت الناتجة عن الجمهور. الزيادة تبقى طبيعية، والعد التنازلي ما يتوقف، والهدايا والدونيشن تنحسب في الإحصائيات عادي — بس ما تنقص الوقت.</p>
- <div class="sh2-main ${c.on?"on":""}"><label class="m71-sw"><input type="checkbox" data-sh2on ${c.on?"checked":""}><i></i></label><div><b>${c.on?"الحماية مفعّلة":"الحماية متوقفة"}</b><small class="mut">${c.on?(act?"المؤقت داخل مدة الحماية الآن":`تتفعل تلقائياً عند ${fmtClock(c.ms)}`):"شغّلها عشان تحمي آخر دقائق البث"}</small></div></div>
- <h4>المدة</h4><div class="sh2-chips">${SH2_PRESETS.map(([ms,t])=>`<button class="${c.ms===ms?"on":""}" data-sh2ms="${ms}">${t}</button>`).join("")}<button class="${custom?"on":""}" data-sh2custom>مدة مخصصة</button></div>
+ <p class="mut small">لما يوصل المؤقت للمدة اللي تحددها أو أقل، ما يقدر الجمهور ينقص الوقت بالهدايا أو الدونيشن أو أوامر الشات. الزيادة تبقى طبيعية، والعد التنازلي ما يتوقف، والهدايا تنحسب عادي — بس ما تنقص الوقت. وإذا انزاد الوقت فوق المدة تتوقف الحماية، وترجع تلقائياً إذا نزل.</p>
+ <div class="sh2-main ${c.on?"on":""}"><label class="m71-sw"><input type="checkbox" data-sh2on ${c.on?"checked":""}><i></i></label><div><b>${c.on?"الحماية مفعّلة":"الحماية متوقفة"}</b><small class="mut">${c.on?(act?"المؤقت داخل مدة الحماية الآن":`تتفعل تلقائياً عند ${fmtClock(c.ms)}`):"شغّلها عشان تحمي آخر دقائق البث"}</small></div>${c.on?`<button class="btn sm" data-sh2stop style="margin-inline-start:auto">إيقاف الحماية فوراً</button>`:""}</div>
+ <h4>مدة الحماية</h4><div class="sh2-chips">${SH2_PRESETS.map(([ms,t])=>`<button class="${c.ms===ms?"on":""}" data-sh2ms="${ms}">${t}</button>`).join("")}<button class="${custom?"on":""}" data-sh2custom>مدة مخصصة</button></div>
  <div class="sh2-cus ${custom?"":"hid"}"><input class="inp" type="number" min="1" step="1" value="${custom?Math.round(c.ms/(c.ms%60000?1000:60000)):10}" data-sh2n><select class="inp" data-sh2u><option value="1000" ${custom&&c.ms%60000?"selected":""}>ثانية</option><option value="60000" ${custom&&!(c.ms%60000)?"selected":""}>دقيقة</option><option value="3600000">ساعة</option></select><button class="btn sm pri" data-sh2set>تطبيق</button></div>
- <details class="sh2-adv"><summary>تخصيص متقدم — من يمنع من الإنقاص</summary>
-  ${chk("gifts","منع الإنقاص الناتج عن الهدايا والكوينز")}${chk("donations","منع الإنقاص الناتج عن الدونيشن")}${chk("comments","منع الإنقاص الناتج عن أوامر الشات")}${chk("other","منع بقية إنقاصات الجمهور","التكبيس، المتابعة، المشاركة، الإجراءات التلقائية")}
-  ${chk("allowCreator","السماح بالإنقاص اليدوي لصانع المحتوى","الأزرار والاختصارات تنقص حتى داخل الحماية")}${chk("allowMods","السماح بالإنقاص للمشرفين","أوامر الشات من مشرفي البث")}${chk("allowOverride","السماح بتجاوز الحماية يدوياً","اختصار إنقاص مفعّل عليه «تجاوز الحماية»")}</details>
- <h4>داخل البث</h4>
- <label class="sh2-ck"><input type="checkbox" data-sh2ov="show" ${o.show?"checked":""}><span><b>إظهار حالة الحماية بجانب مؤقت السابثون</b><small>تظهر فقط وقت ما تكون الحماية فعّالة، وما تغطي الأرقام</small></span></label>
- <div class="sh2-styles">${Object.entries(SH_STYLES).map(([k,n])=>`<button class="${o.style===k?"on":""}" data-sh2st="${k}"><div class="sh2-pv"><div class="shb on" data-st="${k}" data-anim="${esc(o.anim)}" style="position:static;translate:none;--shc:${esc(o.color)}">${shieldBadgeHTML({...o,style:k})}</div></div><small>${n}</small></button>`).join("")}</div>
- <div class="sh2-grid"><label>الكتابة<input class="inp" data-sh2ovt="text" value="${esc(o.text)}" maxlength="40"></label><label>اللون<input type="color" data-sh2ovt="color" value="${esc(o.color)}"></label>
+ <h4>مؤشر الحماية داخل البث</h4>
+ <label class="sh2-ck"><input type="checkbox" data-sh2ov="show" ${o.show?"checked":""}><span><b>إظهار حالة الحماية بجانب مؤقت السابثون</b><small>يظهر وقت ما تكون الحماية فعّالة فقط. إذا أخفيته تبقى الحماية شغالة.</small></span></label>
+ <div class="sh2-styles">${Object.entries(SH_STYLES).map(([k,n])=>`<button class="${o.style===k?"on":""}" data-sh2st="${k}"><div class="sh2-pv"><div class="shb on" data-st="${k}" data-anim="${esc(o.anim)}" style="position:${k==="line"?"absolute":"static"};translate:none;--shc:${esc(o.style===k?o.color:SH_STYLE_COLOR[k])}">${shieldBadgeHTML({...o,style:k})}</div></div><small>${n}</small></button>`).join("")}</div>
+ <details class="sh2-adv"><summary>تخصيص متقدم</summary>
+  <h5>الصلاحيات</h5>
+  <label class="sh2-ck"><input type="checkbox" data-sh2aud ${aud?"checked":""}><span><b>منع الجمهور من إنقاص الوقت</b><small>الهدايا والكوينز، الدونيشن عبر Streamlabs، أوامر الشات، وبقية التفاعلات</small></span></label>
+  <div class="sh2-sub">${chk("gifts","الهدايا والكوينز")}${chk("donations","الدونيشن")}${chk("comments","أوامر الشات")}${chk("other","بقية التفاعلات","التكبيس، المتابعة، المشاركة، الإجراءات التلقائية")}</div>
+  ${chk("allowCreator","السماح لصاحب البث بالإنقاص اليدوي","أزرار الخصم في لوحة التحكم تشتغل حتى داخل الحماية")}${chk("allowMods","السماح للمشرفين المصرّح لهم بالإنقاص","أوامر الشات من مشرفي البث")}${chk("allowHotkeys","السماح بالإنقاص عن طريق اختصارات الكيبورد","يشمل برنامج بطوط ستريم للويندوز")}${chk("allowOverride","السماح بتجاوز الحماية يدوياً","اختصار إنقاص مفعّل عليه «تجاوز الحماية» يتجاوزها")}
+  <p class="mut small">تقدر تشغّل وتوقف الحماية باختصار من <a href="#" data-sa2="keys">اختصارات الكيبورد</a> (تشغيل / إيقاف / تبديل حماية الوقت).</p>
+  <h5>شكل المؤشر</h5>
+  <div class="sh2-grid"><label>الكتابة<input class="inp" data-sh2ovt="text" value="${esc(o.text)}" maxlength="40"></label><label>اللون<input type="color" data-sh2ovt="color" value="${esc(o.color)}"></label>
   <label>الموقع<select class="inp" data-sh2ovt="pos">${[["right","زاوية يمين أعلى"],["left","زاوية يسار أعلى"],["top","أعلى المنتصف"],["bottom","أسفل المنتصف"]].map(([k,n])=>`<option value="${k}" ${o.pos===k?"selected":""}>${n}</option>`).join("")}</select></label>
   <label>الحركة<select class="inp" data-sh2ovt="anim">${[["gold","لمعة ذهبية"],["silver","لمعة فضية"],["none","بدون حركة"]].map(([k,n])=>`<option value="${k}" ${o.anim===k?"selected":""}>${n}</option>`).join("")}</select></label>
-  <label>الحجم<input type="range" min=".6" max="2" step=".1" value="${o.size}" data-sh2ovt="size"></label>
-  <label>قوانين الإنقاص المعروضة<select class="inp" data-sh2rules>${[["lock","علامة قفل بجانبها"],["paused","عبارة «متوقف مؤقتاً»"],["hide","إخفاؤها مؤقتاً"],["rule","عرض قانون الحماية + قفل"]].map(([k,n])=>`<option value="${k}" ${c.rules===k?"selected":""}>${n}</option>`).join("")}</select></label>
-  <label>صوت عند تفعيل الحماية<span class="row" style="gap:6px"><select class="inp" data-sh2snd><option value="">بدون صوت</option>${snd.map(x=>`<option value="${esc(x)}" ${c.sound===x?"selected":""}>${esc((typeof sndInfo==="function"&&(sndInfo(x)||{}).name)||x)}</option>`).join("")}</select>${c.sound?`<button class="btn sm" data-sh2pv>▶</button>`:""}</span></label></div>
- <p class="mut small">الصوت يشتغل مرة وحدة عند دخول المؤقت مدة الحماية، ما يتكرر كل ثانية. القوانين المتبدلة تتحدث تلقائياً بنفس الطريقة.</p></div>` }
+  <label>الحجم<input type="range" min=".6" max="2" step=".1" value="${o.size}" data-sh2ovt="size"></label></div>
+  <h5>قوانين السابثون المعروضة أثناء الحماية</h5>
+  <select class="inp" data-sh2rules>${[["hide","إخفاء قوانين الإنقاص مؤقتاً"],["lock","علامة قفل بجانب قوانين الإنقاص"],["paused","كتابة «الإنقاص متوقف مؤقتاً»"],["rule","عرض «حماية الدقائق الأخيرة مفعلة»"]].map(([k,n])=>`<option value="${k}" ${c.rules===k?"selected":""}>${n}</option>`).join("")}</select>
+  <p class="mut small">تشمل كل تصاميم القوانين والقوانين المتبدلة، وترجع لوضعها الطبيعي تلقائياً لما تنتهي الحماية.</p>
+  <h5>صوت التفعيل</h5>
+  <div class="sh2-grid"><label>صوت من المكتبة<span class="row" style="gap:6px"><select class="inp" data-sh2snd><option value="">بدون صوت</option>${snd.map(x=>`<option value="${esc(x)}" ${c.sound===x?"selected":""}>${esc((typeof sndInfo==="function"&&(sndInfo(x)||{}).name)||x)}</option>`).join("")}</select>${c.sound?`<button class="btn sm" data-sh2pv>▶</button>`:""}</span></label>
+  <label>مستوى الصوت<input type="range" min="0" max="1" step=".05" value="${c.soundVol==null?1:c.soundVol}" data-sh2sv></label></div>
+  <label class="sh2-ck"><input type="checkbox" data-sh2v="on" ${v.on?"checked":""}><span><b>المساعد الصوتي يعلن التفعيل</b><small>يحتاج تفعيل خدمة الصوت في المنصة وفتح رابط البث اللي فيه الأليرتات</small></span></label>
+  <div class="sh2-grid"><label style="grid-column:1/-1">العبارة<input class="inp" data-sh2vt value="${esc(v.text||"")}" maxlength="160"></label>
+  <label>الصوت<select class="inp" data-sh2vg><option value="m" ${v.g!=="f"?"selected":""}>صوت رجل</option><option value="f" ${v.g==="f"?"selected":""}>صوت امرأة</option></select></label>
+  <label>مستوى الصوت<input type="range" min="0" max="1" step=".05" value="${v.vol==null?.9:v.vol}" data-sh2vv></label></div>
+  <p class="mut small">الصوت والإعلان يشتغلون مرة وحدة عند دخول المؤقت مدة الحماية، ما يتكررون كل ثانية.</p>
+ </details>
+ <p class="mut small" style="margin-top:10px">${st.blocked?`منعت الحماية ${st.blocked} محاولة إنقاص في هذا السابثون (${fmtDur(st.savedMs)}).`:"ما انمنعت أي محاولة إنقاص في هذا السابثون بعد."}</p></div>` }
 function sh2Open(){ try{ sndLoadIndex&&sndLoadIndex() }catch(e){} const m=modal(sh2HTML()); m.classList.add("sh2-modal"); S.sh2m=m }
 function sh2Render(){ const m=S.sh2m; if(m&&m.isConnected){ const box=m.querySelector(".mbox"); const op=m.querySelector(".sh2-adv")&&m.querySelector(".sh2-adv").open; box.innerHTML=sh2HTML(); if(op) box.querySelector(".sh2-adv").open=true } }
-document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-sh2ms],[data-sh2custom],[data-sh2set],[data-sh2st],[data-sh2pv]"); if(!b) return; e.stopImmediatePropagation(); const d=b.dataset;
- if(d.sh2ms) sh2Put({ms:+d.sh2ms});
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-sh2ms],[data-sh2custom],[data-sh2set],[data-sh2st],[data-sh2pv],[data-sh2stop]"); if(!b) return; e.stopImmediatePropagation(); const d=b.dataset;
+ if(d.hasOwnProperty("sh2stop")) clockOp("subathon","shield",{on:false,source:"manual"});
+ else if(d.sh2ms) sh2Put({ms:+d.sh2ms});
  else if(d.hasOwnProperty("sh2custom")){ b.closest(".sh2").querySelector(".sh2-cus").classList.remove("hid"); return }
  else if(d.hasOwnProperty("sh2set")){ const box=b.closest(".sh2-cus"), n=+box.querySelector("[data-sh2n]").value, u=+box.querySelector("[data-sh2u]").value; if(!(n>0)||!isFinite(n)) return toast("أدخل مدة صحيحة"); const ms=Math.round(n*u); if(ms>R.C.subathon.maxMs) return toast("المدة أكبر من الحد الأقصى للمؤقت"); sh2Put({ms}) }
- else if(d.sh2st) sh2Put({ov:{style:d.sh2st}});
+ else if(d.sh2st) sh2Put({ov:{style:d.sh2st,color:SH_STYLE_COLOR[d.sh2st]||shieldCfg(R.C.subathon).ov.color}});
  else if(d.hasOwnProperty("sh2pv")){ try{ sndPreview(shieldCfg(R.C.subathon).sound) }catch(_){} return }
  setTimeout(sh2Render,60) },true);
 document.addEventListener("change",e=>{ const t=e.target, d=t.dataset||{}; let hit=true;
  if(d.hasOwnProperty("sh2on")) clockOp("subathon","shield",{on:t.checked,source:"manual"});
+ else if(d.hasOwnProperty("sh2aud")) sh2Put({gifts:t.checked,donations:t.checked,comments:t.checked,other:t.checked});
+ else if(d.sh2v) sh2Put({voice:{[d.sh2v]:t.checked}}); else if(d.hasOwnProperty("sh2vt")) sh2Put({voice:{text:t.value}}); else if(d.hasOwnProperty("sh2vg")) sh2Put({voice:{g:t.value}}); else if(d.hasOwnProperty("sh2vv")) sh2Put({voice:{vol:+t.value}}); else if(d.hasOwnProperty("sh2sv")) sh2Put({soundVol:+t.value});
  else if(d.sh2c) sh2Put({[d.sh2c]:t.checked}); else if(d.sh2ov) sh2Put({ov:{[d.sh2ov]:t.checked}});
  else if(d.sh2ovt) sh2Put({ov:{[d.sh2ovt]:t.type==="range"?+t.value:t.value}}); else if(d.hasOwnProperty("sh2rules")) sh2Put({rules:t.value}); else if(d.hasOwnProperty("sh2snd")) sh2Put({sound:t.value}); else hit=false;
  if(hit) setTimeout(sh2Render,60) },true);
@@ -22613,13 +22672,18 @@ document.addEventListener("change",e=>{ const t=e.target, d=t.dataset||{};
 /* ---------- التركيب: صفحة السابثون + زر في الإعدادات والاستوديو ---------- */
 const _renderPage272=renderPage; renderPage=function(soft){ _renderPage272(soft); const pg=document.getElementById("pg"); if(!pg) return;
  if(S.page==="subathon"&&!pg.querySelector(".sa2-bar")){ const h=pg.querySelector(".t71-row")||pg.querySelector(".top"); const html=sa2BarHTML(); h?h.insertAdjacentHTML("afterend",html):pg.insertAdjacentHTML("afterbegin",html) }
- if((S.page==="settings"||S.page==="studio")&&!pg.querySelector("[data-sa2='keys']")){ const h=pg.querySelector(".t71-row")||pg.querySelector(".top"); const html=`<div class="sa2-mini"><button class="btn sm" data-sa2="keys">⌨️ الاختصارات</button>${S.page==="studio"?`<button class="btn sm" data-sa2="shield">🛡️ حماية الوقت</button>`:""}</div>`; h?h.insertAdjacentHTML("afterend",html):pg.insertAdjacentHTML("afterbegin",html) } };
+ if((S.page==="settings"||S.page==="studio")&&!pg.querySelector("[data-sa2='keys']")){ const h=pg.querySelector(".t71-row")||pg.querySelector(".top"); const html=`<div class="sa2-mini"><button class="btn sm" data-sa2="keys">⌨️ الاختصارات</button>${S.page==="studio"?`<button class="btn sm" data-sa2="shield">🛡️ حماية الدقائق الأخيرة</button>`:""}</div>`; h?h.insertAdjacentHTML("afterend",html):pg.insertAdjacentHTML("afterbegin",html) } };
 setInterval(()=>{ if(S.page!=="subathon") return; const pg=document.getElementById("pg"); const bar=pg&&pg.querySelector(".sa2-bar"); if(!bar) return; const n=document.createElement("div"); n.innerHTML=sa2BarHTML(); const nb=n.querySelector(".sa2-bar"); if(nb&&nb.innerHTML!==bar.innerHTML) bar.innerHTML=nb.innerHTML; const lg=pg.querySelector("[data-sa2log]"); if(lg){ const h=sa2LogHTML(); if(lg.innerHTML!==h) lg.innerHTML=h } },1500);
 (function(){ const st=document.createElement("style"); st.id="v272-css"; st.textContent=(typeof SHIELD_CSS==="string"?SHIELD_CSS:"")+`
 .sa2-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:0 0 14px}@media(max-width:760px){.sa2-bar{grid-template-columns:1fr}}
 .sa2-b{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:14px;border:1px solid var(--line,#ffffff1a);background:var(--card,#0b111e);color:inherit;cursor:pointer;text-align:start}.sa2-b:hover{border-color:#3d7bff77}
 .sa2-b i{font-style:normal;font-size:22px;width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:#ffffff0d}.sa2-b span{display:flex;flex-direction:column;gap:2px}.sa2-b small{color:var(--mut,#8c97b2);font-size:12.5px}
 .sa2-b.gold{border-color:#e9b94977;background:linear-gradient(135deg,#2a210a,#0b111e)}.sa2-b.gold small{color:#f5d98b}
+.sh2-card{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;padding:12px 16px;border-radius:14px;border:1px solid var(--line,#ffffff1a);background:var(--card,#0b111e)}.sh2-card.on{border-color:#e9b94955}.sh2-card.act{background:linear-gradient(135deg,#2a210a,#0b111e);border-color:#e9b949aa}
+.sh2-cst{display:flex;align-items:center;gap:10px;min-width:210px}.sh2-cst div{display:flex;flex-direction:column}.sh2-cst small{color:var(--mut,#8c97b2);font-size:12px}
+.sh2-kv{display:flex;flex-direction:column;gap:2px;font-size:13px}.sh2-kv span{color:var(--mut,#8c97b2);font-size:12px}.sh2-kv b.g{color:#f5d98b}.sh2-ca{margin-inline-start:auto;display:flex;gap:6px}
+.sh2-sub{padding-inline-start:26px;opacity:.9}.sh2 h5{margin:14px 0 6px;font-size:13.5px;color:#f5d98b}
+.sh2-pv{position:relative}
 .sa2-log{margin-bottom:14px}.sa2-log summary{cursor:pointer;padding:4px 0}.sa2-t{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.sa2-t th,.sa2-t td{padding:6px 8px;border-bottom:1px solid #ffffff10;text-align:start}.sa2-t th{color:var(--mut,#8c97b2);font-weight:500}.sa2-t tr.sh td{color:#f5d98b}.sa2-t b.p{color:#4ade80}.sa2-t b.n{color:#f87171}
 kbd{font:600 12px/1 ui-monospace,monospace;padding:3px 7px;border-radius:6px;background:#ffffff14;border:1px solid #ffffff26;direction:ltr;display:inline-block}
 .sa2-mini{display:flex;gap:8px;margin:0 0 12px}
@@ -22686,7 +22750,7 @@ async function v28WinOpen(){ const m=modal(`<div class="v28w"><div class="mut sm
  <div><b>طريقة التثبيت</b><ol><li>افتح الملف بعد التحميل.</li><li>لو ظهر «Windows protected your PC» اضغط More info ← Run anyway (البرنامج غير موقّع رقمياً بعد).</li><li>ثبّت وسجّل دخولك — كل إعداداتك موجودة.</li></ol></div></div>` }
 
 /* ---------- نافذة الترحيب بالإصدار (مرة واحدة لكل إعلان) ---------- */
-async function v28Welcome(){ if(!CFG||location.hash==="#float") return; const R0=await v28Rel(); const A=R0&&R0.ann; if(!A||!A.active||!A.id) return; if(S.settings.seenRel===A.id) return;
+async function v28Welcome(){ if(!CFG||location.hash==="#float") return; const R0=await v28Rel(); const A=R0&&R0.ann; if(!A||!A.active||!A.id) return; S.relAnn=A; if(S.settings.seenRel===A.id) return;
  S.settings.seenRel=A.id; save(); // يُسجّل فور الظهور: لا يتكرر مع كل تسجيل دخول أو تحديث
  const m=modal(`<div class="v28h"><div class="v28h-top"><img src="/logo-160.png" alt="" width="64" height="64" onerror="this.remove()"><h2>${esc(A.title)}</h2>${String(A.text||"").split("\n").filter(Boolean).map(p=>`<p>${esc(p)}</p>`).join("")}</div>
   <ul class="v28h-n" hidden>${(A.notes||[]).map(n=>`<li>${esc(n)}</li>`).join("")}</ul>
@@ -22696,7 +22760,7 @@ document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closes
  if(d.hasOwnProperty("v28win")) return v28WinOpen();
  if(d.v28h==="new"){ const u=b.closest(".v28h").querySelector(".v28h-n"); u.hidden=!u.hidden; b.textContent=u.hidden?"وش الجديد؟":"إخفاء الجديد"; return }
  const m=b.closest(".modal"); if(m) m.remove();
- if(d.v28h==="win") return v28WinOpen(); if(d.v28h==="explore"){ go("home"); setTimeout(()=>{ const n=document.querySelector("#nav"); n&&n.classList.add("v28-glow"); setTimeout(()=>n&&n.classList.remove("v28-glow"),2600) },300) } },true);
+ if(d.v28h==="win") return v28WinOpen(); if(d.v28h==="explore"){ const pg=(S.relAnn&&S.relAnn.page)||"home"; go(pg); setTimeout(()=>{ const n=document.querySelector("#nav"); n&&n.classList.add("v28-glow"); setTimeout(()=>n&&n.classList.remove("v28-glow"),2600) },300) } },true);
 
 /* ---------- زر التحميل في إعدادات الحساب ---------- */
 const _renderPage28=renderPage; renderPage=function(soft){ _renderPage28(soft); const pg=document.getElementById("pg"); if(!pg) return;
