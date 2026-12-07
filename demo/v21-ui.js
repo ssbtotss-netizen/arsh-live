@@ -124,7 +124,7 @@ document.addEventListener("click",async e=>{ const b=e.target.closest&&e.target.
  if(d.v21use||d.v21cus){ const id=d.v21use||d.v21cus; await mlAdopt(alFind(id)); return v21Modal(id,null,!!d.v21cus,S.page==="salerts"?V.sec:"") }
  if(d.v21fav){ const a=alFind(d.v21fav), on=!(a&&a.my&&a.my.fav)&&!v21Favs().has(d.v21fav); v21FavSet(d.v21fav,on); if(a){ a.my=a.my||{}; a.my.fav=on } if(CFG&&a&&!a.official) alApi("/api/alerts/"+d.v21fav+"/act",{method:"POST",body:{act:"fav"}}); toast(on?"🔖 أُضيف للمفضلة":"أُزيل من المفضلة"); return renderPage(true) }
  if(d.v21edit){ const t=lib.trig.find(x=>x.id===d.v21edit); if(t) v21Modal(t.alertId,t.id); return } if(d.v21swap) return v21Swap(d.v21swap);
- if(d.v21swto){ const t=lib.trig.find(x=>x.id===d.tid); if(t){ await mlAdopt(alFind(d.v21swto)); t.alertId=d.v21swto; v21Save() } b.closest(".modal")&&b.closest(".modal").remove(); return toast("🔄 تم تغيير الأليرت") }
+ if(d.v21swto&&d.tid!=="__pack__"){ const t=lib.trig.find(x=>x.id===d.tid); if(t){ await mlAdopt(alFind(d.v21swto)); t.alertId=d.v21swto; v21Save() } b.closest(".modal")&&b.closest(".modal").remove(); return toast("🔄 تم تغيير الأليرت") }
  if(d.v21try){ syncBots(); alSyncDefs(); send({t:"clock-op",target:"alerts",op:"trigtest",id:d.v21try}); return toast("▶ تجربة على البث — بعلامة «تجربة»") }
  if(d.v21del){ const t=lib.trig.find(x=>x.id===d.v21del); if(!t||!confirm(`حذف قاعدة «${t.label||alTrigText(t)}»؟ الأليرت نفسه يبقى في مكتبتك.`)) return; lib.trig=lib.trig.filter(x=>x.id!==d.v21del); v21Save(); return toast("🗑 حُذفت القاعدة") }
  if(d.v21reset){ if(!confirm("تجديد العدادات المختارة الآن؟ القواعد والإعدادات لا تُحذف.")) return; send({t:"session-op",op:"reset",keys:[d.v21reset],why:"manual"}); return toast("🔄 تم التجديد") }

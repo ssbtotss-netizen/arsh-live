@@ -402,7 +402,7 @@ export function alTrig(t){ t=t&&typeof t==="object"?t:{}; const pick=(v,L,d)=>L.
   volume:Math.max(0,Math.min(1,alN(t.volume,.8))),mute:!!t.mute,size:Math.max(10,Math.min(100,alN(t.size,100))),x:Math.max(0,Math.min(100,alN(t.x,50))),y:Math.max(0,Math.min(100,alN(t.y,50))),
   enter:pick(t.enter,AL_IN,"popIn"),exit:pick(t.exit,AL_OUT,"fadeOut"),dur:Math.max(0,Math.min(600,Math.round(alN(t.dur,0)*10)/10)),sound:alS(t.sound,60),
   show:{name:sh.name!==false,amount:sh.amount!==false,msg:sh.msg!==false},txt:t.txt&&typeof t.txt==="object"?alDonTxt(t.txt):null,
-  textDelay:Math.max(0,Math.min(60,alN(t.textDelay,0))),at:alN(t.at,0)} }
+  textDelay:Math.max(0,Math.min(60,alN(t.textDelay,0))),at:alN(t.at,0),...(t.pack?{pack:alS(t.pack,40)}:{})} }
 /** نص شرط القاعدة كما يظهر في «أليرتاتي المفعلة» */
 export function alTrigText(t){ const n=v=>Number(v||0).toLocaleString("en-US"), sym=AL_CUR_SYM[t.currency]||t.currency;
  const money=v=>/[؀-ۿ]/.test(sym)?`${n(v)} ${sym}`:`${sym}${n(v)}`;
