@@ -5,23 +5,25 @@
 // • إعلان التحديث = AppConfig("release") يعدّله المالك من لوحة الإدارة
 import { prisma } from "@/lib/db";
 
-export const PLATFORM_VERSION = "28.0.0";
-export const PLATFORM_NAME = "B6O6 STREAMING V28 — THE DESKTOP ERA";
+export const PLATFORM_VERSION = "29.0.0";
+export const PLATFORM_NAME = "B6O6 STREAMING V29 — THE NEW ERA";
 export const BUILD_ID = (process.env.RENDER_GIT_COMMIT || process.env.NEXT_PUBLIC_BUILD_ID || "").slice(0, 12) || "dev";
 const REPO = "ssbtotss-netizen/arsh-live";
 const GH = "https://api.github.com/repos/" + REPO;
 
 /** إعلان الإصدار الافتراضي — لا يذكر إلا ميزات منشورة فعلاً */
 export const RELEASE_DEFAULT = {
-  id: "28",
+  id: "29",
   title: "بطوط ستريم بحلتها الجديدة!",
-  text: "يا عسل، ضبطنا لك المنصة من جديد! ترتيب أسهل، تصاميم أفخم، تحكم أسرع، والحين تقدر تحمل بطوط ستريم على الويندوز وتتحكم ببثك وأنت تلعب.",
+  text: "يا عسل، ضبطنا لك المنصة من جديد! 💙\nرتبنا لك كل شيء، وطورنا التصاميم، وأضفنا مميزات جديدة تخلي بثك أسهل وأفخم من قبل.\nالحين كل أدوات بثك بمكان واحد، استمتع بالتحديث الجديد وخل بثك أسطوري!",
+  // ميزات منشورة ومختبرة فقط (القراءة الصوتية تُضاف تلقائياً عند تفعيل خدمة الصوت على الخادم)
   notes: [
-    "صفحة رئيسية جديدة وقائمة جانبية مرتبة بأيقونات احترافية وأقسام قابلة للطي",
-    "صفحة الأليرتات: أليرتاتي، مكتبة المقاطع الحقيقية، التفعيل السريع بعد ربط Streamlabs، ومحرر كتابة الدونيشن بالسحب",
+    "ترتيب جديد للقائمة والصفحة الرئيسية مع الأيام المتبقية لاشتراكك",
+    "الأليرتات: مكتبة المقاطع الحقيقية، التفعيل السريع بعد ربط Streamlabs، ومحرر كتابة الدونيشن",
+    "تحكم كامل بعناصر التصميم: إخفاء وتلوين وتحريك كل جزء في المؤقتات والقوائم",
     "حماية الدقائق الأخيرة للسابثون مع شارة داخل البث",
-    "اختصارات الكيبورد للتحكم بالسابثون والأليرتات والطبقات والأغاني",
-    "برنامج بطوط ستريم لويندوز: اختصارات تعمل أثناء اللعب، الشات العائم، وتحديث تلقائي",
+    "اختصارات الكيبورد للسابثون والأليرتات والطبقات والأغاني",
+    "برنامج بطوط ستريم لويندوز: اختصارات أثناء اللعب، الشات العائم، وتحديث تلقائي",
     "مساعد بطوط يوجّهك للصفحة الصحيحة ويفحص إعداداتك",
   ],
   updateMsg: "يا عسل، نزل تحديث جديد لبطوط ستريم! حدث البرنامج واستمتع بالمميزات الجديدة 💙",
@@ -29,18 +31,20 @@ export const RELEASE_DEFAULT = {
 };
 export async function getAnnouncement() {
   const row = await prisma.appConfig.findUnique({ where: { key: "release" } }).catch(() => null);
-  const v: any = row?.value || {};
-  return { ...RELEASE_DEFAULT, ...v, notes: Array.isArray(v.notes) && v.notes.length ? v.notes.map(String).slice(0, 12) : RELEASE_DEFAULT.notes, updatedAt: row?.updatedAt || null };
+  let v: any = row?.value || {};
+  if (v.base !== RELEASE_DEFAULT.id) v = {}; // إعلان إصدار سابق محفوظ لا يغطي على إعلان الإصدار الجديد
+  const notes = [...RELEASE_DEFAULT.notes]; try { const { ttsConfigured } = await import("./tts"); if (ttsConfigured()) notes.splice(4, 0, "القراءة الصوتية لرسائل الدعم بأصوات رجالية ونسائية ولهجات مختلفة"); } catch {}
+  return { ...RELEASE_DEFAULT, notes, ...v, notes: Array.isArray(v.notes) && v.notes.length ? v.notes.map(String).slice(0, 12) : notes, updatedAt: row?.updatedAt || null };
 }
 export async function setAnnouncement(p: any) {
   const cur = await prisma.appConfig.findUnique({ where: { key: "release" } }).catch(() => null);
-  const v: any = { ...((cur?.value as any) || {}) };
+  const v: any = (cur?.value as any)?.base === RELEASE_DEFAULT.id ? { ...((cur?.value as any) || {}) } : {}; v.base = RELEASE_DEFAULT.id;
   if (typeof p.title === "string") v.title = p.title.slice(0, 80);
   if (typeof p.text === "string") v.text = p.text.slice(0, 600);
   if (typeof p.updateMsg === "string") v.updateMsg = p.updateMsg.slice(0, 200);
   if (Array.isArray(p.notes)) v.notes = p.notes.map((x: any) => String(x).slice(0, 160)).filter(Boolean).slice(0, 12);
   if (typeof p.active === "boolean") v.active = p.active;
-  if (p.republish) v.id = "28." + Date.now().toString(36); // نشر إعلان جديد: يظهر مرة واحدة لكل صانع محتوى من جديد
+  if (p.republish) v.id = RELEASE_DEFAULT.id + "." + Date.now().toString(36); // نشر إعلان جديد: يظهر مرة واحدة لكل صانع محتوى من جديد
   await prisma.appConfig.upsert({ where: { key: "release" }, update: { value: v }, create: { key: "release", value: v } });
   return getAnnouncement();
 }

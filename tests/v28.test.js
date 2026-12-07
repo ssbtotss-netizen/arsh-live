@@ -7,7 +7,7 @@ const { chromium } = require('/opt/npm-tools/node_modules/playwright');
  ok(/تجربة مجانية — متبقي 12 يوم/.test(await p.innerText(".h71-hero")),"subscription days left on the home page");
  ok(!(await p.evaluate(()=>/الباقات الجاهزة|باقة الفخامة/.test(document.body.innerText))),'old alert packs not shown');
  ok(!!(await p.$('.v28h-modal')),'welcome window: «بطوط ستريم بحلتها الجديدة!»'); await p.screenshot({path:'/tmp/v28/02_welcome.png'});
- await p.click('[data-v28h="later"]'); await p.waitForTimeout(400); ok(await p.evaluate(()=>JSON.parse(localStorage.getItem('t.settings')||'{}').seenRel==='28'),'marked as seen for this release');
+ await p.click('[data-v28h="later"]'); await p.waitForTimeout(400); ok(await p.evaluate(()=>JSON.parse(localStorage.getItem('t.settings')||'{}').seenRel==='29'),'marked as seen for this release');
  await p.screenshot({path:'/tmp/v28/01_home.png'});
  ok(!!(await p.$('#nav [data-v28win]')),'Windows button at the bottom of the sidebar'); ok(!!(await p.$('.h71 [data-v28win]')),'Windows button on the home page');
  await p.click('#nav [data-v28win]'); await p.waitForTimeout(800); const t=await p.innerText('.v28w');

@@ -35,12 +35,13 @@ async function v28WinOpen(){ const m=modal(`<div class="v28w"><div class="mut sm
 /* ---------- نافذة الترحيب بالإصدار (مرة واحدة لكل إعلان) ---------- */
 async function v28Welcome(){ if(!CFG||location.hash==="#float") return; const R0=await v28Rel(); const A=R0&&R0.ann; if(!A||!A.active||!A.id) return; if(S.settings.seenRel===A.id) return;
  S.settings.seenRel=A.id; save(); // يُسجّل فور الظهور: لا يتكرر مع كل تسجيل دخول أو تحديث
- const m=modal(`<div class="v28h"><div class="v28h-top"><img src="/logo-160.png" alt="" width="64" height="64" onerror="this.remove()"><h2>${esc(A.title)}</h2><p>${esc(A.text)}</p></div>
-  <ul class="v28h-n">${(A.notes||[]).map(n=>`<li>${esc(n)}</li>`).join("")}</ul>
-  <div class="v28h-b"><button class="btn pri lg" data-v28h="explore">استكشف التحديث</button>${window.b6o6Desktop?"":`<button class="btn win28 lg" data-v28h="win">${V28_WIN} تحميل نسخة Windows</button>`}<button class="btn lg" data-v28h="later">لاحقاً</button></div></div>`); m.classList.add("v28h-modal") }
+ const m=modal(`<div class="v28h"><div class="v28h-top"><img src="/logo-160.png" alt="" width="64" height="64" onerror="this.remove()"><h2>${esc(A.title)}</h2>${String(A.text||"").split("\n").filter(Boolean).map(p=>`<p>${esc(p)}</p>`).join("")}</div>
+  <ul class="v28h-n" hidden>${(A.notes||[]).map(n=>`<li>${esc(n)}</li>`).join("")}</ul>
+  <div class="v28h-b"><button class="btn pri lg" data-v28h="explore">استكشف التحديث</button><button class="btn lg" data-v28h="new">وش الجديد؟</button>${window.b6o6Desktop?"":`<button class="btn win28 lg" data-v28h="win">${V28_WIN} تحميل نسخة Windows</button>`}<button class="btn lg" data-v28h="later">لاحقاً</button></div></div>`); m.classList.add("v28h-modal") }
 document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-v28win],[data-v28h],[data-v28reload]"); if(!b) return; e.stopImmediatePropagation(); e.preventDefault(); const d=b.dataset;
  if(d.hasOwnProperty("v28reload")) return v28Reload();
  if(d.hasOwnProperty("v28win")) return v28WinOpen();
+ if(d.v28h==="new"){ const u=b.closest(".v28h").querySelector(".v28h-n"); u.hidden=!u.hidden; b.textContent=u.hidden?"وش الجديد؟":"إخفاء الجديد"; return }
  const m=b.closest(".modal"); if(m) m.remove();
  if(d.v28h==="win") return v28WinOpen(); if(d.v28h==="explore"){ go("home"); setTimeout(()=>{ const n=document.querySelector("#nav"); n&&n.classList.add("v28-glow"); setTimeout(()=>n&&n.classList.remove("v28-glow"),2600) },300) } },true);
 
@@ -65,7 +66,7 @@ const _renderPage28=renderPage; renderPage=function(soft){ _renderPage28(soft); 
 .v28w-dl{display:flex;align-items:center;justify-content:center;gap:12px;padding:15px 20px;border-radius:14px;background:linear-gradient(180deg,#2b7cff,#1556c4);border:1px solid #5b98ff;color:#fff!important;font-weight:800;font-size:17px;text-decoration:none;box-shadow:0 14px 30px -12px #1f6febcc}
 .v28w-f{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}.v28w-f>div{display:flex;gap:9px;padding:10px;border-radius:12px;background:#ffffff06;border:1px solid #ffffff10}.v28w-f i{font-style:normal;font-size:18px}.v28w-f span{display:flex;flex-direction:column;gap:2px}.v28w-f b{font-size:13.5px}.v28w-f small{font-size:12px;color:#8c97b2}
 .v28w-g2{display:grid;grid-template-columns:1fr 1fr;gap:14px}.v28w-g2>div{padding:14px;border-radius:12px;background:#ffffff06;border:1px solid #ffffff10;font-size:13.5px;line-height:1.9}.v28w-g2 ul,.v28w-g2 ol{margin:6px 0 0;padding-inline-start:20px}
-.v28h-modal .mbox{max-width:620px;width:94vw}.v28h{display:flex;flex-direction:column;gap:14px}.v28h-top{text-align:center}.v28h-top h2{margin:8px 0;font-size:26px}.v28h-top p{margin:0;line-height:1.9;color:#dbe4f8;font-size:15.5px}
+.v28h-modal .mbox{max-width:620px;width:94vw}.v28h{display:flex;flex-direction:column;gap:14px}.v28h-top{text-align:center}.v28h-top h2{margin:8px 0;font-size:26px}.v28h-top p{margin:0 0 4px;line-height:1.9;color:#dbe4f8;font-size:15.5px}
 .v28h-n{margin:0;padding-inline-start:22px;line-height:2;color:#c9d2e6;font-size:14px}.v28h-b{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 .v28-acc{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px;flex-wrap:wrap}.v28-acc>div{display:flex;gap:12px;align-items:center}.v28-acc>div>svg{width:30px;height:30px;color:#4c8dff}.v28-acc span{display:flex;flex-direction:column}
 #nav.v28-glow{box-shadow:inset 0 0 0 2px #3d7bff88;transition:box-shadow .4s}
