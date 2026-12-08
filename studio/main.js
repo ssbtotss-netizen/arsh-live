@@ -244,6 +244,7 @@ async function runSelftest() {
   const shot = async (name) => { try { const img = await ui.webContents.capturePage(); fs.writeFileSync(path.join(SELFTEST, name + ".png"), img.toPNG()); } catch (e) { out["shotErr_" + name] = String(e.message || e); } };
   await shot("01-open-before-stream");
   const rec = await js("B6Studio.metrics().live"); startRec(); await sleep(2500);
+  await js("B6Studio.setDemo(false); true");
   for (const [name, cfg] of [["legacy-v30", { legacy: true, profile: "high", paused: false }], ["new-live", { legacy: false, profile: "high", paused: false }], ["new-low", { legacy: false, profile: "low", paused: false }], ["paused", { legacy: false, profile: "high", paused: true }]]) {
     await js(`B6Studio.perfCfg = ${JSON.stringify(cfg)}; true`); await sleep(3500);
     const ph = { name, samples: [], probes: [] }; let dir = 1; const t0 = Date.now(); let lastProbe = 0;

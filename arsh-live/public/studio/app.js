@@ -75,7 +75,9 @@
     const pv = studio ? { state: draftState(clean()), overlayToken: d.overlayToken, program: PV || ST.program } : d;
     for (const cv of cvOn()) { stageSend(cv, "program", "state", d); stageSend(cv, "preview", "state", pv); }
     if (N) N.config({ canvases: ST.canvases, outputs: ST.outputs, rec: ST.rec }); syncProtect(); }); }
-  const offPreview = () => !!N && perfEff().mode === "frames" && !perfEff().paused;
+  // وضع الأجهزة الضعيفة: بدون بيانات تجريبية ولا وضع استوديو نعرض صور محرك البث نفسه (بدون أي رسم إضافي)؛ معها نحتاج مسرح معاينة منفصل بالتقاط مخفّض
+  const offPreview = () => !!N && perfEff().mode === "frames" && !perfEff().paused && (studio || DEMO);
+  const frameSrc = () => (offPreview() ? "preview" : "program");
   /** للبث: المسرح المحلي + محرك البث (خارج الشاشة). المعاينة الخارجية تستلم فقط لو كانت مفعلة */
   function stageSend(cv, role, ty, d) { const f = $(`iframe.stagefr[data-cv="${cv}"][data-role="${role}"]`); if (f && f.contentWindow) f.contentWindow.postMessage({ b6studio: 1, t: ty, d }, "*");
     if (N && (role === "program" || offPreview())) N.stage(cv, role, ty, d); }
@@ -83,17 +85,18 @@
   function stageLocal(ty, d) { for (const f of $$('iframe.stagefr[data-edit="1"]')) if (f.contentWindow) f.contentWindow.postMessage({ b6studio: 1, t: ty, d }, "*"); if (offPreview()) for (const cv of cvOn()) N.stage(cv, "preview", ty, d); }
   function localCfg() { const P = perfEff(); stageLocal("demo", { on: DEMO }); stageLocal("pvcfg", { fps: P.fps, maxW: P.maxW }); stageLocal("sound", { on: PVSOUND }); }
   function syncPreviewCfg() { if (!N) return; const P = perfEff(), want = [];
-    for (const cv of cvOn()) { if (P.paused) continue; if (P.mode === "legacy") { want.push({ cv, role: "program", fps: 18 }); continue; } if (P.mode === "frames") want.push({ cv, role: "preview", fps: P.fps }); if (studio) want.push({ cv, role: "program", fps: P.progFps }); else want.push({ cv, role: "program", fps: 1, tiny: true }); }
-    if (N.previewCfg) N.previewCfg({ mode: P.mode, fps: P.fps, q: P.q, progFps: P.progFps, paused: P.paused, studio, demo: DEMO, want }); else N.studioMode(studio); }
+    for (const cv of cvOn()) { if (P.paused) continue; if (P.mode === "legacy") { want.push({ cv, role: "program", fps: 18 }); continue; } if (P.mode === "frames") want.push({ cv, role: frameSrc(), fps: P.fps }); if (studio) want.push({ cv, role: "program", fps: P.progFps }); else if (!(P.mode === "frames" && frameSrc() === "program")) want.push({ cv, role: "program", fps: 1, tiny: true }); }
+    if (N.previewCfg) N.previewCfg({ mode: P.mode, fps: P.fps, q: P.q, progFps: P.progFps, paused: P.paused, studio, demo: DEMO, want }); else N.studioMode(studio);
+    const mp = P.mode === "frames" && !P.paused && frameSrc() === "program"; for (const cv of cvOn()) N.stage(cv, "program", "measure-on", { on: mp }); }
   function syncProtect() { if (!N || !N.protect) return; const has = ST.scenes.some((s) => ["h", "v"].some((k) => (s.items[k] || []).some((i) => !i.hidden && ST.sources[i.src] && ST.sources[i.src].type === "display")));
     const on = PERF.exclude === "on" || (PERF.exclude === "auto" && has); if (on !== syncProtect.last) { syncProtect.last = on; N.protect(on); } }
   window.addEventListener("message", (e) => { const m = e.data; if (m && m.b6stage) onStage({ canvas: m.canvas, role: m.role, t: m.t, d: m.d, local: true }); });
   if (N) { N.on("stage", onStage); N.on("preview", onPreview); N.on("stats", (s) => { STATS = s; LIVE = s.live || LIVE; renderStatus(); renderLiveButtons(); }); N.on("live", (l) => { LIVE = l; renderLiveButtons(); renderOuts(); if (l.warn) toast(l.warn); }); N.on("hotkey", runHotkey); N.on("encoders", (e) => { ENC = e; }); N.on("update", (u) => { const b = $("#btnUpdate"); b.hidden = false; b.title = "تحديث " + u.version + (u.live ? " — بعد إيقاف البث" : ""); }); }
-  function onStage(m) { if (m.t === "meters" && m.role === "program") { METERS = m.d; paintMeters(); } else if (m.t === "ready") { pushStages(); localCfg(); } else if (m.t === "srcerr" && !WEB) { const s = ST.sources[m.d.id]; toast(`تعذّر تشغيل «${s ? s.name : m.d.id}»: ${m.d.err}`); }
+  function onStage(m) { if (m.t === "meters" && m.role === "program") { METERS = m.d; paintMeters(); } else if (m.t === "ready") { pushStages(); localCfg(); if (!m.local) syncPreviewCfg(); } else if (m.t === "srcerr" && !WEB) { const s = ST.sources[m.d.id]; toast(`تعذّر تشغيل «${s ? s.name : m.d.id}»: ${m.d.err}`); }
     else if (m.t === "probe") onProbe(m);
-    else if (m.t === "bounds" && m.canvas && (m.role === editRole() || (m.role === "preview" && perfEff().mode === "frames"))) { BNDS[m.canvas] = m.d || {}; if (!DRAG) drawSel(); }
+    else if (m.t === "bounds" && m.canvas && (m.role === editRole() || (m.role === "preview" && offPreview()) || (m.role === "program" && !m.local && perfEff().mode === "frames" && frameSrc() === "program"))) { BNDS[m.canvas] = m.d || {}; if (!DRAG) drawSel(); }
     else if (m.t === "perf") { if (m.role === editRole() && (m.local || perfEff().mode === "frames") && m.canvas === CV && perfEff().mode === "live") PVSTAT = { fps: m.d.fps }; if (m.role === "program" && (!N || !m.local)) PGSTAT = m.d; } }
-  const pvBusy = {}, pvCount = {}; setInterval(() => { const md = perfEff().mode; if (md === "frames") PVSTAT = { fps: pvCount[CV + "preview"] || 0 }; else if (md === "legacy") PVSTAT = { fps: pvCount[CV + "program"] || 0 }; for (const k in pvCount) pvCount[k] = 0; if (WEB) renderStatus(); }, 1000);
+  const pvBusy = {}, pvCount = {}; setInterval(() => { const md = perfEff().mode; if (perfEff().paused) PVSTAT = { fps: 0 }; else if (md === "frames") PVSTAT = { fps: pvCount[CV + frameSrc()] || 0 }; else if (md === "legacy") PVSTAT = { fps: pvCount[CV + "program"] || 0 }; for (const k in pvCount) pvCount[k] = 0; if (WEB) renderStatus(); }, 1000);
   async function onPreview(p) { const key = p.canvas + p.role; const c = $(`canvas[data-cv="${p.canvas}"][data-src="${p.role}"]${p.tiny ? ".diag" : ":not(.diag)"}`); if (!c || pvBusy[key + p.tiny]) return; pvBusy[key + p.tiny] = 1; pvCount[key] = (pvCount[key] || 0) + (p.tiny ? 0 : 1);
     try { const bm = await createImageBitmap(new Blob([p.jpg], { type: "image/jpeg" })); const x = c.getContext("2d"); if (c.width !== bm.width || c.height !== bm.height) { c.width = bm.width; c.height = bm.height; } x.drawImage(bm, 0, 0); bm.close && bm.close(); } catch (e) {} pvBusy[key + p.tiny] = 0;
     if (!p.tiny && PROBE && PROBE.after && PROBE.src === p.role) { const r = PROBE; PROBE = null; r.done(performance.now() - r.t0); } }
@@ -101,9 +104,9 @@
   let PROBE = null, uiFr = 0, UIFPS = 0; (function f() { uiFr++; requestAnimationFrame(f); })(); setInterval(() => { UIFPS = uiFr; uiFr = 0; }, 1000);
   function probe(dx) { return new Promise((res) => { const it = items().find((i) => i.id === SEL) || items()[items().length - 1]; if (!it) return res(null); const P = perfEff(), role = editRole();
     const t0 = performance.now(); it.x += dx || 1; const to = setTimeout(() => { PROBE = null; res(null); }, 3000);
-    PROBE = { t0, id: uid("pb"), src: P.mode === "legacy" ? "program" : "preview", frames: P.mode !== "live", done: (ms) => { clearTimeout(to); res(Math.round(ms * 10) / 10); } };
+    PROBE = { t0, id: uid("pb"), src: P.mode === "frames" ? frameSrc() : "program", frames: P.mode !== "live", done: (ms) => { clearTimeout(to); res(Math.round(ms * 10) / 10); } };
     if (P.mode === "legacy") { const d = { state: clean(), overlayToken: SES && SES.overlayToken, program: ST.program }; for (const cv of cvOn()) stageSend(cv, "program", "state", d); } else { const L = [{ id: it.id, x: it.x }]; stageSend(CV, role, "xf", L); if (!studio && offPreview()) N.stage(CV, "preview", "xf", L); }
-    const pr = { id: PROBE.id }; if (P.mode === "frames") N.stage(CV, "preview", "probe", pr); else stageSend(CV, P.mode === "legacy" ? "program" : role, "probe", pr); drawSel(); }); }
+    const pr = { id: PROBE.id }; if (P.mode === "frames" && frameSrc() === "preview") N.stage(CV, "preview", "probe", pr); else stageSend(CV, P.mode === "legacy" ? "program" : role, "probe", pr); drawSel(); }); }
   function onProbe(m) { if (!PROBE || !m.d || m.d.id !== PROBE.id) return; if (PROBE.frames) PROBE.after = true; else { const r = PROBE; PROBE = null; r.done(performance.now() - r.t0); } }
 
   /* ---------------- المعاينة + التحرير المباشر ---------------- */
@@ -116,8 +119,8 @@
       const c = ST.canvases[cv], name = cv === "h" ? "عرضي" : "طولي", one = (role) => { const edit = role === editRole();
         const inner = P.paused ? `<div class="pvpause"><b>⏸ المعاينة متوقفة مؤقتاً</b><span>البث والتسجيل ومؤقت السابثون شغّالة كالعادة</span><button class="btn" data-pvresume>تشغيل المعاينة</button></div>`
           : WEB || (edit && P.mode === "live") ? `<iframe class="stagefr" data-cv="${cv}" data-role="${role}" data-edit="${edit ? 1 : 0}" src="stage.html?canvas=${cv}&role=${role}&audio=${WEB && role === "program" && cv === (ST.canvases.h.on ? "h" : "v") ? 1 : 0}${edit ? "&edit=1" : ""}${edit && DEMO ? "&demo=1" : ""}" style="width:${c.w}px;height:${c.h}px"></iframe>`
-          : `<canvas data-cv="${cv}" data-src="${edit && P.mode !== "legacy" ? "preview" : "program"}"></canvas>`;
-        return `<div class="cvwrap ${cv === CV ? "act" : ""}" data-cv="${cv}" data-role="${role}"><div class="cvh"><b>${name} <bdi dir="ltr">${c.w}×${c.h}</bdi></b>${studio ? `<span class="tag ${role === "program" ? "p" : "v"}">${role === "program" ? "البث (Program)" : "المعاينة (Preview)"}</span>` : ""}${edit ? `<span class="tag demo" data-demotag hidden>بيانات تجريبية — للمعاينة فقط</span>` : ""}</div><div class="cvbox"><div class="cvs" data-cv="${cv}" data-role="${role}" style="aspect-ratio:${c.w}/${c.h}">${inner}${N && !studio && edit && P.mode !== "legacy" ? `<canvas class="diag" hidden data-cv="${cv}" data-src="program"></canvas>` : ""}${edit && !P.paused ? `<div class="edit" data-cv="${cv}"></div>` : ""}</div></div></div>`; };
+          : `<canvas data-cv="${cv}" data-src="${edit && P.mode === "frames" ? frameSrc() : "program"}"></canvas>`;
+        return `<div class="cvwrap ${cv === CV ? "act" : ""}" data-cv="${cv}" data-role="${role}"><div class="cvh"><b>${name} <bdi dir="ltr">${c.w}×${c.h}</bdi></b>${studio ? `<span class="tag ${role === "program" ? "p" : "v"}">${role === "program" ? "البث (Program)" : "المعاينة (Preview)"}</span>` : ""}${edit ? `<span class="tag demo" data-demotag hidden>بيانات تجريبية — للمعاينة فقط</span>` : ""}</div><div class="cvbox"><div class="cvs" data-cv="${cv}" data-role="${role}" style="aspect-ratio:${c.w}/${c.h}">${inner}${N && !studio && edit && P.mode === "live" ? `<canvas class="diag" hidden data-cv="${cv}" data-src="program"></canvas>` : ""}${edit && !P.paused ? `<div class="edit" data-cv="${cv}"></div>` : ""}</div></div></div>`; };
       return studio ? one("preview") + one("program") : one("program"); }).join("");
       syncPreviewCfg(); fitCanvases(); }
     $$(".cvwrap").forEach((w) => w.classList.toggle("act", w.dataset.cv === CV)); $$("[data-demotag]").forEach((t) => (t.hidden = !DEMO)); renderPvTools(); drawSel(); }
@@ -217,7 +220,7 @@
   /* ---------------- أدوات المعاينة: بيانات تجريبية، اختبار الإضافات، إيقاف مؤقت ---------------- */
   function renderPvTools() { const d = $("#pvDemo"), p = $("#pvPause"); if (d) { d.classList.toggle("on", DEMO); d.title = DEMO ? "البيانات التجريبية ظاهرة في المعاينة فقط — اضغط لإخفائها" : "إظهار بيانات تجريبية في المعاينة (لا تظهر للمشاهدين)"; }
     if (p) { p.classList.toggle("on", !!PERF.paused); p.textContent = PERF.paused ? "▶" : "⏸"; p.title = PERF.paused ? "تشغيل المعاينة" : "إيقاف المعاينة مؤقتاً (البث يستمر)"; } }
-  function setDemo(on) { DEMO = !!on; localStorage.setItem("b6s_demo", DEMO ? "1" : "0"); stageLocal("demo", { on: DEMO }); $$("[data-demotag]").forEach((t) => (t.hidden = !DEMO)); renderPvTools(); syncPreviewCfg(); toast(DEMO ? "🧪 البيانات التجريبية ظاهرة في المعاينة فقط — ما توصل للبث" : "تم إخفاء البيانات التجريبية"); }
+  function setDemo(on) { DEMO = !!on; localStorage.setItem("b6s_demo", DEMO ? "1" : "0"); if (N && perfEff().mode === "frames") { $("#canvases").dataset.sig = ""; renderCanvases(); pushStages(); } stageLocal("demo", { on: DEMO }); $$("[data-demotag]").forEach((t) => (t.hidden = !DEMO)); renderPvTools(); syncPreviewCfg(); toast(DEMO ? "🧪 البيانات التجريبية ظاهرة في المعاينة فقط — ما توصل للبث" : "تم إخفاء البيانات التجريبية"); }
   function setPaused(on) { PERF.paused = !!on; savePerf(); renderCanvases(); syncPreviewCfg(); renderStatus(); }
   $("#canvases").addEventListener("click", (e) => { if (e.target.closest("[data-pvresume]")) setPaused(false); });
 

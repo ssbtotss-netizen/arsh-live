@@ -68,6 +68,16 @@ jobs:
           "recording: " + ($j.recording | ConvertTo-Json -Compress) + " bytes=" + $j.recFileBytes
           Get-ChildItem selftest -Filter *.mkv | Remove-Item
           if ($j.recFileBytes -lt 100000) { throw "recording failed" }
+      - name: صور الفحص الذاتي (base64 للتقرير)
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem selftest -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object {
+            $j = [IO.Path]::ChangeExtension($_.FullName, ".jpg")
+            & studio/ffmpeg/ffmpeg.exe -hide_banner -loglevel error -y -i $_.FullName -vf "scale=1280:-2" -q:v 6 $j
+            $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($j))
+            for ($i = 0; $i -lt $b.Length; $i += 6000) { "B64|" + $_.BaseName + "|" + $b.Substring($i, [Math]::Min(6000, $b.Length - $i)) }
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

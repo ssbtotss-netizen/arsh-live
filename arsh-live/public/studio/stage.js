@@ -19,11 +19,11 @@
 
   /* ---------------- الوسائط (كاميرا/شاشة/نافذة) — بث واحد لكل مصدر مهما تكرر ---------------- */
   function streamFor(src) {
-    const s = src.settings || {}, key = src.type + ":" + (s.deviceId || s.sourceId || "") + ":" + (s.res || "") + (HOST ? ":" + PVQ.maxW + "@" + PVQ.fps : "");
+    const s = src.settings || {}, key = src.type + ":" + (s.deviceId || s.sourceId || "") + ":" + (s.res || "") + (HOST || ROLE === "preview" ? ":" + PVQ.maxW + "@" + PVQ.fps : "");
     if (streams.has(key)) return streams.get(key);
     let p;
     // المعاينة الحية داخل البرنامج تلتقط بحدود «جودة المعاينة» — البث الفعلي يلتقط بالجودة الكاملة دائماً
-    const capW = HOST ? PVQ.maxW : 3840, capF = HOST ? PVQ.fps : 120;
+    const LIM = HOST || (!!window.b6stage && ROLE === "preview"), capW = LIM ? PVQ.maxW : 3840, capF = LIM ? PVQ.fps : 120; // مسرح المعاينة لا يلتقط بجودة البث
     if (!CAN_CAPTURE) p = Promise.reject(new Error("يحتاج برنامج B6O6 Studio")); // في المتصفح: لا نطلب كاميرا/شاشة (معاينة فقط)
     else if (src.type === "camera") { const [w, h] = String(s.res || "1920x1080").split("x").map(Number); const kw = Math.min(1, capW / (w || 1920));
       p = navigator.mediaDevices.getUserMedia({ audio: false, video: { deviceId: s.deviceId ? { exact: s.deviceId } : undefined, width: { ideal: Math.round((w || 1920) * kw) }, height: { ideal: Math.round((h || 1080) * kw) }, frameRate: { ideal: Math.min(+s.fps || 30, capF) } } }); }
@@ -88,7 +88,7 @@
     for (const [id, rec] of itemEls) if (!live.has(id)) { rec.box.remove(); itemEls.delete(id); dropItemAudio(id); }
     for (const [id, e] of sceneEls) if (!S.scenes.some((x) => x.id === id)) { e.remove(); sceneEls.delete(id); }
     for (const [id, e] of sceneEls) if (!transitioning) e.style.display = id === program ? "" : "none";
-    syncGlobalAudio(); syncPlayback(); syncOwners(); applyFit(); if (EDIT) boundsSoon();
+    syncGlobalAudio(); syncPlayback(); syncOwners(); applyFit(); if (MEAS) boundsSoon();
   }
   let transitioning = false;
   function setProgram(id, tr) { if (!sceneEls.has(id) || id === program) { program = id; render(); return; }
@@ -189,15 +189,15 @@
   function findItem(id) { for (const sc of S.scenes) for (const k of ["h", "v"]) { const L = sc.items[k] || []; const i = L.findIndex((x) => x.id === id); if (i >= 0) return { L, i, k }; } return null; }
   function patchItem(p) { if (!p || !p.id) return; const f = findItem(p.id); if (!f) return; const it = Object.assign(f.L[f.i], p); if (p.crop) it.crop = { ...it.crop, ...p.crop };
     const rec = itemEls.get(p.id); if (rec && f.k === CV) { const src = S.sources[it.src]; if (src) layoutItem(rec.box, rec.inner, it, src); }
-    if (EDIT && (p.w !== undefined || p.h !== undefined || p.crop || p.rot !== undefined)) { const o = rec && rec.last; const key = [it.w, it.h, it.rot, it.crop.l, it.crop.t, it.crop.r, it.crop.b].join(); if (rec) rec.last = key; if (!o || o !== key) boundsSoon(); } }
+    if (MEAS && (p.w !== undefined || p.h !== undefined || p.crop || p.rot !== undefined)) { const o = rec && rec.last; const key = [it.w, it.h, it.rot, it.crop.l, it.crop.t, it.crop.r, it.crop.b].join(); if (rec) rec.last = key; if (!o || o !== key) boundsSoon(); } }
 
   /* ---------------- حدود المحتوى المرئي (لمربع التحديد الدقيق) ---------------- */
   // تُقاس فقط في المسرح القابل للتحرير: اتحاد العناصر المرسومة فعلاً داخل الإضافة/المتصفح (والصورة المحتواة) — المساحات الشفافة لا تُحسب.
   // النص يبقى بحجم صندوقه (مثل OBS) لأن تكبيره يغيّر الصندوق لا حجم الخط.
-  let BND = {}, bT = 0, bLast = 0, DIRTY = new Set(), dT = 0;
-  function boundsSoon() { if (!EDIT || bT) return; const wait = Math.max(120, 400 - (Date.now() - bLast)); bT = setTimeout(() => { bT = 0; bLast = Date.now(); measureAll(); }, wait); }
+  let BND = {}, bT = 0, bLast = 0, DIRTY = new Set(), dT = 0, MEAS = EDIT, mI = 0; const OBS = new WeakSet();
+  function boundsSoon() { if (!MEAS || bT) return; const wait = Math.max(120, 400 - (Date.now() - bLast)); bT = setTimeout(() => { bT = 0; bLast = Date.now(); measureAll(); }, wait); }
   // تغيّر محتوى إضافة واحدة (صف جديد في القائمة…): نقيسها هي فقط، بحد أقصى مرة كل ثانية
-  function boundsDirty(id) { if (!EDIT) return; DIRTY.add(id); if (dT) return; dT = setTimeout(() => { dT = 0; const ids = [...DIRTY]; DIRTY.clear(); measureAll(ids); }, 1000); }
+  function boundsDirty(id) { if (!MEAS) return; DIRTY.add(id); if (dT) return; dT = setTimeout(() => { dT = 0; const ids = [...DIRTY]; DIRTY.clear(); measureAll(ids); }, 1000); }
   function leafBox(doc, vw, vh) { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, n = 0, seen = 0; const W = doc.defaultView;
     const all = doc.body ? doc.body.getElementsByTagName("*") : [];
     for (let i = 0; i < all.length && seen < 1500; i++) { const e = all[i]; if (e.children.length && !/^(IMG|SVG|CANVAS|VIDEO)$/i.test(e.tagName)) continue; seen++;
@@ -213,12 +213,15 @@
     const u = [cl((f[0] - c.l) / cw), cl((f[1] - c.t) / ch), cl((f[2] - c.l) / cw), cl((f[3] - c.t) / ch)]; if (u[2] - u[0] < .005 || u[3] - u[1] < .005) return null;
     return u.map((v) => Math.round(v * 1000) / 1000); }
   const fitRect = (nw, nh, W, H, m) => B6S.fitRect(nw, nh, W, H, m);
-  function measureAll(only) { if (!EDIT) return; const out = {}, sc = S.scenes.find((x) => x.id === program); let ch = false;
+  function measureAll(only) { if (!MEAS) return; const out = {}, sc = S.scenes.find((x) => x.id === program); let ch = false;
     for (const it of (sc && sc.items[CV]) || []) { const rec = itemEls.get(it.id); if (!rec) continue; if (only && !only.includes(it.id) && BND[it.id]) { out[it.id] = BND[it.id]; continue; } const u = measure(rec, it) || [0, 0, 1, 1];
       const p = BND[it.id]; if (!p || u.some((v, i) => Math.abs(v - p[i]) > .002)) ch = true; out[it.id] = u; }
     if (ch || Object.keys(out).length !== Object.keys(BND).length) { BND = out; bridge.send("bounds", out); } }
-  if (EDIT) setInterval(measureAll, 4000); // احتياط للحركات التي لا تغيّر عناصر الصفحة
-  function frameReady(f, itemId) { if (EDIT) { try { const d = f.contentDocument; new MutationObserver(() => boundsDirty(itemId)).observe(d.body || d.documentElement, { childList: true, subtree: true }); } catch (e) {} boundsSoon(); setTimeout(boundsSoon, 1500); }
+  if (EDIT) mI = setInterval(measureAll, 4000); // احتياط للحركات التي لا تغيّر عناصر الصفحة
+  function watchFrame(f, itemId) { if (OBS.has(f)) return; try { const d = f.contentDocument; new MutationObserver(() => boundsDirty(itemId)).observe(d.body || d.documentElement, { childList: true, subtree: true }); OBS.add(f); } catch (e) {} }
+  // وضع الأجهزة الضعيفة: المعاينة صور من محرك البث نفسه، فنطلب منه قياس الحدود (قراءة فقط — لا يغيّر الصورة)
+  function setMeasure(on) { on = !!on || EDIT; if (on === MEAS) return; MEAS = on; clearInterval(mI); mI = 0; if (on) { mI = setInterval(measureAll, 4000); for (const [id, rec] of itemEls) { const f = rec.inner.firstChild; if (f && f.tagName === "IFRAME") watchFrame(f, id); } BND = {}; boundsSoon(); } }
+  function frameReady(f, itemId) { if (MEAS) { watchFrame(f, itemId); boundsSoon(); setTimeout(boundsSoon, 1500); }
     if (!OUTPUT) hookDemo(f); }
 
   /* ---------------- المعاينة التجريبية واختبار الإضافات (المعاينة فقط) ---------------- */
@@ -228,7 +231,7 @@
     h.after = (m) => window.B6Demo.after(h, m); if (DEMO) { window.B6Demo.fill(h); setTimeout(() => DEMO && window.B6Demo.fill(h), 1500); } }
   function setDemo(on) { if (OUTPUT) return; on = !!on; if (on === DEMO) return; DEMO = on;
     for (const [, rec] of itemEls) { const f = rec.inner.firstChild; if (!f || f.tagName !== "IFRAME") continue; if (on) hookDemo(f); else { try { if (f.contentWindow.__b6ov && f.contentWindow.__b6ov.__demo) f.src = f.src; } catch (e) {} } } }
-  function setPvq(q) { if (!HOST || !q) return; const n = { fps: Math.max(10, Math.min(60, +q.fps || 60)), maxW: Math.max(320, Math.min(3840, +q.maxW || 3840)) }; if (n.fps === PVQ.fps && n.maxW === PVQ.maxW) return; PVQ = n;
+  function setPvq(q) { if (OUTPUT || !q) return; const n = { fps: Math.max(10, Math.min(60, +q.fps || 60)), maxW: Math.max(320, Math.min(3840, +q.maxW || 3840)) }; if (n.fps === PVQ.fps && n.maxW === PVQ.maxW) return; PVQ = n;
     for (const [id, rec] of itemEls) { const v = rec.inner.firstChild; if (v && v.tagName === "VIDEO" && v.srcObject) { rec.box.remove(); itemEls.delete(id); } }
     for (const [, p] of streams) p.then((ms) => ms.getTracks().forEach((t) => t.stop())).catch(() => {}); streams.clear(); render(); }
 
@@ -256,6 +259,7 @@
     else if (t === "pvcfg") setPvq(d);
     else if (t === "sound") { if (!OUTPUT) { PV_SOUND = !!(d && d.on); for (const [, rec] of itemEls) { const f = rec.inner.firstChild; if (f && f.tagName === "IFRAME") { try { f.contentDocument.querySelectorAll("audio,video").forEach((e) => { e.muted = !PV_SOUND; }); } catch (e) {} } } } }
     else if (t === "measure") measureAll();
+    else if (t === "measure-on") setMeasure(d && d.on);
     else if (t === "probe") requestAnimationFrame(() => requestAnimationFrame(() => bridge.send("probe", { id: d && d.id })));
     else if (t === "reloadSource") { for (const [, rec] of itemEls) if (rec.src === d.id) { const f = rec.inner.firstChild; if (f && f.tagName === "IFRAME") f.src = f.src; } }
   });
