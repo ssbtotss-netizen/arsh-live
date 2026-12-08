@@ -42,7 +42,8 @@ function groupOutputs(outputs, available) {
 }
 
 /**
- * أمر FFmpeg لمجموعة: فيديو خام BGRA من stdin (من المسرح) + صوت PCM s16le 48k ستيريو من pipe:3 (من المكسر).
+ * أمر FFmpeg لمجموعة: فيديو خام BGRA من stdin (من المسرح) + صوت PCM s16le 48k ستيريو (من المكسر) عبر TCP محلي
+ * (o.audioIn = tcp://127.0.0.1:PORT?listen=1) — الأنبوب الإضافي pipe:3 لا يعمل بثبات مع FFmpeg على ويندوز.
  * o.inW/o.inH حجم اللوحة، o.inFps معدل الإطارات المرسَلة.
  */
 function buildArgs(g, o) {
@@ -50,8 +51,8 @@ function buildArgs(g, o) {
   const vf = []; if (g.res && (g.res.w !== inW || g.res.h !== inH)) vf.push(`scale=${g.res.w}:${g.res.h}:flags=bicubic`);
   vf.push(`format=${ENCODERS[g.enc].pix}`);
   const a = ["-hide_banner", "-loglevel", "warning", "-stats_period", "1", "-progress", "pipe:1", "-nostats",
-    "-thread_queue_size", "1024", "-use_wallclock_as_timestamps", "1", "-f", "rawvideo", "-pix_fmt", o.pixIn || "bgra", "-s", `${inW}x${inH}`, "-framerate", String(o.inFps || fps), "-i", "pipe:0",
-    "-thread_queue_size", "1024", "-use_wallclock_as_timestamps", "1", "-f", "s16le", "-ar", "48000", "-ac", "2", "-i", "pipe:3",
+    "-thread_queue_size", "1024", "-probesize", "32", "-analyzeduration", "0", "-use_wallclock_as_timestamps", "1", "-f", "rawvideo", "-pix_fmt", o.pixIn || "bgra", "-s", `${inW}x${inH}`, "-framerate", String(o.inFps || fps), "-i", "pipe:0",
+    "-thread_queue_size", "1024", "-use_wallclock_as_timestamps", "1", "-f", "s16le", "-ar", "48000", "-ac", "2", "-i", o.audioIn || "pipe:3",
     "-map", "0:v", "-map", "1:a", "-vf", vf.join(","), "-fps_mode", "cfr", "-r", String(fps),
     ...videoArgs(g.enc, g), "-c:a", "aac", "-b:a", (o.abitrate || 160) + "k", "-ar", "48000", "-af", "aresample=async=1000"];
   const outs = g.targets.map((t) => t.file ? `[f=${t.fileFmt || "matroska"}]${t.file.replace(/[\[\]|]/g, "_")}` : `[f=flv:onfail=ignore]${rtmpTarget(t.url, t.key)}`);
@@ -72,4 +73,9 @@ function parseProgress(chunk, st) {
 /** فحص المرمّزات المتاحة فعلياً (أمر تجريبي قصير لكل مرمّز) */
 function probeArgs(enc) { return ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=256x144:r=30:d=0.3", "-c:v", ENCODERS[enc].ff, "-f", "null", "-"]; }
 
-module.exports = { ENCODERS, ORDER, pickEncoder, videoArgs, groupOutputs, buildArgs, parseProgress, probeArgs, rtmpTarget, redact, resOf };
+/** منفذ محلي فاضي لاستقبال صوت المكسر */
+function freePort() { const net = require("net"); return new Promise((res, rej) => { const s = net.createServer(); s.unref(); s.on("error", rej); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(p)); }); }); }
+/** اتصال بمدخل الصوت في FFmpeg (ينتظر حتى يجهز المستمع) — يرجع socket للكتابة */
+function connectAudio(port, tries) { const net = require("net"); tries = tries == null ? 400 : tries;
+  return new Promise((res, rej) => { const go = (n) => { const s = net.connect(port, "127.0.0.1"); s.once("connect", () => { s.setNoDelay(true); res(s); }); s.once("error", () => { s.destroy(); if (n <= 0) rej(new Error("audio connect")); else setTimeout(() => go(n - 1), 50); }); }; go(tries); }); }
+module.exports = { freePort, connectAudio, ENCODERS, ORDER, pickEncoder, videoArgs, groupOutputs, buildArgs, parseProgress, probeArgs, rtmpTarget, redact, resOf };

@@ -29,6 +29,7 @@ jobs:
           Get-ChildItem ffx -Recurse -Filter LICENSE* | Select-Object -First 1 | ForEach-Object { Copy-Item $_.FullName studio/ffmpeg/LICENSE.txt }
           & studio/ffmpeg/ffmpeg.exe -hide_banner -encoders | Select-String "nvenc|amf|qsv|libx264"
       - name: اختبار مسار البث الحقيقي على ويندوز (إطارات + صوت → FFmpeg → RTMP لمنصتين + تسجيل)
+        timeout-minutes: 5
         shell: pwsh
         run: |
           $env:PATH = "$PWD\studio\ffmpeg;$PWD;" + $env:PATH

@@ -2,8 +2,9 @@
 const { spawn, spawnSync } = require('child_process'); const fs = require('fs');
 const F = require(require('path').join(__dirname, '..', 'studio', 'ffargs.js'));
 let okN = 0, badN = 0; const ok = (c, m) => { c ? okN++ : badN++; console.log((c ? 'PASS ' : 'FAIL ') + m) };
-const W = 640, H = 360, FPS = 30, SECS = 4, D = require('path').join(require('os').tmpdir(), 'stff'); const P = n => require('path').join(D, n); fs.rmSync(D, { recursive: true, force: true }); fs.mkdirSync(D);
+const W = 640, H = 360, FPS = 30, SECS = 4, D = require('path').join(require('os').tmpdir(), 'stff'); const P = n => require('path').join(D, n); const frame = Buffer.alloc(W * H * 4).fill(90); fs.rmSync(D, { recursive: true, force: true }); fs.mkdirSync(D);
 const probe = f => { const r = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,width,height,r_frame_rate:format=duration', '-of', 'json', f]); try { return JSON.parse(r.stdout) } catch (e) { return null } };
+setTimeout(() => { console.log('FAIL timeout'); process.exit(1); }, 90000).unref();
 (async () => {
   // 1) فحص المرمّزات
   const av = F.ORDER.filter(k => spawnSync('ffmpeg', F.probeArgs(k)).status === 0);
@@ -17,15 +18,13 @@ const probe = f => { const r = spawnSync('ffprobe', ['-v', 'error', '-show_entri
   const groups = F.groupOutputs(outs, av); ok(groups.length === 1 && groups[0].targets.length === 2, 'two platforms with same settings share one encode (tee)');
   const g2 = F.groupOutputs([...outs, { id: 'c', url: 'rtmp://x/y', key: 'z', bitrate: 6000, fps: 60, res: '1280x720' }], av); ok(g2.length === 2, 'different bitrate/fps → separate encode');
   const rec = { enc: F.pickEncoder('auto', av), bitrate: 3000, fps: FPS, targets: [{ file: P('rec.mkv') }] };
-  const run = (g) => { const args = F.buildArgs(g, { inW: W, inH: H, inFps: FPS }); const p = spawn('ffmpeg', args, { stdio: ['pipe', 'pipe', 'pipe', 'pipe'] }); p.st = {}; p.stdout.on('data', d => F.parseProgress(d, p.st)); p.err = ''; p.stderr.on('data', d => p.err += d); return p; };
-  const live = run(groups[0]), recp = run(rec);
+  const run = async (g) => { const port = await F.freePort(); const args = F.buildArgs(g, { inW: W, inH: H, inFps: FPS, audioIn: `tcp://127.0.0.1:${port}?listen=1` }); const p = spawn('ffmpeg', args, { stdio: ['pipe', 'pipe', 'pipe'] }); p.st = {}; p.stdout.on('data', d => F.parseProgress(d, p.st)); p.err = ''; p.stderr.on('data', d => p.err += d); p.stdin.on('error', () => {}); p.fv = setInterval(() => { if (p.stdin.writable && !p.done) p.stdin.write(frame); }, 1000 / FPS); p.au = await F.connectAudio(port); p.au.on('error', () => {}); return p; };
   // إطارات متحركة + نغمة 440Hz بالتوقيت الحقيقي
-  const frame = Buffer.alloc(W * H * 4); let n = 0; const t0 = Date.now();
-  const iv = setInterval(() => { n++; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; frame[i] = (x + n * 4) & 255; frame[i + 1] = (y + n * 2) & 255; frame[i + 2] = 128; frame[i + 3] = 255; }
-    for (const p of [live, recp]) if (p.stdin.writable) p.stdin.write(frame); }, 1000 / FPS);
-  let ph = 0; const ai = setInterval(() => { const N = 2400, b = Buffer.alloc(N * 4); for (let k = 0; k < N; k++) { const v = Math.round(Math.sin(ph) * 12000); ph += 2 * Math.PI * 440 / 48000; b.writeInt16LE(v, k * 4); b.writeInt16LE(v, k * 4 + 2); } for (const p of [live, recp]) if (p.stdio[3].writable) p.stdio[3].write(b); }, 50);
+  let n = 0; const iv = setInterval(() => { n++; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; frame[i] = (x + n * 4) & 255; frame[i + 1] = (y + n * 2) & 255; frame[i + 2] = 128; frame[i + 3] = 255; } }, 1000 / FPS);
+  const live = await run(groups[0]), recp = await run(rec);
+  let ph = 0; const ai = setInterval(() => { const N = 2400, b = Buffer.alloc(N * 4); for (let k = 0; k < N; k++) { const v = Math.round(Math.sin(ph) * 12000); ph += 2 * Math.PI * 440 / 48000; b.writeInt16LE(v, k * 4); b.writeInt16LE(v, k * 4 + 2); } for (const p of [live, recp]) if (p.au.writable) p.au.write(b); }, 50);
   await new Promise(r => setTimeout(r, SECS * 1000)); clearInterval(iv); clearInterval(ai);
-  for (const p of [live, recp]) { p.stdin.end(); p.stdio[3].end(); }
+  for (const p of [live, recp]) { p.done = 1; clearInterval(p.fv); p.stdin.end(); p.au.end(); }
   await Promise.all([live, recp].map(p => new Promise(r => p.on('close', r))));
   await new Promise(r => setTimeout(r, 1500)); s1.kill('SIGINT'); s2.kill('SIGINT'); await new Promise(r => setTimeout(r, 800));
   ok(live.st.frame > FPS * (SECS - 1.5), `progress report while streaming: frame=${live.st.frame} fps=${live.st.fps} speed=${live.st.speed} kbps=${live.st.kbps}`);
@@ -36,9 +35,9 @@ const probe = f => { const r = spawnSync('ffprobe', ['-v', 'error', '-show_entri
   ok(mv && +mv[1] > -30, 'recorded audio is the real mixer signal (mean ' + (mv && mv[1]) + ' dB)');
   // 3) منصة معطلة لا توقف البقية
   const s3 = srv(19353, P('ok.flv')); await new Promise(r => setTimeout(r, 600));
-  const bad = run(F.groupOutputs([{ url: 'rtmp://127.0.0.1:19353/live', key: 'key19353', bitrate: 1500, fps: 30 }, { url: 'rtmp://127.0.0.1:19999/dead', key: 'x', bitrate: 1500, fps: 30 }], av)[0]);
-  const it2 = setInterval(() => { if (bad.stdin.writable) bad.stdin.write(frame); }, 33); const ai2 = setInterval(() => { if (bad.stdio[3].writable) bad.stdio[3].write(Buffer.alloc(9600)); }, 50);
-  await new Promise(r => setTimeout(r, 3000)); clearInterval(it2); clearInterval(ai2); bad.stdin.end(); bad.stdio[3].end(); await new Promise(r => bad.on('close', r)); await new Promise(r => setTimeout(r, 1200)); s3.kill('SIGINT'); await new Promise(r => setTimeout(r, 600));
+  const bad = await run(F.groupOutputs([{ url: 'rtmp://127.0.0.1:19353/live', key: 'key19353', bitrate: 1500, fps: 30 }, { url: 'rtmp://127.0.0.1:19999/dead', key: 'x', bitrate: 1500, fps: 30 }], av)[0]);
+  const ai2 = setInterval(() => { if (bad.au.writable) bad.au.write(Buffer.alloc(9600)); }, 50);
+  await new Promise(r => setTimeout(r, 3000)); clearInterval(ai2); bad.done = 1; clearInterval(bad.fv); bad.stdin.end(); bad.au.end(); await new Promise(r => bad.on('close', r)); await new Promise(r => setTimeout(r, 1200)); s3.kill('SIGINT'); await new Promise(r => setTimeout(r, 600));
   const pr3 = probe(P('ok.flv')); ok(pr3 && +pr3.format.duration > 1.5, `one platform down (refused) → the other keeps streaming (${pr3 && (+pr3.format.duration).toFixed(1)}s)`);
   console.log(okN + ' passed, ' + badN + ' failed'); process.exit(badN ? 1 : 0);
 })();

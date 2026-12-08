@@ -68,17 +68,21 @@ const audioCanvas = () => (ST.canvases.h.on ? "h" : "v");
 function syncStages() { for (const cv of ["h", "v"]) { if (ST.canvases[cv].on) { const w = stages[cv]; if (w && !w.isDestroyed()) { const [cw, ch] = w.getContentSize(); if (cw !== ST.canvases[cv].w || ch !== ST.canvases[cv].h) { closeStage(cv); } } openStage(cv); } else closeStage(cv); } }
 
 /* ---------------- البث والتسجيل (FFmpeg) ---------------- */
+let portSeq = 0;
 function spawnGroup(cv, g, kind) {
-  const c = ST.canvases[cv], args = F.buildArgs(g, { inW: c.w, inH: c.h, inFps: g.fps || 30 });
-  const p = spawn(ffmpegPath(), args, { stdio: ["pipe", "pipe", "pipe", "pipe"], windowsHide: true });
-  p.cv = cv; p.kind = kind; p.g = g; p.st = { at: Date.now(), drop0: 0, myDrop: 0, sent: 0 }; p.err = "";
-  p.stdin.on("error", () => {}); p.stdio[3].on("error", () => {});
+  // منفذ صوت محلي لكل عملية (TCP على 127.0.0.1 فقط)
+  const port = 47100 + ((process.pid + portSeq++) % 800);
+  const c = ST.canvases[cv], args = F.buildArgs(g, { inW: c.w, inH: c.h, inFps: g.fps || 30, audioIn: `tcp://127.0.0.1:${port}?listen=1` });
+  const p = spawn(ffmpegPath(), args, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+  p.cv = cv; p.kind = kind; p.g = g; p.st = { at: Date.now(), drop0: 0, myDrop: 0, sent: 0 }; p.err = ""; p.audio = null;
+  F.connectAudio(port).then((sock) => { if (p.exitCode != null) { sock.destroy(); return; } p.audio = sock; sock.on("error", () => {}); }).catch(() => { p.err += "\naudio input not connected"; });
+  p.stdin.on("error", () => {});
   p.stdout.on("data", (d) => F.parseProgress(d, p.st)); p.stderr.on("data", (d) => { p.err = (p.err + d).slice(-4000); });
   const period = 1000 / (g.fps || 30); let next = Date.now();
   p.timer = setInterval(() => { const img = frames[cv]; if (!img || !p.stdin.writable) return; next += period;
     if (p.stdin.writableNeedDrain) { p.st.myDrop++; return; } // الجهاز ما لحق — نسقط الإطار بدل تأخير البث
     p.stdin.write(img.toBitmap()); p.st.sent++; }, period);
-  p.on("close", (code) => { clearInterval(p.timer); live.procs = live.procs.filter((x) => x !== p); if (live.recProc === p) live.recProc = null;
+  p.on("close", (code) => { clearInterval(p.timer); if (p.audio) { try { p.audio.destroy(); } catch {} } live.procs = live.procs.filter((x) => x !== p); if (live.recProc === p) live.recProc = null;
     if (kind === "stream" && live.streaming && !p.stopping) { // انقطاع: إعادة اتصال تلقائية بتأخير متزايد
       const wait = Math.min(30000, 2000 * Math.pow(2, live.retry++)); toUI("live", { ...pubLive(), warn: `انقطع البث (${(p.err.split("\n").filter(Boolean).pop() || "").slice(0, 160).replace(/rtmps?:\/\/\S+/g, F.redact)}) — إعادة المحاولة بعد ${Math.round(wait / 1000)} ث` });
       setTimeout(() => { if (live.streaming) { const np = spawnGroup(cv, g, "stream"); live.procs.push(np); toUI("live", pubLive()); } }, wait); }
@@ -95,7 +99,7 @@ function startStream() {
     for (const g of F.groupOutputs(list, encoders)) live.procs.push(spawnGroup(cv, g, "stream")); }
   blocker = blocker == null ? powerSaveBlocker.start("prevent-display-sleep") : blocker; toUI("live", pubLive()); return { ok: true };
 }
-function stopStream() { live.streaming = false; for (const p of live.procs.filter((x) => x.kind === "stream")) { p.stopping = true; try { p.stdin.end(); p.stdio[3].end(); } catch {} setTimeout(() => { try { p.kill(); } catch {} }, 4000); } relBlock(); toUI("live", pubLive()); return { ok: true }; }
+function stopStream() { live.streaming = false; for (const p of live.procs.filter((x) => x.kind === "stream")) { p.stopping = true; try { p.stdin.end(); if (p.audio) p.audio.end(); } catch {} setTimeout(() => { try { p.kill(); } catch {} }, 4000); } relBlock(); toUI("live", pubLive()); return { ok: true }; }
 function startRec() {
   const r = ST.rec || {}, cv = r.canvas === "v" ? "v" : "h"; const dir = r.dir || path.join(app.getPath("videos"), "B6O6 Studio"); fs.mkdirSync(dir, { recursive: true });
   const d = new Date(), stamp = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") + "_" + String(d.getHours()).padStart(2, "0") + "-" + String(d.getMinutes()).padStart(2, "0") + "-" + String(d.getSeconds()).padStart(2, "0");
@@ -105,7 +109,7 @@ function startRec() {
   const p = spawnGroup(cv, g, "rec"); live.recProc = p; live.procs.push(p); live.recording = true; live.recAt = Date.now(); live.recFile = file;
   blocker = blocker == null ? powerSaveBlocker.start("prevent-display-sleep") : blocker; toUI("live", pubLive()); return { ok: true, file };
 }
-function stopRec() { live.recording = false; const p = live.recProc; if (p) { p.stopping = true; try { p.stdin.end(); p.stdio[3].end(); } catch {} setTimeout(() => { try { p.kill(); } catch {} }, 8000); } relBlock(); toUI("live", pubLive()); return { ok: true, file: live.recFile }; }
+function stopRec() { live.recording = false; const p = live.recProc; if (p) { p.stopping = true; try { p.stdin.end(); if (p.audio) p.audio.end(); } catch {} setTimeout(() => { try { p.kill(); } catch {} }, 8000); } relBlock(); toUI("live", pubLive()); return { ok: true, file: live.recFile }; }
 function stopAll() { stopStream(); stopRec(); }
 function relBlock() { if (!live.streaming && !live.recording && blocker != null) { try { powerSaveBlocker.stop(blocker); } catch {} blocker = null; } }
 const pubLive = () => ({ streaming: live.streaming, recording: live.recording, startedAt: live.startedAt, recAt: live.recAt, recFile: live.recFile || "", procs: live.procs.map((p) => ({ kind: p.kind, cv: p.cv, enc: p.g.enc, targets: p.g.targets.map((t) => t.file ? "تسجيل" : (t.name || t.platform || "RTMP")) })) });
@@ -146,7 +150,7 @@ handle("studio:obs", () => { // استيراد من OBS: قراءة فقط — �
   return out; });
 handle("studio:update", (op) => updater(op));
 ipcMain.on("stage:msg", (e, cv, role, t, d) => {
-  if (t === "pcm") { const b = Buffer.from(d); for (const p of live.procs) if (p.stdio[3].writable && !p.stdio[3].writableNeedDrain) p.stdio[3].write(b); return; }
+  if (t === "pcm") { const b = Buffer.from(d); for (const p of live.procs) if (p.audio && p.audio.writable && !p.audio.writableNeedDrain) p.audio.write(b); return; }
   toUI("stage", { canvas: cv, role, t, d }); });
 
 /* ---------------- التحديث التلقائي الآمن ---------------- */
