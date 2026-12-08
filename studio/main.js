@@ -234,10 +234,13 @@ async function runSelftest() {
   const scr = (await desktopCapturer.getSources({ types: ["screen"] }).catch(() => []))[0];
   await js(`(async () => { const m = document.querySelector('#modal'); if (m) m.hidden = true; const S = B6Studio;
     S.addSource('bg', 'خلفية متحركة', { preset: 'neon' }, null, { full: true, bottom: true });
-    ${scr ? `S.addSource('display', 'التقاط الشاشة', { sourceId: ${JSON.stringify(scr.id)}, fps: 30 }, [960, 540]);` : ""}
-    S.addSource('plugin', 'أعلى المكبسين', { lid: 'l_main', wid: 'w_top', bw: 800, bh: 620 }, [560, 434]);
-    S.addSource('plugin', 'مؤقت السابثون', { lid: 'l_main', wid: 'w_sa', bw: 1000, bh: 220 }, [900, 198]);
-    S.addSource('text', 'عنوان', { text: 'B6O6 STUDIO', size: 90, color: '#fff' }, [800, 140]);
+    ${scr ? `S.addSource('display', 'التقاط الشاشة', { sourceId: ${JSON.stringify(scr.id)}, fps: 30 }, [1280, 720]);` : ""}
+    const at = (x, y) => { const L = S.items(), it = L[L.length - 1]; it.x = x; it.y = y; };
+    ${scr ? "at(600, 300);" : ""}
+    S.addSource('plugin', 'أعلى المكبسين', { lid: 'l_main', wid: 'w_likes', bw: 520, bh: 620 }, [520, 620]); at(40, 260);
+    S.addSource('plugin', 'أعلى الداعمين', { lid: 'l_main', wid: 'w_gifts', bw: 520, bh: 620 }, [520, 620]); at(1360, 260);
+    S.addSource('plugin', 'مؤقت السابثون', { lid: 'l_main', wid: 'w_timer', bw: 1000, bh: 230 }, [900, 207]); at(510, 30);
+    S.addSource('text', 'عنوان', { text: 'B6O6 STUDIO', size: 80, color: '#fff' }, [800, 120]); at(560, 920);
     S.state.outputs = []; S.state.rec = { format: 'mkv', canvas: 'h', enc: 'auto', bitrate: 6000, fps: 30, dir: ${JSON.stringify(SELFTEST)} }; S.state = S.state; await S.save(); return true; })()`);
   await sleep(6000);
   out.gpu = gpuName; out.encoders = encoders;

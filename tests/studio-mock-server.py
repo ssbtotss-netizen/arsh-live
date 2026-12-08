@@ -5,7 +5,7 @@ PUB=os.path.join(ROOT,'arsh-live','public')
 STUDIO_DIR=os.environ.get('STUDIO_DIR','')
 PORT=int(os.environ.get('PORT','8790'))
 STATE={'rev':0,'data':{}}
-ME={'layouts':[{'id':'l_main','name':'تخطيطي الأساسي','canvas':'vertical','widgets':[{'id':'w_top','type':'rank','name':'أعلى الداعمين','x':.05,'y':.1,'w':.5,'h':.3},{'id':'w_sa','type':'subathon','name':'مؤقت السابثون','x':.1,'y':.5,'w':.6,'h':.12}]}]}
+ME={'layouts':[{'id':'l_main','name':'تخطيطي الأساسي','canvas':'vertical','widgets':[{'id':'w_top','type':'rank','name':'أعلى الداعمين','x':.05,'y':.1,'w':.5,'h':.3},{'id':'w_sa','type':'subathon','name':'مؤقت السابثون','x':.1,'y':.5,'w':.6,'h':.12},{'id':'w_likes','type':'rank','name':'أعلى المكبسين','rkSrc':'likes','rkN':5,'rkD':'l7_crystalEye','x':.05,'y':.1,'w':.48,'h':.32},{'id':'w_gifts','type':'rank','name':'أعلى الداعمين','rkSrc':'gifts','rkN':5,'rkD':'l7_royalGold','x':.05,'y':.1,'w':.48,'h':.32},{'id':'w_timer','type':'subathon','name':'مؤقت السابثون','design':'st_goldenLine','x':.1,'y':.5,'w':.8,'h':.12}]}]}
 class H(http.server.SimpleHTTPRequestHandler):
     def __init__(s,*a,**k): super().__init__(*a,directory=PUB,**k)
     def log_message(s,*a): pass

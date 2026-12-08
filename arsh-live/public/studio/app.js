@@ -41,7 +41,7 @@
   let DEV = { cores: navigator.hardwareConcurrency || 4, memGB: navigator.deviceMemory || 8 };
   const savePerf = () => { try { localStorage.setItem("b6s_perf", JSON.stringify(PERF)); } catch (e) {} };
   const autoProfile = () => (DEV.cores >= 8 && DEV.memGB >= 12 ? "high" : DEV.cores >= 4 && DEV.memGB >= 6 ? "balanced" : "low");
-  const PROFILES = { high: { mode: "live", fps: 60, q: "full", progFps: 20 }, balanced: { mode: "live", fps: 30, q: "full", progFps: 15 }, low: { mode: "frames", fps: 30, q: "low", progFps: 10 } };
+  const PROFILES = { high: { mode: "live", fps: 60, q: "full", progFps: 20 }, balanced: { mode: "live", fps: 30, q: "full", progFps: 15 }, low: { mode: "frames", fps: 20, q: "low", progFps: 10 } };
   const PROF_AR = { high: "الأداء العالي", balanced: "متوازن", low: "الأجهزة الضعيفة" };
   function perfEff() { const prof = PERF.profile === "auto" ? autoProfile() : PERF.profile, b = PROFILES[prof] || PROFILES.balanced, fps = +PERF.fps || b.fps, q = PERF.q || b.q;
     // legacy: يحاكي مسار V30 القديم (صور JPEG من محرك البث لكل إطار + إرسال المشهد كاملاً مع كل حركة) — للفحص الذاتي والمقارنة فقط

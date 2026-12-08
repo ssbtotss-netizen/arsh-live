@@ -21,7 +21,7 @@ const B = process.env.STUDIO_URL || 'http://127.0.0.1:8790';
   ok((await last('protect'))[0] === true, 'display capture in the scene → the app window is excluded from capture (no mirror loop)');
   await p.evaluate(() => { B6Studio.perfCfg = { profile: 'low' }; }); await p.waitForTimeout(300);
   ok(await p.locator('.cvs[data-cv="h"] canvas[data-src="preview"]:not(.diag)').count() === 1 && await p.locator('iframe.stagefr').count() === 0, 'low-end profile: preview from the encoder itself (no second render)');
-  const pl = (await last('previewCfg'))[0]; ok(pl.mode === 'frames' && pl.q === 'low' && pl.want.some(w => w.role === 'preview' && w.fps === 30), 'low-end: 30 fps reduced-quality frames');
+  const pl = (await last('previewCfg'))[0]; ok(pl.mode === 'frames' && pl.q === 'low' && pl.want.some(w => w.role === 'preview' && w.fps === 20), 'low-end: 20 fps reduced-quality frames (30/60 selectable)');
   // صورة من محرك البث تُرسم في المعاينة
   await p.evaluate(async () => { const c = document.createElement('canvas'); c.width = 64; c.height = 36; const x = c.getContext('2d'); x.fillStyle = '#f00'; x.fillRect(0, 0, 64, 36); const bl = await new Promise(r => c.toBlob(r, 'image/jpeg')); window.b6native.emit('preview', { canvas: 'h', role: 'preview', jpg: new Uint8Array(await bl.arrayBuffer()) }); }); await p.waitForTimeout(300);
   ok(await p.evaluate(() => { const c = document.querySelector('.cvs[data-cv="h"] canvas[data-src="preview"]'); return c.width === 64 && c.getContext('2d').getImageData(10, 10, 1, 1).data[0] > 200; }), 'encoder frames painted into the preview');
