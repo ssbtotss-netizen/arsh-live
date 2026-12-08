@@ -89,3 +89,14 @@ button,input,select,textarea{font:inherit;color:inherit}
 body.simple .pro{display:none!important}
 .chatfr{width:100%;flex:1;border:0;border-radius:10px;background:#05080f;min-height:300px}
 @media (max-width:1300px){.work{grid-template-columns:230px minmax(0,1fr) 260px}}
+
+/* V31: أدوات المعاينة، خطوط المحاذاة، قائمة العنصر، إيقاف المعاينة */
+.pvtools{display:flex;gap:6px;align-items:center}.btn.sm{padding:5px 10px;font-size:12.5px}.pvtools .btn.on{background:#13301f;border-color:#2f7d4f;color:#bff3d2}#pvPause.on{background:#3a2a07;border-color:#a67c2d;color:#ffe3a3}
+.cvh .tag.demo{background:#13301f;color:#9ff0c2}
+.edit .guide{position:absolute;pointer-events:none;background:#38e0ff;box-shadow:0 0 0 .5px #0b5d6e;z-index:3}.edit .guide.v{top:0;bottom:0;width:1px}.edit .guide.h{left:0;right:0;height:1px}
+.ctx{position:fixed;z-index:60;min-width:200px;background:var(--pn);border:1px solid var(--ln2);border-radius:10px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.5);display:flex;flex-direction:column}
+.ctx button{background:none;border:0;text-align:start;padding:6px 10px;border-radius:7px;cursor:pointer;color:inherit;font:inherit;font-size:13px}.ctx button:hover:not(:disabled){background:var(--pn2)}.ctx button:disabled{opacity:.4;cursor:default}
+.ctx hr{border:0;border-top:1px solid var(--ln);margin:4px 2px}.ctx .cxg{display:grid;grid-template-columns:repeat(6,1fr);gap:2px}.ctx .cxg button{text-align:center;padding:6px 0;font-size:15px}
+.pvpause{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:#03060c;color:#cbd5e1;text-align:center;padding:10px}.pvpause span{font-size:12px;color:#8792ab}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}.tlog{margin-top:10px;max-height:150px;overflow:auto;font-size:12.5px;display:flex;flex-direction:column;gap:3px}.tlog .w{color:#ffcf8a}
+.ib:disabled{opacity:.4;cursor:default}

@@ -56,6 +56,9 @@ function bootOverlay(q){
   deliver(views.values(),m,src());
  }
  layout(); addEventListener("resize",layout);
+ // بطوط ستوديو (studio=1): خطاف المعاينة فقط — بيانات تجريبية واختبارات داخل هذه الصفحة، لا تُحفظ ولا تُرسل
+ if(q.get("studio")==="1") window.__b6ov={st:R,redraw:()=>deliver(views.values(),{t:"snapshot"},src()),
+  feed:m=>{ try{ if(m&&m.t==="event"&&m.ev){ onMsg({...m,applied:false}); try{ if(typeof latestOnEvent==="function"){ R.C.latest=R.C.latest||{}; latestOnEvent(R.C.latest,m.ev,Date.now()) } }catch(e){} deliver(views.values(),{t:"snapshot"},src()) } else onMsg(m) }catch(e){} }};
  setInterval(()=>{ for(const v of views.values()) if(TYPES[v.w.type].tick) v.refresh(src()) },250);
  // إعادة اتصال تلقائية بعد أي انقطاع؛ الخادم يرسل لقطة كاملة فلا يتكرر الاحتساب
  if(wsUrl){ let n=0; const go=()=>connectWS(wsUrl,room,"",onMsg,ok=>{ if(ok) n=0; else setTimeout(go,Math.min(15000,1000*++n)) }); go() }

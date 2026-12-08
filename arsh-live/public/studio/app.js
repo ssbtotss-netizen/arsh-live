@@ -5,7 +5,7 @@
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const { uid, clamp, SOURCE_TYPES, TRANSITIONS, BG_PRESETS, PLATFORMS, normState, fitRect } = B6S;
   /* ---------------- اللغة ---------------- */
-  const EN = { loading: "Loading…", scenes: "Scenes", sources: "Sources", transition: "Transition", transitionNow: "Transition ⇢", mixer: "Audio Mixer", mixerHint: "Each source is independent — a plugin is heard once however many times it appears", controls: "Controls", startStream: "Start Streaming", stopStream: "Stop Streaming", startRec: "Start Recording", stopRec: "Stop Recording", studioMode: "Studio Mode", settings: "Settings", subathon: "Subathon", chat: "Chat", assistant: "B6O6 AI" };
+  const EN = { loading: "Loading…", scenes: "Scenes", sources: "Sources", transition: "Transition", transitionNow: "Apply to Program ⇢", mixer: "Audio Mixer", mixerHint: "Each source is independent — a plugin is heard once however many times it appears", controls: "Controls", startStream: "Start Streaming", stopStream: "Stop Streaming", startRec: "Start Recording", stopRec: "Stop Recording", studioMode: "Studio Mode", settings: "Settings", subathon: "Subathon", chat: "Chat", assistant: "B6O6 AI" };
   let LANG = localStorage.getItem("b6s_lang") || "ar";
   const AR = {}; const t = (k, ar) => (LANG === "en" && EN[k]) || ar || AR[k] || k;
   function applyLang() { document.documentElement.lang = LANG; document.documentElement.dir = LANG === "en" ? "ltr" : "rtl"; $$("[data-i]").forEach((e) => { if (!AR[e.dataset.i]) AR[e.dataset.i] = e.textContent; e.textContent = t(e.dataset.i); }); $("#btnLang").textContent = LANG === "en" ? "ع" : "EN"; }
@@ -13,13 +13,13 @@
   let SES = null, ST = normState(null), REV = 0, dirty = false, saving = false, CV = "h", SEL = null, studio = false, PV = null, LIVE = { streaming: false, recording: false }, STATS = null, METERS = {}, ENC = ["x264"], KEYS = {}, ME = null;
   const toast = (m) => { const e = $("#toast"); e.textContent = m; e.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("on"), 2600); };
   const api = (u, o) => fetch(u, { credentials: "same-origin", ...(o || {}), headers: { "content-type": "application/json", ...((o || {}).headers || {}) } });
-  const scene = (id) => ST.scenes.find((s) => s.id === (id || editScene())) || ST.scenes[0];
+  const scene = (id) => { const sc = ST.scenes.find((s) => s.id === (id || editScene())) || ST.scenes[0]; return studio && DR ? draftOf(sc) : sc; };
   const editScene = () => (studio ? PV || ST.program : ST.program);
   const items = (sc, cv) => (scene(sc).items[cv || CV] = scene(sc).items[cv || CV] || []);
   const cvOn = () => ["h", "v"].filter((k) => ST.canvases[k].on);
 
   /* ---------------- المزامنة مع الحساب (المنصة ↔ البرنامج) ---------------- */
-  function touch(o) { if (o) o.u = Date.now(); dirty = true; clearTimeout(touch.t); touch.t = setTimeout(save, 700); pushStages(); }
+  function touch(o) { if (o) o.u = Date.now(); dirty = true; clearTimeout(touch.t); touch.t = setTimeout(save, 700); pushStages(); histMark(); }
   const clean = () => { const c = JSON.parse(JSON.stringify(ST)); delete c.overlayToken; return c; };
   async function save() { if (saving) { touch.t = setTimeout(save, 400); return; } if (!dirty) return; saving = true; dirty = false;
     try { const r = await api("/api/studio/profile", { method: "PUT", body: JSON.stringify({ data: clean(), rev: REV }) }); const j = await r.json().catch(() => ({}));
@@ -33,62 +33,193 @@
     o.plugins = { ...R.plugins, widgets: [...new Map([...(R.plugins.widgets || []), ...(L.plugins.widgets || [])].map((w) => [w.id, w])).values()] };
     for (const k of ["outputs", "rec", "audio", "hotkeys", "transition", "canvases"]) o[k] = (L.u || 0) > (R.u || 0) ? L[k] : R[k];
     return normState(o); }
-  async function pull() { if (dirty || saving) return; try { const r = await api("/api/studio/profile"); if (!r.ok) return; const j = await r.json(); if (j.rev > REV) { ST = normState(j.data); REV = j.rev; renderAll(); pushStages(); } } catch (e) {} }
+  async function pull() { if (dirty || saving) return; try { const r = await api("/api/studio/profile"); if (!r.ok) return; const j = await r.json(); if (j.rev > REV) { ST = normState(j.data); REV = j.rev; HU.length = 0; HR.length = 0; HC = hsnap(); renderAll(); pushStages(); renderHist(); } } catch (e) {} }
+
+  /* ---------------- الأداء والمعاينة (إعدادات محلية لكل جهاز — لا تؤثر على جودة البث) ---------------- */
+  const PERF0 = { profile: "auto", fps: null, q: null, paused: false, exclude: "auto" };
+  let PERF = (() => { try { return { ...PERF0, ...(JSON.parse(localStorage.getItem("b6s_perf") || "{}")) }; } catch (e) { return { ...PERF0 }; } })();
+  let DEV = { cores: navigator.hardwareConcurrency || 4, memGB: navigator.deviceMemory || 8 };
+  const savePerf = () => { try { localStorage.setItem("b6s_perf", JSON.stringify(PERF)); } catch (e) {} };
+  const autoProfile = () => (DEV.cores >= 8 && DEV.memGB >= 12 ? "high" : DEV.cores >= 4 && DEV.memGB >= 6 ? "balanced" : "low");
+  const PROFILES = { high: { mode: "live", fps: 60, q: "full", progFps: 20 }, balanced: { mode: "live", fps: 30, q: "full", progFps: 15 }, low: { mode: "frames", fps: 30, q: "low", progFps: 10 } };
+  const PROF_AR = { high: "الأداء العالي", balanced: "متوازن", low: "الأجهزة الضعيفة" };
+  function perfEff() { const prof = PERF.profile === "auto" ? autoProfile() : PERF.profile, b = PROFILES[prof] || PROFILES.balanced, fps = +PERF.fps || b.fps, q = PERF.q || b.q;
+    // legacy: يحاكي مسار V30 القديم (صور JPEG من محرك البث لكل إطار + إرسال المشهد كاملاً مع كل حركة) — للفحص الذاتي والمقارنة فقط
+    if (PERF.legacy && !WEB) return { prof, mode: "legacy", fps: 18, q: "full", maxW: 3840, progFps: 18, paused: false };
+    return { prof, mode: WEB ? "live" : b.mode, fps, q, maxW: q === "low" ? 960 : fps >= 60 ? 3840 : 1920, progFps: b.progFps, paused: !!PERF.paused }; }
+  // البيانات التجريبية: مفعّلة افتراضياً — تملأ القوائم الفارغة داخل المعاينة فقط (لا تصل للبث ولا تُحتسب)
+  let DEMO = localStorage.getItem("b6s_demo") !== "0", PVSOUND = false;
+  let PVSTAT = { fps: null }, PGSTAT = {}, BNDS = { h: {}, v: {} }, GUIDES = [];
+  const editRole = () => (studio ? "preview" : "program");
+
+  /* ---------------- وضع الاستوديو: تعديلات المعاينة مسودة لا تصل للبث إلا بزر «تطبيق على البث» ---------------- */
+  let DR = null; const PX = new WeakMap();
+  const cloneDrafts = () => Object.fromEntries(ST.scenes.map((s) => [s.id, JSON.parse(JSON.stringify(s.items))]));
+  function draftOf(sc) { if (!DR) return sc; let p = PX.get(sc); if (!p) { p = new Proxy(sc, { get: (t, k) => (k === "items" ? DR[t.id] || (DR[t.id] = JSON.parse(JSON.stringify(t.items))) : t[k]), set: (t, k, v) => { if (k === "items") DR[t.id] = v; else t[k] = v; return true; } }); PX.set(sc, p); } return p; }
+  const draftDirty = () => !!DR && ST.scenes.some((s) => DR[s.id] && JSON.stringify(DR[s.id]) !== JSON.stringify(s.items));
+  function draftState(base) { if (!DR) return base; for (const s of base.scenes) if (DR[s.id]) s.items = JSON.parse(JSON.stringify(DR[s.id])); return base; }
+
+  /* ---------------- التراجع والإعادة ---------------- */
+  const HU = [], HR = []; let HC = null;
+  const hsnap = () => JSON.stringify({ scenes: ST.scenes, sources: ST.sources, plugins: ST.plugins, DR });
+  function histMark() { const s = hsnap(); if (s === HC) return; if (HC) { HU.push(HC); if (HU.length > 80) HU.shift(); } HC = s; HR.length = 0; renderHist(); }
+  function histApply(s) { const o = JSON.parse(s); ST.scenes = o.scenes; ST.sources = o.sources; ST.plugins = o.plugins; ST = normState(ST); DR = studio ? o.DR || cloneDrafts() : null; HC = s;
+    if (SEL && !items().some((i) => i.id === SEL)) SEL = null; dirty = true; clearTimeout(touch.t); touch.t = setTimeout(save, 700); renderAll(); pushStages(); renderHist(); }
+  function undo() { if (!HU.length) return toast("ما فيه تعديل للتراجع عنه"); HR.push(HC); histApply(HU.pop()); }
+  function redo() { if (!HR.length) return toast("ما فيه تعديل لإعادته"); HU.push(HC); const s = HR.pop(); const keep = HR.slice(); histApply(s); HR.push(...keep); renderHist(); }
+  function renderHist() { const u = $("#btnUndo"), r = $("#btnRedo"); if (u) u.disabled = !HU.length; if (r) r.disabled = !HR.length; }
 
   /* ---------------- المسارح (البث الفعلي) ---------------- */
   function pushStages() { cancelAnimationFrame(pushStages.r); pushStages.r = requestAnimationFrame(() => {
     const d = { state: clean(), overlayToken: SES && SES.overlayToken, program: ST.program };
-    for (const cv of cvOn()) { stageSend(cv, "program", "state", d); if (studio) stageSend(cv, "preview", "state", { ...d, program: PV || ST.program }); }
-    if (N) N.config({ canvases: ST.canvases, outputs: ST.outputs, rec: ST.rec }); }); }
-  function stageSend(cv, role, ty, d) { if (N) return N.stage(cv, role, ty, d); const f = $(`iframe.stagefr[data-cv="${cv}"][data-role="${role}"]`); if (f && f.contentWindow) f.contentWindow.postMessage({ b6studio: 1, t: ty, d }, "*"); }
-  window.addEventListener("message", (e) => { const m = e.data; if (m && m.b6stage) onStage({ canvas: m.canvas, role: m.role, t: m.t, d: m.d }); });
+    const pv = studio ? { state: draftState(clean()), overlayToken: d.overlayToken, program: PV || ST.program } : d;
+    for (const cv of cvOn()) { stageSend(cv, "program", "state", d); stageSend(cv, "preview", "state", pv); }
+    if (N) N.config({ canvases: ST.canvases, outputs: ST.outputs, rec: ST.rec }); syncProtect(); }); }
+  const offPreview = () => !!N && perfEff().mode === "frames" && !perfEff().paused;
+  /** للبث: المسرح المحلي + محرك البث (خارج الشاشة). المعاينة الخارجية تستلم فقط لو كانت مفعلة */
+  function stageSend(cv, role, ty, d) { const f = $(`iframe.stagefr[data-cv="${cv}"][data-role="${role}"]`); if (f && f.contentWindow) f.contentWindow.postMessage({ b6studio: 1, t: ty, d }, "*");
+    if (N && (role === "program" || offPreview())) N.stage(cv, role, ty, d); }
+  /** للمعاينة فقط (بيانات تجريبية، اختبارات، جودة الالتقاط، صوت المعاينة) — لا تصل لمحرك البث أبداً */
+  function stageLocal(ty, d) { for (const f of $$('iframe.stagefr[data-edit="1"]')) if (f.contentWindow) f.contentWindow.postMessage({ b6studio: 1, t: ty, d }, "*"); if (offPreview()) for (const cv of cvOn()) N.stage(cv, "preview", ty, d); }
+  function localCfg() { const P = perfEff(); stageLocal("demo", { on: DEMO }); stageLocal("pvcfg", { fps: P.fps, maxW: P.maxW }); stageLocal("sound", { on: PVSOUND }); }
+  function syncPreviewCfg() { if (!N) return; const P = perfEff(), want = [];
+    for (const cv of cvOn()) { if (P.paused) continue; if (P.mode === "legacy") { want.push({ cv, role: "program", fps: 18 }); continue; } if (P.mode === "frames") want.push({ cv, role: "preview", fps: P.fps }); if (studio) want.push({ cv, role: "program", fps: P.progFps }); else want.push({ cv, role: "program", fps: 1, tiny: true }); }
+    if (N.previewCfg) N.previewCfg({ mode: P.mode, fps: P.fps, q: P.q, progFps: P.progFps, paused: P.paused, studio, demo: DEMO, want }); else N.studioMode(studio); }
+  function syncProtect() { if (!N || !N.protect) return; const has = ST.scenes.some((s) => ["h", "v"].some((k) => (s.items[k] || []).some((i) => !i.hidden && ST.sources[i.src] && ST.sources[i.src].type === "display")));
+    const on = PERF.exclude === "on" || (PERF.exclude === "auto" && has); if (on !== syncProtect.last) { syncProtect.last = on; N.protect(on); } }
+  window.addEventListener("message", (e) => { const m = e.data; if (m && m.b6stage) onStage({ canvas: m.canvas, role: m.role, t: m.t, d: m.d, local: true }); });
   if (N) { N.on("stage", onStage); N.on("preview", onPreview); N.on("stats", (s) => { STATS = s; LIVE = s.live || LIVE; renderStatus(); renderLiveButtons(); }); N.on("live", (l) => { LIVE = l; renderLiveButtons(); renderOuts(); if (l.warn) toast(l.warn); }); N.on("hotkey", runHotkey); N.on("encoders", (e) => { ENC = e; }); N.on("update", (u) => { const b = $("#btnUpdate"); b.hidden = false; b.title = "تحديث " + u.version + (u.live ? " — بعد إيقاف البث" : ""); }); }
-  function onStage(m) { if (m.t === "meters" && m.role === "program") { METERS = m.d; paintMeters(); } else if (m.t === "ready") pushStages(); else if (m.t === "srcerr" && !WEB) { const s = ST.sources[m.d.id]; toast(`تعذّر تشغيل «${s ? s.name : m.d.id}»: ${m.d.err}`); } else if (m.t === "program" && m.role === "program") { /* اكتمل الانتقال */ } }
-  const imgs = {}; async function onPreview(p) { const c = $(`canvas[data-cv="${p.canvas}"][data-role="${p.role}"]`); if (!c) return; try { const bm = await createImageBitmap(new Blob([p.jpg], { type: "image/jpeg" })); const x = c.getContext("2d"); if (c.width !== bm.width) { c.width = bm.width; c.height = bm.height; } x.drawImage(bm, 0, 0); bm.close && bm.close(); } catch (e) {} }
+  function onStage(m) { if (m.t === "meters" && m.role === "program") { METERS = m.d; paintMeters(); } else if (m.t === "ready") { pushStages(); localCfg(); } else if (m.t === "srcerr" && !WEB) { const s = ST.sources[m.d.id]; toast(`تعذّر تشغيل «${s ? s.name : m.d.id}»: ${m.d.err}`); }
+    else if (m.t === "probe") onProbe(m);
+    else if (m.t === "bounds" && m.canvas && (m.role === editRole() || (m.role === "preview" && perfEff().mode === "frames"))) { BNDS[m.canvas] = m.d || {}; if (!DRAG) drawSel(); }
+    else if (m.t === "perf") { if (m.role === editRole() && (m.local || perfEff().mode === "frames") && m.canvas === CV && perfEff().mode === "live") PVSTAT = { fps: m.d.fps }; if (m.role === "program" && (!N || !m.local)) PGSTAT = m.d; } }
+  const pvBusy = {}, pvCount = {}; setInterval(() => { const md = perfEff().mode; if (md === "frames") PVSTAT = { fps: pvCount[CV + "preview"] || 0 }; else if (md === "legacy") PVSTAT = { fps: pvCount[CV + "program"] || 0 }; for (const k in pvCount) pvCount[k] = 0; if (WEB) renderStatus(); }, 1000);
+  async function onPreview(p) { const key = p.canvas + p.role; const c = $(`canvas[data-cv="${p.canvas}"][data-src="${p.role}"]${p.tiny ? ".diag" : ":not(.diag)"}`); if (!c || pvBusy[key + p.tiny]) return; pvBusy[key + p.tiny] = 1; pvCount[key] = (pvCount[key] || 0) + (p.tiny ? 0 : 1);
+    try { const bm = await createImageBitmap(new Blob([p.jpg], { type: "image/jpeg" })); const x = c.getContext("2d"); if (c.width !== bm.width || c.height !== bm.height) { c.width = bm.width; c.height = bm.height; } x.drawImage(bm, 0, 0); bm.close && bm.close(); } catch (e) {} pvBusy[key + p.tiny] = 0;
+    if (!p.tiny && PROBE && PROBE.after && PROBE.src === p.role) { const r = PROBE; PROBE = null; r.done(performance.now() - r.t0); } }
+  /* ---------------- قياس زمن ظهور التعديل في المعاينة (للفحص الذاتي على الويندوز) ---------------- */
+  let PROBE = null, uiFr = 0, UIFPS = 0; (function f() { uiFr++; requestAnimationFrame(f); })(); setInterval(() => { UIFPS = uiFr; uiFr = 0; }, 1000);
+  function probe(dx) { return new Promise((res) => { const it = items().find((i) => i.id === SEL) || items()[items().length - 1]; if (!it) return res(null); const P = perfEff(), role = editRole();
+    const t0 = performance.now(); it.x += dx || 1; const to = setTimeout(() => { PROBE = null; res(null); }, 3000);
+    PROBE = { t0, id: uid("pb"), src: P.mode === "legacy" ? "program" : "preview", frames: P.mode !== "live", done: (ms) => { clearTimeout(to); res(Math.round(ms * 10) / 10); } };
+    if (P.mode === "legacy") { const d = { state: clean(), overlayToken: SES && SES.overlayToken, program: ST.program }; for (const cv of cvOn()) stageSend(cv, "program", "state", d); } else { const L = [{ id: it.id, x: it.x }]; stageSend(CV, role, "xf", L); if (!studio && offPreview()) N.stage(CV, "preview", "xf", L); }
+    const pr = { id: PROBE.id }; if (P.mode === "frames") N.stage(CV, "preview", "probe", pr); else stageSend(CV, P.mode === "legacy" ? "program" : role, "probe", pr); drawSel(); }); }
+  function onProbe(m) { if (!PROBE || !m.d || m.d.id !== PROBE.id) return; if (PROBE.frames) PROBE.after = true; else { const r = PROBE; PROBE = null; r.done(performance.now() - r.t0); } }
 
   /* ---------------- المعاينة + التحرير المباشر ---------------- */
+  // نظام إحداثيات واحد: كل شيء بكسل اللوحة الحقيقي (1920×1080 أو 1080×1920). المعاينة = نفس المسرح مصغّراً بمعامل k واحد،
+  // ومربع التحديد يحيط بالمحتوى المرئي فعلاً (يقيسه المسرح نفسه) — المساحات الشفافة داخل الإضافة لا تُحسب.
   function renderCanvases() {
-    const box = $("#canvases"); const list = cvOn(); if (!list.includes(CV)) CV = list[0] || "h";
-    const sig = list.join() + "|" + studio + "|" + list.map((k) => ST.canvases[k].w + "x" + ST.canvases[k].h).join();
+    const box = $("#canvases"); const list = cvOn(); if (!list.includes(CV)) CV = list[0] || "h"; const P = perfEff();
+    const sig = list.join() + "|" + studio + "|" + list.map((k) => ST.canvases[k].w + "x" + ST.canvases[k].h).join() + "|" + P.mode + "|" + P.paused;
     if (box.dataset.sig !== sig) { box.dataset.sig = sig; box.innerHTML = list.map((cv) => {
-      const c = ST.canvases[cv], name = cv === "h" ? "عرضي" : "طولي", one = (role) => `<div class="cvwrap ${cv === CV ? "act" : ""}" data-cv="${cv}" data-role="${role}"><div class="cvh"><b>${name} ${c.w}×${c.h}</b>${studio ? `<span class="tag ${role === "program" ? "p" : "v"}">${role === "program" ? "البث (Program)" : "المعاينة (Preview)"}</span>` : ""}</div><div class="cvbox"><div class="cvs" data-cv="${cv}" data-role="${role}" style="aspect-ratio:${c.w}/${c.h}">${N ? `<canvas data-cv="${cv}" data-role="${role}"></canvas>` : `<iframe class="stagefr" data-cv="${cv}" data-role="${role}" src="stage.html?canvas=${cv}&role=${role}&audio=${role === "program" && cv === (ST.canvases.h.on ? "h" : "v") ? 1 : 0}" style="width:${c.w}px;height:${c.h}px"></iframe>`}${role === (studio ? "preview" : "program") ? `<div class="edit" data-cv="${cv}"></div>` : ""}</div></div></div>`;
+      const c = ST.canvases[cv], name = cv === "h" ? "عرضي" : "طولي", one = (role) => { const edit = role === editRole();
+        const inner = P.paused ? `<div class="pvpause"><b>⏸ المعاينة متوقفة مؤقتاً</b><span>البث والتسجيل ومؤقت السابثون شغّالة كالعادة</span><button class="btn" data-pvresume>تشغيل المعاينة</button></div>`
+          : WEB || (edit && P.mode === "live") ? `<iframe class="stagefr" data-cv="${cv}" data-role="${role}" data-edit="${edit ? 1 : 0}" src="stage.html?canvas=${cv}&role=${role}&audio=${WEB && role === "program" && cv === (ST.canvases.h.on ? "h" : "v") ? 1 : 0}${edit ? "&edit=1" : ""}${edit && DEMO ? "&demo=1" : ""}" style="width:${c.w}px;height:${c.h}px"></iframe>`
+          : `<canvas data-cv="${cv}" data-src="${edit && P.mode !== "legacy" ? "preview" : "program"}"></canvas>`;
+        return `<div class="cvwrap ${cv === CV ? "act" : ""}" data-cv="${cv}" data-role="${role}"><div class="cvh"><b>${name} <bdi dir="ltr">${c.w}×${c.h}</bdi></b>${studio ? `<span class="tag ${role === "program" ? "p" : "v"}">${role === "program" ? "البث (Program)" : "المعاينة (Preview)"}</span>` : ""}${edit ? `<span class="tag demo" data-demotag hidden>بيانات تجريبية — للمعاينة فقط</span>` : ""}</div><div class="cvbox"><div class="cvs" data-cv="${cv}" data-role="${role}" style="aspect-ratio:${c.w}/${c.h}">${inner}${N && !studio && edit && P.mode !== "legacy" ? `<canvas class="diag" hidden data-cv="${cv}" data-src="program"></canvas>` : ""}${edit && !P.paused ? `<div class="edit" data-cv="${cv}"></div>` : ""}</div></div></div>`; };
       return studio ? one("preview") + one("program") : one("program"); }).join("");
-      if (N) N.studioMode(studio); fitCanvases(); }
-    $$(".cvwrap").forEach((w) => w.classList.toggle("act", w.dataset.cv === CV)); drawSel(); }
+      syncPreviewCfg(); fitCanvases(); }
+    $$(".cvwrap").forEach((w) => w.classList.toggle("act", w.dataset.cv === CV)); $$("[data-demotag]").forEach((t) => (t.hidden = !DEMO)); renderPvTools(); drawSel(); }
   function fitCanvases() { $$(".cvs").forEach((s) => { const cv = s.dataset.cv, c = ST.canvases[cv], box = s.parentElement.getBoundingClientRect(); const k = Math.min((box.width - 8) / c.w, (box.height - 8) / c.h); s.style.width = c.w * k + "px"; s.style.height = c.h * k + "px"; s.dataset.k = k; const f = $("iframe", s); if (f) f.style.transform = `scale(${k})`; }); drawSel(); }
   new ResizeObserver(() => fitCanvases()).observe(document.body);
-  const kOf = (cv) => { const s = $(`.cvs[data-cv="${cv}"][data-role="${studio ? "preview" : "program"}"]`); return s ? +s.dataset.k || 1 : 1; };
-  function drawSel() { $$(".edit").forEach((ed) => { ed.innerHTML = ""; if (ed.dataset.cv !== CV) return; const it = items().find((i) => i.id === SEL); if (!it) return; const k = kOf(CV);
-      const s = document.createElement("div"); s.className = "sel" + (it.locked ? " lock" : ""); Object.assign(s.style, { left: it.x * k + "px", top: it.y * k + "px", width: it.w * k + "px", height: it.h * k + "px", transform: it.rot ? `rotate(${it.rot}deg)` : "" });
+  /** معامل التصغير الفعلي من حجم المعاينة على الشاشة (يشمل تكبير ويندوز DPI وتكبير الواجهة) */
+  const kOf = (cv) => { const s = $(`.cvs[data-cv="${cv}"][data-role="${editRole()}"]`); if (!s) return 1; const w = s.getBoundingClientRect().width; return w > 0 ? w / ST.canvases[cv].w : +s.dataset.k || 1; };
+  const uOf = (it) => (BNDS[CV] && BNDS[CV][it.id]) || [0, 0, 1, 1];
+  /** المستطيل المرئي (بدون تدوير) بإحداثيات اللوحة */
+  const vis = (it, u) => { u = u || uOf(it); return { x: it.x + u[0] * it.w, y: it.y + u[1] * it.h, w: (u[2] - u[0]) * it.w, h: (u[3] - u[1]) * it.h, u }; };
+  const rotP = (x, y, cx, cy, deg) => { const a = deg * Math.PI / 180, dx = x - cx, dy = y - cy; return [cx + dx * Math.cos(a) - dy * Math.sin(a), cy + dx * Math.sin(a) + dy * Math.cos(a)]; };
+  function inItem(it, px, py, tol) { let [x, y] = it.rot ? rotP(px, py, it.x + it.w / 2, it.y + it.h / 2, -it.rot) : [px, py]; const r = vis(it); return x >= r.x - tol && x <= r.x + r.w + tol && y >= r.y - tol && y <= r.y + r.h + tol; }
+  function hitTest(px, py, k) { const tol = 3 / k, L = items(), cur = L.find((i) => i.id === SEL && !i.hidden); if (cur && inItem(cur, px, py, tol)) return cur; return [...L].reverse().find((i) => !i.hidden && inItem(i, px, py, tol)) || null; }
+  function drawSel() { $$(".edit").forEach((ed) => { ed.innerHTML = ""; if (ed.dataset.cv !== CV) return; const k = kOf(CV);
+      for (const g of GUIDES) { const e = document.createElement("i"); e.className = "guide " + g.a; if (g.a === "v") e.style.left = g.p * k + "px"; else e.style.top = g.p * k + "px"; ed.appendChild(e); }
+      const it = items().find((i) => i.id === SEL); if (!it) return; const r = vis(it), cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+      const s = document.createElement("div"); s.className = "sel" + (it.locked ? " lock" : ""); s.dataset.id = it.id;
+      Object.assign(s.style, { left: r.x * k + "px", top: r.y * k + "px", width: r.w * k + "px", height: r.h * k + "px", transformOrigin: `${(cx - r.x) * k}px ${(cy - r.y) * k}px`, transform: it.rot ? `rotate(${it.rot}deg)` : "" });
       if (!it.locked) { for (const [hx, hy] of [[0, 0], [.5, 0], [1, 0], [1, .5], [1, 1], [.5, 1], [0, 1], [0, .5]]) { const h = document.createElement("i"); h.className = "hdl"; h.dataset.h = hx + "," + hy; h.style.left = hx * 100 + "%"; h.style.top = hy * 100 + "%"; h.style.cursor = (hx === .5 ? "ns" : hy === .5 ? "ew" : hx === hy ? "nwse" : "nesw") + "-resize"; s.appendChild(h); }
-        const r = document.createElement("i"); r.className = "hdl rot"; r.dataset.h = "rot"; r.style.left = "50%"; r.style.top = "-22px"; r.style.cursor = "grab"; s.appendChild(r); }
+        const ro = document.createElement("i"); ro.className = "hdl rot"; ro.dataset.h = "rot"; ro.style.left = "50%"; ro.style.top = "-22px"; ro.style.cursor = "grab"; s.appendChild(ro); }
       ed.appendChild(s); }); }
-  // سحب/تحجيم/تدوير/قص (Alt) مع الالتصاق بالحواف والمنتصف
-  document.addEventListener("pointerdown", (e) => { const ed = e.target.closest(".edit"); if (!ed) return; const cv = ed.dataset.cv; if (cv !== CV) { CV = cv; renderAll(); }
+  // تحديث مباشر أثناء السحب: رسالة صغيرة للعنصر وحده (بدل إرسال وإعادة بناء المشهد كاملاً مع كل حركة ماوس)
+  const XQ = new Map(); let DRAG = false;
+  function liveXf(it) { XQ.set(it.id, it); if (liveXf.r) return; liveXf.r = requestAnimationFrame(() => { liveXf.r = 0; const L = [...XQ.values()].map((i) => ({ id: i.id, x: i.x, y: i.y, w: i.w, h: i.h, rot: i.rot, crop: { ...i.crop }, hidden: i.hidden, opacity: i.opacity, fit: i.fit })); XQ.clear(); stageSend(CV, editRole(), "xf", L); if (!studio && offPreview()) N.stage(CV, "preview", "xf", L); }); }
+  function snapSet(skip) { const c = ST.canvases[CV], xs = [0, c.w / 2, c.w], ys = [0, c.h / 2, c.h]; for (const o of items()) { if (o.id === skip || o.hidden || o.rot) continue; const r = vis(o); xs.push(r.x, r.x + r.w / 2, r.x + r.w); ys.push(r.y, r.y + r.h / 2, r.y + r.h); } return { xs, ys }; }
+  function snapBest(cands, edges, th) { let b = null; for (const e of edges) for (const v of cands) { const d = v - e; if (Math.abs(d) <= th && (!b || Math.abs(d) < Math.abs(b.d))) b = { d, p: v }; } return b; }
+  // سحب/تحجيم/تدوير/قص (Alt) مع خطوط محاذاة ذكية (حواف ومنتصف اللوحة والعناصر الأخرى) — Ctrl يلغي الالتصاق، Shift يلغي قفل النسبة
+  document.addEventListener("pointerdown", (e) => { if (e.button !== 0) return; const ed = e.target.closest(".edit"); if (!ed) return; hideCtx(); const cv = ed.dataset.cv; if (cv !== CV) { CV = cv; SEL = null; renderAll(); }
     const k = kOf(cv), rect = ed.getBoundingClientRect(), px = (e.clientX - rect.left) / k, py = (e.clientY - rect.top) / k; const h = e.target.dataset.h;
     let it = h ? items().find((i) => i.id === SEL) : null;
-    if (!h) { it = [...items()].reverse().find((i) => !i.hidden && px >= i.x && px <= i.x + i.w && py >= i.y && py <= i.y + i.h) || null; SEL = it ? it.id : null; renderSources(); drawSel(); if (!it || it.locked) return; }
-    const o = { ...it, crop: { ...it.crop } }, c = ST.canvases[cv], snap = (v, list) => { for (const x of list) if (Math.abs(v - x) < 10 / k) return x; return v; };
-    ed.setPointerCapture(e.pointerId);
-    const mv = (ev) => { const x = (ev.clientX - rect.left) / k, y = (ev.clientY - rect.top) / k, dx = x - px, dy = y - py;
-      if (!h) { let nx = o.x + dx, ny = o.y + dy; if (!ev.ctrlKey) { nx = snap(nx, [0, c.w / 2 - o.w / 2, c.w - o.w]); ny = snap(ny, [0, c.h / 2 - o.h / 2, c.h - o.h]); } it.x = Math.round(nx); it.y = Math.round(ny); }
-      else if (h === "rot") { const cx = o.x + o.w / 2, cy = o.y + o.h / 2; let a = Math.atan2(y - cy, x - cx) * 180 / Math.PI + 90; if (ev.shiftKey) a = Math.round(a / 15) * 15; it.rot = Math.round(((a + 540) % 360) - 180); }
-      else { const [hx, hy] = h.split(",").map(Number);
+    if (!h) { it = hitTest(px, py, k); SEL = it ? it.id : null; renderSources(); drawSel(); if (!it || it.locked) return; }
+    if (!it) return; e.preventDefault();
+    const o = { ...it, crop: { ...it.crop } }, r0 = vis(o), u = r0.u, c = ST.canvases[cv], c0x = o.x + o.w / 2, c0y = o.y + o.h / 2, S = snapSet(it.id), th = 8 / k;
+    const loc = (x, y) => (o.rot ? rotP(x, y, c0x, c0y, -o.rot) : [x, y]); const [lpx, lpy] = loc(px, py);
+    ed.setPointerCapture(e.pointerId); DRAG = true; let moved = false;
+    const mv = (ev) => { const x = (ev.clientX - rect.left) / k, y = (ev.clientY - rect.top) / k; moved = true; GUIDES = [];
+      if (!h) { let nx = o.x + (x - px), ny = o.y + (y - py);
+        if (!ev.ctrlKey && !o.rot) { const rx = nx + u[0] * o.w, ry = ny + u[1] * o.h; const bx = snapBest(S.xs, [rx, rx + r0.w / 2, rx + r0.w], th), by = snapBest(S.ys, [ry, ry + r0.h / 2, ry + r0.h], th);
+          if (bx) { nx += bx.d; GUIDES.push({ a: "v", p: bx.p }); } if (by) { ny += by.d; GUIDES.push({ a: "h", p: by.p }); } }
+        it.x = Math.round(nx); it.y = Math.round(ny); }
+      else if (h === "rot") { let a = Math.atan2(y - c0y, x - c0x) * 180 / Math.PI + 90; if (ev.shiftKey) a = Math.round(a / 15) * 15; else for (const s of [-180, -90, 0, 90, 180]) if (Math.abs(a - s) < 3 || Math.abs(a - 360 - s) < 3) a = s; it.rot = Math.round(((a + 540) % 360) - 180); }
+      else { const [hx, hy] = h.split(",").map(Number), [lx, ly] = loc(x, y), dx = lx - lpx, dy = ly - lpy;
         if (ev.altKey) { const cw = o.w / (1 - o.crop.l - o.crop.r), ch = o.h / (1 - o.crop.t - o.crop.b);
           if (hx === 0) { const d = clamp(o.crop.l + dx / cw, 0, .9 - o.crop.r); it.crop.l = d; it.x = Math.round(o.x + (d - o.crop.l) * cw); it.w = Math.round(o.w - (d - o.crop.l) * cw); }
           if (hx === 1) { const d = clamp(o.crop.r - dx / cw, 0, .9 - o.crop.l); it.crop.r = d; it.w = Math.round(o.w - (d - o.crop.r) * cw); }
           if (hy === 0) { const d = clamp(o.crop.t + dy / ch, 0, .9 - o.crop.b); it.crop.t = d; it.y = Math.round(o.y + (d - o.crop.t) * ch); it.h = Math.round(o.h - (d - o.crop.t) * ch); }
           if (hy === 1) { const d = clamp(o.crop.b - dy / ch, 0, .9 - o.crop.t); it.crop.b = d; it.h = Math.round(o.h - (d - o.crop.b) * ch); } }
-        else { let x0 = o.x, y0 = o.y, x1 = o.x + o.w, y1 = o.y + o.h;
-          if (hx === 0) x0 = snap(o.x + dx, [0, c.w / 2]); if (hx === 1) x1 = snap(x1 + dx, [c.w, c.w / 2]); if (hy === 0) y0 = snap(o.y + dy, [0, c.h / 2]); if (hy === 1) y1 = snap(y1 + dy, [c.h, c.h / 2]);
-          if (!ev.shiftKey && hx !== .5 && hy !== .5) { const ar = o.w / o.h, w = x1 - x0, hh = y1 - y0; if (w / hh > ar) { const nh = w / ar; if (hy === 0) y0 = y1 - nh; else y1 = y0 + nh; } else { const nw = hh * ar; if (hx === 0) x0 = x1 - nw; else x1 = x0 + nw; } }
-          it.x = Math.round(Math.min(x0, x1)); it.y = Math.round(Math.min(y0, y1)); it.w = Math.max(8, Math.round(Math.abs(x1 - x0))); it.h = Math.max(8, Math.round(Math.abs(y1 - y0))); } }
-      drawSel(); pushStages(); };
-    const up = () => { ed.removeEventListener("pointermove", mv); ed.removeEventListener("pointerup", up); touch(scene()); };
-    ed.addEventListener("pointermove", mv); ed.addEventListener("pointerup", up); });
-  document.addEventListener("keydown", (e) => { if (e.target.closest("input,textarea,select") || $("#modal:not([hidden])")) return; const it = items().find((i) => i.id === SEL); if (!it) return;
+        else { let x0 = r0.x, y0 = r0.y, x1 = r0.x + r0.w, y1 = r0.y + r0.h; const sn = !ev.ctrlKey && !o.rot;
+          const sx = (v) => { if (!sn) return v; const b = snapBest(S.xs, [v], th); if (b) { GUIDES.push({ a: "v", p: b.p }); return v + b.d; } return v; }, sy = (v) => { if (!sn) return v; const b = snapBest(S.ys, [v], th); if (b) { GUIDES.push({ a: "h", p: b.p }); return v + b.d; } return v; };
+          if (hx === 0) x0 = sx(x0 + dx); if (hx === 1) x1 = sx(x1 + dx); if (hy === 0) y0 = sy(y0 + dy); if (hy === 1) y1 = sy(y1 + dy);
+          if (!ev.shiftKey && hx !== .5 && hy !== .5) { const ar = r0.w / r0.h, w = x1 - x0, hh = y1 - y0; if (Math.abs(w) / Math.max(1, Math.abs(hh)) > ar) { const nh = Math.abs(w) / ar * Math.sign(hh || 1); if (hy === 0) y0 = y1 - nh; else y1 = y0 + nh; } else { const nw = Math.abs(hh) * ar * Math.sign(w || 1); if (hx === 0) x0 = x1 - nw; else x1 = x0 + nw; } }
+          const vx = Math.min(x0, x1), vy = Math.min(y0, y1), vw = Math.max(8, Math.abs(x1 - x0)), vh = Math.max(8, Math.abs(y1 - y0));
+          const bw = vw / Math.max(.01, u[2] - u[0]), bh = vh / Math.max(.01, u[3] - u[1]); let bx = vx - u[0] * bw, by = vy - u[1] * bh;
+          if (o.rot) { const [wx, wy] = rotP(bx + bw / 2, by + bh / 2, c0x, c0y, o.rot); bx = wx - bw / 2; by = wy - bh / 2; }
+          it.x = Math.round(bx); it.y = Math.round(by); it.w = Math.max(4, Math.round(bw)); it.h = Math.max(4, Math.round(bh)); } }
+      drawSel(); liveXf(it); };
+    const up = () => { ed.removeEventListener("pointermove", mv); ed.removeEventListener("pointerup", up); ed.removeEventListener("pointercancel", up); DRAG = false; GUIDES = []; drawSel(); if (moved) { liveXf(it); touch(scene()); } };
+    ed.addEventListener("pointermove", mv); ed.addEventListener("pointerup", up); ed.addEventListener("pointercancel", up); });
+  document.addEventListener("keydown", (e) => { if (e.target.closest("input,textarea,select") || $("#modal:not([hidden])")) return;
+    const mod = e.ctrlKey || e.metaKey, key = e.key.toLowerCase();
+    if (mod && key === "z" && !e.shiftKey) { e.preventDefault(); undo(); return; } if (mod && (key === "y" || (key === "z" && e.shiftKey))) { e.preventDefault(); redo(); return; }
+    if (e.key === "Escape") { hideCtx(); SEL = null; renderSources(); drawSel(); return; }
+    const it = items().find((i) => i.id === SEL); if (!it) return;
     const st = e.shiftKey ? 10 : 1; if (e.key === "ArrowLeft") it.x -= st; else if (e.key === "ArrowRight") it.x += st; else if (e.key === "ArrowUp") it.y -= st; else if (e.key === "ArrowDown") it.y += st; else if (e.key === "Delete") { delItem(); return; } else return;
-    e.preventDefault(); drawSel(); touch(scene()); });
+    e.preventDefault(); drawSel(); liveXf(it); touch(scene()); });
+
+  /* ---------------- قائمة التحكم بالعنصر (زر يمين) ومحاذاة/ملاءمة ---------------- */
+  function alignItem(it, how) { const c = ST.canvases[CV], r = vis(it); let dx = 0, dy = 0;
+    if (how === "left") dx = -r.x; if (how === "right") dx = c.w - r.x - r.w; if (how === "hcenter" || how === "center") dx = c.w / 2 - (r.x + r.w / 2);
+    if (how === "top") dy = -r.y; if (how === "bottom") dy = c.h - r.y - r.h; if (how === "vcenter" || how === "center") dy = c.h / 2 - (r.y + r.h / 2);
+    it.x = Math.round(it.x + dx); it.y = Math.round(it.y + dy); }
+  function fitItem(it, mode) { const c = ST.canvases[CV]; it.rot = 0; if (mode === "stretch") { Object.assign(it, { x: 0, y: 0, w: c.w, h: c.h }); return; }
+    const u = uOf(it), uw = Math.max(.01, u[2] - u[0]), uh = Math.max(.01, u[3] - u[1]), f = fitRect(it.w * uw, it.h * uh, c.w, c.h, "contain"), bw = f.w / uw, bh = f.h / uh;
+    Object.assign(it, { w: Math.round(bw), h: Math.round(bh), x: Math.round(f.x - u[0] * bw), y: Math.round(f.y - u[1] * bh) }); }
+  function itemCmd(cmd, id) { const L = items(), i = L.findIndex((x) => x.id === (id || SEL)); if (i < 0) return; const it = L[i];
+    if (cmd === "hide") it.hidden = !it.hidden; else if (cmd === "lock") it.locked = !it.locked;
+    else if (cmd === "up" || cmd === "down") { const j = cmd === "up" ? i + 1 : i - 1; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; }
+    else if (cmd === "front") { L.splice(i, 1); L.push(it); } else if (cmd === "back") { L.splice(i, 1); L.unshift(it); }
+    else if (cmd.startsWith("al:")) { if (it.locked) return toast("العنصر مقفول"); alignItem(it, cmd.slice(3)); }
+    else if (cmd === "fit" || cmd === "stretch") { if (it.locked) return toast("العنصر مقفول"); fitItem(it, cmd); }
+    else if (cmd === "rcrop") it.crop = { l: 0, t: 0, r: 0, b: 0 }; else if (cmd === "rrot") it.rot = 0;
+    else if (cmd === "props") return openProps(it.id); else if (cmd === "del") { SEL = it.id; return delItem(); } else return;
+    SEL = it.id; touch(scene()); renderSources(); drawSel(); }
+  function showCtx(x, y, id) { const it = items().find((i) => i.id === id); if (!it) return; hideCtx(); const m = document.createElement("div"); m.className = "ctx"; m.id = "ctx";
+    const b = (c, n, dis) => `<button data-cx="${c}" ${dis ? "disabled" : ""}>${n}</button>`;
+    m.innerHTML = b("hide", it.hidden ? "👁 إظهار" : "🙈 إخفاء") + b("lock", it.locked ? "🔓 فك القفل" : "🔒 قفل") + "<hr>" + b("front", "⤒ للأمام كلياً") + b("up", "▲ طبقة لفوق") + b("down", "▼ طبقة لتحت") + b("back", "⤓ للخلف كلياً") + "<hr>"
+      + `<div class="cxg">${b("al:left", "⇤", it.locked)}${b("al:hcenter", "↔", it.locked)}${b("al:right", "⇥", it.locked)}${b("al:top", "⤒", it.locked)}${b("al:vcenter", "↕", it.locked)}${b("al:bottom", "⤓", it.locked)}</div>`
+      + b("al:center", "⊕ توسيط في الشاشة", it.locked) + b("fit", "⛶ ملاءمة مع الشاشة", it.locked) + b("stretch", "⤢ تمديد على الشاشة", it.locked) + b("rcrop", "✂ إلغاء القص") + b("rrot", "⟲ إلغاء التدوير") + "<hr>" + b("undo", "↶ تراجع", !HU.length) + b("redo", "↷ إعادة", !HR.length) + b("props", "⚙ الخصائص") + b("del", "🗑 حذف");
+    document.body.appendChild(m); const W = innerWidth, H = innerHeight, r = m.getBoundingClientRect(); m.style.left = Math.min(x, W - r.width - 6) + "px"; m.style.top = Math.min(y, H - r.height - 6) + "px";
+    m.onclick = (ev) => { const c = ev.target.closest("[data-cx]"); if (!c || c.disabled) return; hideCtx(); if (c.dataset.cx === "undo") undo(); else if (c.dataset.cx === "redo") redo(); else itemCmd(c.dataset.cx, id); }; }
+  function hideCtx() { const m = $("#ctx"); if (m) m.remove(); }
+  document.addEventListener("pointerdown", (e) => { if (!e.target.closest("#ctx")) hideCtx(); }, true);
+  document.addEventListener("contextmenu", (e) => { const ed = e.target.closest(".edit"), li = e.target.closest("#sources [data-it]"); if (!ed && !li) return; e.preventDefault();
+    let id = li && li.dataset.it; if (ed) { const k = kOf(ed.dataset.cv), r = ed.getBoundingClientRect(), it = hitTest((e.clientX - r.left) / k, (e.clientY - r.top) / k, k); if (!it) return hideCtx(); id = it.id; }
+    SEL = id; renderSources(); drawSel(); showCtx(e.clientX, e.clientY, id); });
+
+  /* ---------------- أدوات المعاينة: بيانات تجريبية، اختبار الإضافات، إيقاف مؤقت ---------------- */
+  function renderPvTools() { const d = $("#pvDemo"), p = $("#pvPause"); if (d) { d.classList.toggle("on", DEMO); d.title = DEMO ? "البيانات التجريبية ظاهرة في المعاينة فقط — اضغط لإخفائها" : "إظهار بيانات تجريبية في المعاينة (لا تظهر للمشاهدين)"; }
+    if (p) { p.classList.toggle("on", !!PERF.paused); p.textContent = PERF.paused ? "▶" : "⏸"; p.title = PERF.paused ? "تشغيل المعاينة" : "إيقاف المعاينة مؤقتاً (البث يستمر)"; } }
+  function setDemo(on) { DEMO = !!on; localStorage.setItem("b6s_demo", DEMO ? "1" : "0"); stageLocal("demo", { on: DEMO }); $$("[data-demotag]").forEach((t) => (t.hidden = !DEMO)); renderPvTools(); syncPreviewCfg(); toast(DEMO ? "🧪 البيانات التجريبية ظاهرة في المعاينة فقط — ما توصل للبث" : "تم إخفاء البيانات التجريبية"); }
+  function setPaused(on) { PERF.paused = !!on; savePerf(); renderCanvases(); syncPreviewCfg(); renderStatus(); }
+  $("#canvases").addEventListener("click", (e) => { if (e.target.closest("[data-pvresume]")) setPaused(false); });
 
   /* ---------------- المشاهد ---------------- */
   function renderScenes() { $("#scenes").innerHTML = ST.scenes.map((s, i) => `<li class="${s.id === editScene() ? "on" : ""} ${s.id === ST.program ? "prog" : ""} ${studio && s.id === PV ? "pv" : ""}" data-sc="${s.id}"><span class="ic">${i + 1}</span><span class="nm">${esc(s.name)}</span><span class="t" data-scdup="${s.id}" title="تكرار">⧉</span><span class="t" data-scren="${s.id}" title="إعادة تسمية">✎</span><span class="t" data-scdel="${s.id}" title="حذف">✕</span></li>`).join(""); }
@@ -117,7 +248,7 @@
   $$("[data-z]").forEach((b) => b.onclick = () => { const L = items(), i = L.findIndex((x) => x.id === SEL); if (i < 0) return; const j = b.dataset.z === "up" ? i + 1 : i - 1; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; touch(scene()); renderSources(); });
   $("#srcProps").onclick = () => SEL && openProps(SEL); $("#srcDel").onclick = () => delItem();
   function delItem() { if (!SEL) return; const sc = scene(), it = items().find((i) => i.id === SEL); if (!it) return; sc.items[CV] = items().filter((i) => i.id !== SEL);
-    const used = ST.scenes.some((s) => ["h", "v"].some((k) => (s.items[k] || []).some((i) => i.src === it.src))); if (!used) { const s = ST.sources[it.src]; delete ST.sources[it.src]; if (s && s.type === "plugin" && !s.settings.lid) ST.plugins.widgets = ST.plugins.widgets.filter((w) => w.id !== s.settings.wid); }
+    const used = ST.scenes.some((s) => ["h", "v"].some((k) => (s.items[k] || []).some((i) => i.src === it.src) || (DR && DR[s.id] && (DR[s.id][k] || []).some((i) => i.src === it.src)))); if (!used) { const s = ST.sources[it.src]; delete ST.sources[it.src]; if (s && s.type === "plugin" && !s.settings.lid) ST.plugins.widgets = ST.plugins.widgets.filter((w) => w.id !== s.settings.wid); }
     SEL = null; touch(sc); renderAll(); }
   /** إضافة مصدر للمشهد الحالي في اللوحة الحالية (بحجم مناسب، في المنتصف) */
   function addSource(type, name, settings, size, opts) { opts = opts || {};
@@ -246,20 +377,29 @@
   $("#btnStream").onclick = async () => { if (WEB) return toast("البث يحتاج برنامج B6O6 Studio على الويندوز"); if (!SES.sub.full && !LIVE.streaming) return toast("اشتراكك منتهي — جدّد اشتراكك في بطوط ستريم لبدء بث جديد");
     if (LIVE.streaming && !confirm("إيقاف البث؟")) return; await save(); const r = await N.stream(!LIVE.streaming); if (r && !r.ok) toast(r.error || "تعذّر البدء"); };
   $("#btnRec").onclick = async () => { if (WEB) return toast("التسجيل يحتاج برنامج B6O6 Studio"); const r = await N.record(!LIVE.recording); if (r && r.file && !LIVE.recording) toast("تم الحفظ: " + r.file); };
-  $("#btnStudio").onclick = () => { studio = !studio; PV = studio ? ST.program : null; $("#btnStudio").classList.toggle("on", studio); $("#btnTransition").hidden = !studio; renderAll(); pushStages(); };
+  $("#btnStudio").onclick = () => { if (studio && draftDirty()) { if (confirm("فيه تعديلات في المعاينة ما طبّقتها على البث.\nموافق = تطبيقها على البث الآن، إلغاء = تجاهلها")) applyDrafts(); }
+    studio = !studio; DR = studio ? cloneDrafts() : null; PV = studio ? ST.program : null; SEL = null; $("#btnStudio").classList.toggle("on", studio); $("#btnTransition").hidden = !studio; HC = hsnap(); renderAll(); pushStages(); syncPreviewCfg(); };
+  function applyDrafts() { if (!DR) return; const now = Date.now(); for (const sc of ST.scenes) if (DR[sc.id] && JSON.stringify(DR[sc.id]) !== JSON.stringify(sc.items)) { sc.items = JSON.parse(JSON.stringify(DR[sc.id])); sc.u = now; } }
   $("#btnTransition").onclick = () => doTransition();
-  function doTransition() { if (!studio || !PV) return; const prev = ST.program; goProgram(PV); PV = prev; pushStages(); renderAll(); }
+  $("#btnUndo").onclick = undo; $("#btnRedo").onclick = redo; $("#srcAlign").onclick = (e) => { if (!SEL) return toast("اختر عنصر أولاً"); const r = e.currentTarget.getBoundingClientRect(); showCtx(r.left, r.top - 330, SEL); };
+  $("#pvDemo").onclick = () => setDemo(!DEMO); $("#pvTest").onclick = () => openTests(); $("#pvPause").onclick = () => setPaused(!PERF.paused);
+  /** «تطبيق على البث»: تعديلات المعاينة (المسودة) تصير هي البث مع الانتقال المختار */
+  function doTransition() { if (!studio || !PV) return; applyDrafts(); const prev = ST.program, same = PV === prev;
+    if (same) { DR = cloneDrafts(); touch(); toast("✓ تم تطبيق التعديلات على البث"); renderAll(); return; }
+    goProgram(PV); PV = prev; DR = cloneDrafts(); pushStages(); renderAll(); }
   function renderOuts() { const L = ST.outputs; const st = (STATS && STATS.outs) || [];
     $("#outsList").innerHTML = L.length ? L.map((o) => { const p = st.find((x) => x.kind === "stream" && x.cv === o.canvas); const on = LIVE.streaming && o.on; return `<div class="out ${on ? (p && p.ok ? "ok" : "bad") : ""}"><span>${esc(PLATFORMS[o.platform] ? PLATFORMS[o.platform].name : o.name)} · ${o.canvas === "v" ? "طولي" : "عرضي"}${o.on ? "" : " (موقوف)"}</span><span class="st">${on ? (p ? `${p.fps.toFixed(0)}fps · ${p.kbps}kbps` : "يتصل…") : KEYS[o.id] ? "جاهز" : "بدون مفتاح"}</span></div>`; }).join("") : `<p class="muted small">ما أضفت منصات بث — من «الإعدادات» أضف تيك توك أو يوتيوب أو كيك أو تويتش.</p>`; }
-  function renderStatus() { const s = STATS; const el = $("#status");
-    if (!s) { el.innerHTML = WEB ? `<span>واجهة الويب — للبث والتسجيل والالتقاط شغّل برنامج <b>B6O6 Studio</b> على الويندوز</span>` : "<span>…</span>"; return; }
+  function renderStatus() { const s = STATS, el = $("#status"), P = perfEff();
+    const pv = `<span>المعاينة <b>${P.paused ? "متوقفة" : PVSTAT.fps != null ? PVSTAT.fps + " fps" : "—"}</b>${P.mode === "frames" && !P.paused ? " (من محرك البث)" : ""}</span>`;
+    const lag = PGSTAT.lagMax != null ? `<span title="أطول تأخير في معالجة أحداث الإضافات خلال آخر ثانية (قياس فعلي)">تأخير الإضافات <b class="${PGSTAT.lagMax > 60 ? "w" : ""}">${PGSTAT.lagAvg} / ${PGSTAT.lagMax} ms</b></span>` : "";
+    if (!s) { el.innerHTML = (WEB ? `<span>واجهة الويب — للبث والتسجيل والالتقاط شغّل برنامج <b>B6O6 Studio</b> على الويندوز</span>` : "<span>…</span>") + pv + lag; return; }
     const o = s.outs.filter((x) => x.kind === "stream"); const drop = s.outs.reduce((a, x) => a + x.drop, 0), fr = s.outs.reduce((a, x) => a + x.frames, 0) || 1;
-    el.innerHTML = `<span>المعالج <b>${s.cpu}%</b> (البرنامج ${s.appCpu}%)</span><span>الرام <b>${(s.ramUsed / 1024).toFixed(1)}/${(s.ramTot / 1024).toFixed(1)} GB</b></span>${s.gpu ? `<span>${esc(s.gpu)}</span>` : ""}${o.map((x) => `<span>${x.cv === "v" ? "طولي" : "عرضي"}: <b>${x.fps.toFixed(0)} fps</b> · ${x.kbps} kbps · ${esc(x.enc)} · <span class="${x.ok ? "g" : "w"}">${x.ok ? "اتصال مستقر" : "ضعف في الاتصال/الأداء"}</span></span>`).join("")}<span>إطارات مفقودة <b class="${drop / fr > .01 ? "w" : ""}">${drop} (${(100 * drop / fr).toFixed(1)}%)</b></span>`; renderOuts(); }
+    el.innerHTML = `<span>المعالج <b>${s.cpu}%</b> (البرنامج ${s.appCpu}%)</span><span>كرت الشاشة <b>${s.gpuPct != null ? s.gpuPct + "%" : "غير متاح"}</b></span><span>الرام <b>${(s.ramUsed / 1024).toFixed(1)}/${(s.ramTot / 1024).toFixed(1)} GB</b></span>${pv}${o.length ? o.map((x) => `<span>البث ${x.cv === "v" ? "الطولي" : "العرضي"}: <b>${x.fps.toFixed(0)} fps</b> · <b>${x.kbps} kbps</b> · ${esc(x.enc)} · <span class="${x.ok ? "g" : "w"}">${x.ok ? "اتصال مستقر" : "ضعف في الاتصال/الأداء"}</span></span>`).join("") : `<span>البث <b>غير شغّال</b></span>`}<span>إطارات مفقودة <b class="${drop / fr > .01 ? "w" : ""}">${drop} (${(100 * drop / fr).toFixed(1)}%)</b></span>${lag}${s.mainLag ? `<span title="تأخير استجابة البرنامج نفسه">الاستجابة <b class="${s.mainLag.max > 80 ? "w" : ""}">${s.mainLag.max} ms</b></span>` : ""}`; renderOuts(); }
 
   /* ---------------- الإعدادات ---------------- */
   $("#btnSettings").onclick = () => openSettings("out");
   async function openSettings(tab) { if (N) KEYS = await N.keys("list"); const encOpts = ["auto", ...ENC].map((k) => `<option value="${k}">${k === "auto" ? "تلقائي (الأفضل في جهازك)" : { nvenc: "NVIDIA NVENC", amf: "AMD AMF", qsv: "Intel Quick Sync", x264: "x264 (المعالج)" }[k]}</option>`).join("");
-    const tabs = [["out", "منصات البث"], ["rec", "التسجيل"], ["cv", "اللوحات (طولي/عرضي)"], ["hk", "الاختصارات"], ["obs", "الانتقال من OBS"]];
+    const tabs = [["out", "منصات البث"], ["rec", "التسجيل"], ["cv", "اللوحات (طولي/عرضي)"], ["perf", "الأداء والمعاينة"], ["hk", "الاختصارات"], ["obs", "الانتقال من OBS"]];
     modal(`<div class="mh"><h3>الإعدادات</h3><button class="ib" data-close>✕</button></div><div class="tabs" style="margin-bottom:12px">${tabs.map(([k, n]) => `<button data-st="${k}" class="${k === tab ? "on" : ""}">${n}</button>`).join("")}</div><div id="sbody"></div>`);
     $(".tabs", $("#mbox")).onclick = (e) => { const b = e.target.closest("[data-st]"); if (b) openSettings(b.dataset.st); };
     const B = $("#sbody");
@@ -277,8 +417,47 @@
     if (tab === "cv") { const C = ST.canvases; B.innerHTML = ["h", "v"].map((k) => `<div class="dock" style="padding:10px;margin-bottom:8px"><label><input type="checkbox" data-c="${k}.on" ${C[k].on ? "checked" : ""}> <b>${k === "h" ? "البث العرضي (يوتيوب، كيك، تويتش)" : "البث الطولي (تيك توك)"}</b></label><div class="grid2" style="margin-top:8px"><div class="fld"><label>العرض</label><input class="inp" type="number" data-c="${k}.w" value="${C[k].w}"></div><div class="fld"><label>الارتفاع</label><input class="inp" type="number" data-c="${k}.h" value="${C[k].h}"></div></div></div>`).join("") + `<p class="muted small">Dual Canvas: كل لوحة لها ترتيب مستقل لكل مشهد، والمصادر مشتركة (نفس الكاميرا واللعبة). فعّل اللوحتين وتظهر المعاينتين جنب بعض.</p><button class="btn" id="copyLayout">انسخ ترتيب المشهد الحالي من العرضي للطولي</button>`;
       B.onchange = (e) => { const p = (e.target.dataset.c || "").split("."); if (p.length < 2) return; C[p[0]][p[1]] = p[1] === "on" ? e.target.checked : +e.target.value; if (!C.h.on && !C.v.on) C.h.on = true; ST.u = Date.now(); ST = normState(ST); touch(); renderAll(); };
       $("#copyLayout").onclick = () => { const sc = scene(), H = ST.canvases.h, V = ST.canvases.v; sc.items.v = (sc.items.h || []).map((i) => { const full = i.w >= H.w * .95 && i.h >= H.h * .95, k = V.w / H.w; return full ? { ...i, id: uid("it"), x: 0, y: 0, w: V.w, h: V.h } : { ...i, id: uid("it"), x: Math.round(i.x * k), y: Math.round(i.y * V.h / H.h), w: Math.round(i.w * k), h: Math.round(i.h * k) }; }); ST.canvases.v.on = true; touch(sc); renderAll(); toast("تم — عدّل الترتيب الطولي بحرية"); }; }
+    if (tab === "perf") renderPerf(B);
     if (tab === "hk") renderHotkeys(B);
     if (tab === "obs") obsImport(B); }
+
+  /* ---------------- إعدادات الأداء والمعاينة ---------------- */
+  function renderPerf(B) { const P = perfEff(), o = (v, n, cur) => `<option value="${v}" ${String(cur) === String(v) ? "selected" : ""}>${n}</option>`;
+    B.innerHTML = `<div class="grid2"><div class="fld"><label>ملف الأداء</label><select class="inp" data-pf="profile">${o("auto", "تلقائي حسب الجهاز (" + PROF_AR[autoProfile()] + ")", PERF.profile)}${o("low", "الأجهزة الضعيفة", PERF.profile)}${o("balanced", "متوازن", PERF.profile)}${o("high", "الأداء العالي", PERF.profile)}</select></div>
+      <div class="fld"><label>معدل المعاينة</label><select class="inp" data-pf="fps">${o("", "حسب الملف (" + PROFILES[P.prof].fps + " FPS)", PERF.fps || "")}${o(30, "30 FPS", PERF.fps || "")}${o(60, "60 FPS", PERF.fps || "")}</select></div></div>
+      <div class="grid2"><div class="fld"><label>جودة المعاينة</label><select class="inp" data-pf="q">${o("", "حسب الملف (" + (PROFILES[P.prof].q === "low" ? "مخفّضة" : "كاملة") + ")", PERF.q || "")}${o("full", "كاملة", PERF.q || "")}${o("low", "مخفّضة — أخف على الجهاز", PERF.q || "")}</select></div>
+      <div class="fld"><label>استبعاد نافذة البرنامج من التقاط الشاشة</label><select class="inp" data-pf="exclude" ${WEB ? "disabled" : ""}>${o("auto", "تلقائي — عند وجود التقاط شاشة", PERF.exclude)}${o("on", "دائماً", PERF.exclude)}${o("off", "لا", PERF.exclude)}</select></div></div>
+      <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" data-pf="paused" ${PERF.paused ? "checked" : ""}> إيقاف المعاينة مؤقتاً لتوفير الموارد (البث والتسجيل والسابثون تستمر)</label>
+      <div class="dock" style="padding:10px;margin-top:8px"><b>الحالي:</b> ${PROF_AR[P.prof]} · ${P.mode === "live" ? "معاينة حية بكرت الشاشة داخل البرنامج" : "معاينة من محرك البث نفسه (بدون رسم ثاني)"} · ${P.fps} FPS · جودة ${P.q === "low" ? "مخفّضة" : "كاملة"}${P.paused ? " · المعاينة متوقفة" : ""}</div>
+      <p class="muted small">كل هذه الإعدادات للمعاينة فقط — جودة البث والتسجيل الفعلية ما تتغير. «الأداء العالي/المتوازن»: المعاينة ترسم مباشرة بكرت الشاشة (60 FPS على الأجهزة القادرة) والتحريك فوري. «الأجهزة الضعيفة»: المعاينة صور من محرك البث نفسه بجودة أقل بدل رسم المشهد مرتين. معدل 30/60 يحدد إطارات التقاط الكاميرا والشاشة داخل المعاينة وإطارات المعاينة من محرك البث. الاستبعاد من الالتقاط يمنع تكرار صورة البرنامج داخل نفسه (ويندوز 10 إصدار 2004 وأحدث يخفي النافذة كاملاً، والأقدم تظهر سوداء).</p>`;
+    B.onchange = (e) => { const k = e.target.dataset.pf; if (!k) return; const v = e.target.type === "checkbox" ? e.target.checked : e.target.value;
+      if (k === "profile") { PERF.profile = v; PERF.fps = null; PERF.q = null; } else if (k === "fps") PERF.fps = v ? +v : null; else if (k === "q") PERF.q = v || null; else PERF[k] = v;
+      savePerf(); syncProtect.last = undefined; syncProtect(); renderCanvases(); syncPreviewCfg(); localCfg(); renderStatus(); renderPerf(B); }; }
+
+  /* ---------------- اختبار الإضافات (داخل المعاينة فقط) ---------------- */
+  const TESTS = [["follow", "🔔 أليرت الفولو"], ["donation", "💛 أليرت الدونيشن"], ["tts", "🗣 صوت الدونيشن الذكي"], ["gift", "🎁 أليرت الهدايا"], ["likes", "👆 حركة قائمة المكبسين"], ["supporters", "🏆 تحديث قائمة الداعمين"], ["sa_add", "⏱ +1 دقيقة (سابثون تجريبي)"], ["sa_sub", "⏱ −1 دقيقة (سابثون تجريبي)"], ["shield", "🛡 حماية الدقائق الأخيرة"], ["goal", "🎯 حركة الأهداف"], ["chat", "💬 رسائل الشات"]];
+  const ALERT_EV = { follow: { type: "follow", name: "سارة" }, donation: { type: "donation", amount: 20, currency: "USD", name: "فهد", message: "تجربة دونيشن من المعاينة 💛" }, gift: { type: "gift", gift: "Lion", diamonds: 29999, count: 1, value: 29999, name: "ريم" } };
+  const pend = new Map();
+  function hubReq(m, match, ms) { return new Promise((res) => { if (!WS || WS.readyState !== 1) return res(null); const rid = uid("rq"); const t = setTimeout(() => { pend.delete(rid); res(null); }, ms || 4000); pend.set(rid, { match, done: (x) => { clearTimeout(t); pend.delete(rid); res(x); } }); WS.send(JSON.stringify({ ...m, rid })); }); }
+  function openTests() { setSound(true);
+    modal(`<div class="mh"><h3>اختبار الإضافات</h3><button class="ib" data-close>✕</button></div><p class="muted small">كل الاختبارات تظهر داخل المعاينة فقط — ما توصل للمشاهدين ولا تنحسب في الدعم أو الإحصائيات أو السابثون الحقيقي.</p>
+      <div class="tgrid">${TESTS.map(([k, n]) => `<button class="btn" data-test="${k}">${n}</button>`).join("")}</div>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="pvSound" ${PVSOUND ? "checked" : ""}> تشغيل أصوات الاختبار في سماعاتك (ما تدخل البث)</label><div id="testLog" class="tlog"></div>`, "wide");
+    const mb = $("#mbox"); mb.onclick = (e) => { if (e.target.closest("[data-close]")) { setSound(false); closeModal(); return; } const b = e.target.closest("[data-test]"); if (b) runTest(b.dataset.test, b); };
+    mb.onchange = (e) => { if (e.target.id === "pvSound") setSound(e.target.checked); }; }
+  function setSound(on) { PVSOUND = !!on; stageLocal("sound", { on: PVSOUND }); }
+  function tlog(m, bad) { const l = $("#testLog"); if (!l) return toast(m); const d = document.createElement("div"); d.className = bad ? "w" : ""; d.textContent = m; l.prepend(d); }
+  async function runTest(k, btn) { if (!DEMO && !["tts"].includes(k)) tlog("ملاحظة: البيانات التجريبية مخفية — الاختبار يظهر مع بياناتك الحقيقية في المعاينة فقط");
+    const n = (TESTS.find((x) => x[0] === k) || [])[1] || k; if (btn) { btn.disabled = true; setTimeout(() => (btn.disabled = false), 1200); }
+    if (k === "tts") { const r = await hubReq({ t: "clock-op", target: "tts", op: "test", vars: { name: "نورة", amount: 20, currency: "USD", message: "تجربة من بطوط ستوديو" } }, (m) => m.t === "ttspv" && /^tst_/.test(m.id || ""), 15000);
+      if (!r) return tlog("صوت الدونيشن الذكي: ما وصل رد من الخادم (تأكد من الاتصال)", 1); if (!r.ok) return tlog("صوت الدونيشن الذكي: " + (r.error || "تعذّر التوليد") + (r.blocked ? " — " + (r.reason || "") : ""), 1);
+      try { const a = new Audio(r.url); a.volume = .9; await a.play(); tlog("🗣 تم تشغيل صوت الدونيشن في سماعاتك فقط: «" + (r.text || "") + "»"); } catch (e) { tlog("تعذّر تشغيل الصوت: " + e.message, 1); } return; }
+    stageLocal("test", { kind: k });
+    if (ALERT_EV[k]) { const r = await hubReq({ t: "studio-sim", ev: ALERT_EV[k] }, (m) => m.t === "studio-alert");
+      if (!r) tlog(n + ": ظهر على القوائم — الأليرت نفسه يحتاج اتصال بالخادم", 1);
+      else if (!r.items || !r.items.length) tlog(n + ": ما فيه أليرت مفعّل لهذا النوع في حسابك — فعّله من المنصة (الأليرتات) وجرّب مرة ثانية", 1);
+      else { stageLocal("alert", { items: r.items }); tlog("✓ " + n + " ظهر في المعاينة"); } return; }
+    tlog("✓ " + n); }
 
   /* ---------------- الاختصارات ---------------- */
   const HK_ACTS = () => [["stream", "بدء/إيقاف البث"], ["record", "بدء/إيقاف التسجيل"], ["transition", "انتقال (وضع الاستوديو)"], ["muteMic", "كتم/تشغيل المايك"], ["sa_add1", "السابثون +1 دقيقة"], ["sa_add5", "السابثون +5 دقائق"], ["sa_sub1", "السابثون −1 دقيقة"], ["sa_pause", "إيقاف/استكمال السابثون"], ["sa_shield", "تشغيل/إيقاف حماية الدقائق الأخيرة"], ...ST.scenes.slice(0, 9).map((s, i) => ["scene:" + s.id, "المشهد " + (i + 1) + ": " + s.name])];
@@ -332,7 +511,7 @@
     WS.onopen = () => WS.send(JSON.stringify({ t: "join", room: SES.room, key: SES.key, b: 1 }));
     WS.onmessage = (m) => { let x; try { x = JSON.parse(m.data); } catch (e) { return; } for (const y of x.t === "batch" && Array.isArray(x.ms) ? x.ms : [x]) onHub(y); };
     WS.onclose = () => setTimeout(connectHub, 4000); }
-  function onHub(m) { if (m.t === "snapshot" || m.t === "clock") { if (m.C) SA = m.C.subathon; if (m.now) skew = m.now - Date.now(); if (m.t === "snapshot") SAlogs = (m.logs || []).slice(-30).reverse(); else if (m.logs && m.logs.length) SAlogs = [...m.logs.slice().reverse(), ...SAlogs].slice(0, 30); renderSA(); } }
+  function onHub(m) { for (const [, p] of pend) if (p.match(m)) { p.done(m); break; } if (m.t === "snapshot" || m.t === "clock") { if (m.C) SA = m.C.subathon; if (m.now) skew = m.now - Date.now(); if (m.t === "snapshot") SAlogs = (m.logs || []).slice(-30).reverse(); else if (m.logs && m.logs.length) SAlogs = [...m.logs.slice().reverse(), ...SAlogs].slice(0, 30); renderSA(); } }
   const saRem = () => { if (!SA) return 0; const now = Date.now() + skew; return SA.status === "running" && SA.endsAt ? Math.max(0, SA.endsAt - now) : Math.max(0, +SA.remainingMs || 0); };
   const hms = (ms) => { const s = Math.floor(ms / 1000); return String(Math.floor(s / 3600)).padStart(2, "0") + ":" + String(Math.floor(s / 60) % 60).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); };
   const saOp = (op, ex) => WS && WS.readyState === 1 && WS.send(JSON.stringify({ t: "clock-op", target: "subathon", op, source: "manual", ...(ex || {}) }));
@@ -361,7 +540,7 @@
     const sc = scene(ST.program); if (!(sc.items[CV] || []).length) push("w", `المشهد «${esc(sc.name)}» فاضي — جرّب «مشاهد جاهزة» ✦.`);
     if (!ST.outputs.length) push("w", "ما أضفت منصة بث — من الإعدادات ← منصات البث."); else for (const o of ST.outputs) if (!KEYS[o.id] && N) push("w", `${esc(o.name)}: بدون مفتاح بث.`);
     $("#rt_ai").innerHTML = `<div class="ai"><p class="muted small">فحص فعلي لجهازك وبثك الحين — ما يغيّر أي إعداد بدون موافقتك.</p>${out.join("")}<button class="btn" id="aiRe">إعادة الفحص</button></div>`; $("#aiRe").onclick = renderAI; }
-  function checkBlack() { const c = $(`canvas[data-cv="${CV}"][data-role="program"]`); if (!c || !c.width) return ""; const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let s = 0, n = 0; for (let i = 0; i < d.length; i += 4 * 97) { s += d[i] + d[i + 1] + d[i + 2]; n++; } return s / (n * 3) < 4 && (scene(ST.program).items[CV] || []).length ? "صورة البث سوداء بالكامل — غالباً اللعبة بوضع ملء الشاشة الحصري أو مصدر الالتقاط مقفل. غيّر اللعبة إلى Borderless." : ""; }
+  function checkBlack() { const c = $(`canvas[data-cv="${CV}"][data-src="program"]`); if (!c || !c.width) return ""; const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let s = 0, n = 0; for (let i = 0; i < d.length; i += 4 * 97) { s += d[i] + d[i + 1] + d[i + 2]; n++; } return s / (n * 3) < 4 && (scene(ST.program).items[CV] || []).length ? "صورة البث سوداء بالكامل — غالباً اللعبة بوضع ملء الشاشة الحصري أو مصدر الالتقاط مقفل. غيّر اللعبة إلى Borderless." : ""; }
 
   /* ---------------- عرض كامل ---------------- */
   function renderAll() { renderScenes(); renderSources(); renderCanvases(); renderMixer(); renderOuts(); renderLiveButtons(); $("#trType").value = ST.transition.type; $("#trMs").value = ST.transition.ms;
@@ -379,12 +558,16 @@
     const r = await api("/api/studio/session").catch(() => null); if (!r || r.status === 401) return showLogin(); SES = await r.json();
     const p = await (await api("/api/studio/profile")).json(); REV = p.rev || 0; ST = normState(p.data); const first = !p.rev;
     $("#userName").textContent = SES.user.name || SES.user.email; const sc = $("#subChip"); sc.textContent = SES.sub.full ? (SES.sub.daysLeft != null ? `${SES.sub.label} · باقي ${SES.sub.daysLeft} يوم` : SES.sub.label) : SES.sub.label + " — جدّد للبث"; sc.classList.toggle("bad", !SES.sub.full);
-    if (N) { const inf = await N.info(); ENC = inf.encoders || ENC; LIVE = inf.live || LIVE; $("#ver").textContent = "v" + inf.version; KEYS = await N.keys("list"); regHotkeys(); }
+    if (N) { const inf = await N.info(); ENC = inf.encoders || ENC; if (inf.cores) DEV = { cores: inf.cores, memGB: inf.memGB || DEV.memGB }; LIVE = inf.live || LIVE; $("#ver").textContent = "v" + inf.version; KEYS = await N.keys("list"); regHotkeys(); }
     else { $("#ver").textContent = "web"; const b = $("#webBanner"); b.hidden = false; b.innerHTML = "هذه واجهة <b>بطوط ستوديو</b> في المتصفح: تقدر ترتب المشاهد والإضافات وتتزامن مع حسابك. البث والتسجيل والتقاط الشاشة والكاميرا تشتغل داخل برنامج B6O6 Studio على الويندوز."; }
     document.body.classList.toggle("simple", localStorage.getItem("b6s_simple") === "1"); $("#btnMode").textContent = document.body.classList.contains("simple") ? "مبتدئ" : "احترافي";
-    $("#boot").hidden = true; $("#app").hidden = false; applyLang(); renderAll(); pushStages(); connectHub(); renderSA(); renderStatus(); setInterval(pull, 20000);
+    HC = hsnap(); $("#boot").hidden = true; $("#app").hidden = false; applyLang(); renderAll(); pushStages(); renderHist(); connectHub(); renderSA(); renderStatus(); setInterval(pull, 20000);
     if (first) { dirty = true; save(); setTimeout(() => $("#readyScenes").click(), 600); }
   }
-  window.B6Studio = { get state() { return ST; }, set state(v) { ST = normState(v); dirty = true; renderAll(); pushStages(); }, addSource, openLib, openSettings, save, renderAll, selectScene, get sel() { return SEL; }, set sel(v) { SEL = v; renderAll(); }, get rev() { return REV; } };
+  window.B6Studio = { get state() { return ST; }, set state(v) { ST = normState(v); dirty = true; renderAll(); pushStages(); }, addSource, openLib, openSettings, save, renderAll, selectScene, get sel() { return SEL; }, set sel(v) { SEL = v; renderAll(); }, get rev() { return REV; },
+    undo, redo, itemCmd, setDemo, get demo() { return DEMO; }, setPaused, openTests, runTest, get perf() { return perfEff(); }, set perfCfg(v) { PERF = { ...PERF, ...v }; savePerf(); renderCanvases(); syncPreviewCfg(); }, get bounds() { return BNDS; }, vis: (id) => { const it = items().find((i) => i.id === id); return it ? vis(it) : null; },
+    get studio() { return studio; }, get drafts() { return DR; }, items: () => items(), get hist() { return { undo: HU.length, redo: HR.length }; },
+    dragTick: (dx) => { const it = items().find((i) => i.id === SEL) || items()[items().length - 1]; if (!it) return; it.x += dx; if (perfEff().mode === "legacy") { const d = { state: clean(), overlayToken: SES && SES.overlayToken, program: ST.program }; for (const cv of cvOn()) stageSend(cv, "program", "state", d); } else liveXf(it); drawSel(); },
+    probe, metrics: () => ({ uiFps: UIFPS, pv: PVSTAT, pg: PGSTAT, stats: STATS, live: LIVE, mode: perfEff().mode }) };
   boot();
 })();

@@ -2,7 +2,13 @@
    ومسرح «المضيف الصوتي» يجمع الأصوات (مايك، صوت الكمبيوتر، الفيديوهات، إضافات بطوط ستريم) في مكسر واحد. */
 (function () {
   const Q = new URLSearchParams(location.search);
-  const CV = Q.get("canvas") === "v" ? "v" : "h", ROLE = Q.get("role") || "program", AUDIO_HOST = Q.get("audio") === "1";
+  const CV = Q.get("canvas") === "v" ? "v" : "h", ROLE = Q.get("role") || "program", AUDIO_HOST = Q.get("audio") === "1", EDIT = Q.get("edit") === "1";
+  // محرك البث الفعلي (المسرح خارج الشاشة الذي يُرمَّز ويُبث) لا يقبل بيانات تجريبية ولا اختبارات أبداً
+  const OUTPUT = !!window.b6stage && ROLE === "program";
+  // معاينة حية داخل نافذة البرنامج نفسها (نفس الأصل): مسموح لها بالتقاط الكاميرا/الشاشة بجودة المعاينة
+  const HOST = (() => { try { return window.parent !== window && !!window.parent.b6native; } catch (e) { return false; } })();
+  const CAN_CAPTURE = !!window.b6stage || HOST;
+  let DEMO = Q.get("demo") === "1" && !OUTPUT, PVQ = { fps: 60, maxW: 3840 }, PV_SOUND = false;
   const $stage = document.getElementById("stage"), $hidden = document.getElementById("hidden");
   const bridge = window.b6stage || {
     send: (t, d) => { try { parent.postMessage({ b6stage: 1, canvas: CV, role: ROLE, t, d }, "*"); } catch (e) {} },
@@ -13,15 +19,17 @@
 
   /* ---------------- الوسائط (كاميرا/شاشة/نافذة) — بث واحد لكل مصدر مهما تكرر ---------------- */
   function streamFor(src) {
-    const s = src.settings || {}, key = src.type + ":" + (s.deviceId || s.sourceId || "") + ":" + (s.res || "");
+    const s = src.settings || {}, key = src.type + ":" + (s.deviceId || s.sourceId || "") + ":" + (s.res || "") + (HOST ? ":" + PVQ.maxW + "@" + PVQ.fps : "");
     if (streams.has(key)) return streams.get(key);
     let p;
-    if (!window.b6stage) p = Promise.reject(new Error("يحتاج برنامج B6O6 Studio")); // في المتصفح: لا نطلب كاميرا/شاشة (معاينة فقط)
-    else if (src.type === "camera") { const [w, h] = String(s.res || "1920x1080").split("x").map(Number);
-      p = navigator.mediaDevices.getUserMedia({ audio: false, video: { deviceId: s.deviceId ? { exact: s.deviceId } : undefined, width: { ideal: w || 1920 }, height: { ideal: h || 1080 }, frameRate: { ideal: +s.fps || 30 } } }); }
+    // المعاينة الحية داخل البرنامج تلتقط بحدود «جودة المعاينة» — البث الفعلي يلتقط بالجودة الكاملة دائماً
+    const capW = HOST ? PVQ.maxW : 3840, capF = HOST ? PVQ.fps : 120;
+    if (!CAN_CAPTURE) p = Promise.reject(new Error("يحتاج برنامج B6O6 Studio")); // في المتصفح: لا نطلب كاميرا/شاشة (معاينة فقط)
+    else if (src.type === "camera") { const [w, h] = String(s.res || "1920x1080").split("x").map(Number); const kw = Math.min(1, capW / (w || 1920));
+      p = navigator.mediaDevices.getUserMedia({ audio: false, video: { deviceId: s.deviceId ? { exact: s.deviceId } : undefined, width: { ideal: Math.round((w || 1920) * kw) }, height: { ideal: Math.round((h || 1080) * kw) }, frameRate: { ideal: Math.min(+s.fps || 30, capF) } } }); }
     else if (src.type === "display" || src.type === "window" || src.type === "game") {
       if (!s.sourceId) p = Promise.reject(new Error("no source"));
-      else p = navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: "desktop", chromeMediaSourceId: s.sourceId, maxWidth: 3840, maxHeight: 2160, maxFrameRate: +s.fps || 60 } } });
+      else p = navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: "desktop", chromeMediaSourceId: s.sourceId, maxWidth: Math.min(3840, capW), maxHeight: capW >= 3840 ? 2160 : capW, maxFrameRate: Math.min(+s.fps || 60, capF) } } });
     } else p = Promise.reject(new Error("type"));
     p = p.catch((e) => { streams.delete(key); bridge.send("srcerr", { id: src.id, err: String(e && e.message || e) }); throw e; });
     streams.set(key, p); return p;
@@ -42,7 +50,7 @@
     else if (t === "browser" || t === "plugin") {
       el = document.createElement("iframe"); el.className = "frame"; el.setAttribute("allow", "autoplay"); el.setAttribute("scrolling", "no");
       el.src = src.type === "plugin" ? pluginUrl(src) : s.url || "about:blank";
-      el.addEventListener("load", () => hookFrame(el, src, it));
+      el.addEventListener("load", () => { hookFrame(el, src, it); frameReady(el, it.id); });
     } else el = placeholder(src);
     return el;
   }
@@ -80,7 +88,7 @@
     for (const [id, rec] of itemEls) if (!live.has(id)) { rec.box.remove(); itemEls.delete(id); dropItemAudio(id); }
     for (const [id, e] of sceneEls) if (!S.scenes.some((x) => x.id === id)) { e.remove(); sceneEls.delete(id); }
     for (const [id, e] of sceneEls) if (!transitioning) e.style.display = id === program ? "" : "none";
-    syncGlobalAudio(); syncPlayback(); syncOwners();
+    syncGlobalAudio(); syncPlayback(); syncOwners(); applyFit(); if (EDIT) boundsSoon();
   }
   let transitioning = false;
   function setProgram(id, tr) { if (!sceneEls.has(id) || id === program) { program = id; render(); return; }
@@ -158,7 +166,7 @@
     w.document.querySelectorAll("audio,video").forEach((el) => routeEl(el, it.id, src));
   }
   function routeEl(el, itemId, src) {
-    if (!AUDIO_HOST) { el.muted = true; return; } if (!acOk) { audioInit().then(() => routeEl(el, itemId, src)); return; }
+    if (!AUDIO_HOST) { el.muted = !(PV_SOUND && !OUTPUT); return; } if (!acOk) { audioInit().then(() => routeEl(el, itemId, src)); return; }
     let r = elRoutes.get(el); if (!r) { try { const n = AC.createMediaElementSource(el), g = AC.createGain(); n.connect(g); g.connect(chan(src.id, src.name).input); r = { g, item: itemId }; elRoutes.set(el, r); } catch (e) { return; } }
     r.g.gain.value = owners.has(itemId) ? 1 : 0;
     (itemAudio.get(itemId) || itemAudio.set(itemId, new Set()).get(itemId)).add(r);
@@ -177,12 +185,80 @@
     bridge.send("meters", out); }
 
   /* ---------------- أوامر البرنامج ---------------- */
+  /* ---------------- تعديل سريع أثناء السحب (بدون إعادة بناء المشهد) ---------------- */
+  function findItem(id) { for (const sc of S.scenes) for (const k of ["h", "v"]) { const L = sc.items[k] || []; const i = L.findIndex((x) => x.id === id); if (i >= 0) return { L, i, k }; } return null; }
+  function patchItem(p) { if (!p || !p.id) return; const f = findItem(p.id); if (!f) return; const it = Object.assign(f.L[f.i], p); if (p.crop) it.crop = { ...it.crop, ...p.crop };
+    const rec = itemEls.get(p.id); if (rec && f.k === CV) { const src = S.sources[it.src]; if (src) layoutItem(rec.box, rec.inner, it, src); }
+    if (EDIT && (p.w !== undefined || p.h !== undefined || p.crop || p.rot !== undefined)) { const o = rec && rec.last; const key = [it.w, it.h, it.rot, it.crop.l, it.crop.t, it.crop.r, it.crop.b].join(); if (rec) rec.last = key; if (!o || o !== key) boundsSoon(); } }
+
+  /* ---------------- حدود المحتوى المرئي (لمربع التحديد الدقيق) ---------------- */
+  // تُقاس فقط في المسرح القابل للتحرير: اتحاد العناصر المرسومة فعلاً داخل الإضافة/المتصفح (والصورة المحتواة) — المساحات الشفافة لا تُحسب.
+  // النص يبقى بحجم صندوقه (مثل OBS) لأن تكبيره يغيّر الصندوق لا حجم الخط.
+  let BND = {}, bT = 0, bLast = 0, DIRTY = new Set(), dT = 0;
+  function boundsSoon() { if (!EDIT || bT) return; const wait = Math.max(120, 400 - (Date.now() - bLast)); bT = setTimeout(() => { bT = 0; bLast = Date.now(); measureAll(); }, wait); }
+  // تغيّر محتوى إضافة واحدة (صف جديد في القائمة…): نقيسها هي فقط، بحد أقصى مرة كل ثانية
+  function boundsDirty(id) { if (!EDIT) return; DIRTY.add(id); if (dT) return; dT = setTimeout(() => { dT = 0; const ids = [...DIRTY]; DIRTY.clear(); measureAll(ids); }, 1000); }
+  function leafBox(doc, vw, vh) { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, n = 0, seen = 0; const W = doc.defaultView;
+    const all = doc.body ? doc.body.getElementsByTagName("*") : [];
+    for (let i = 0; i < all.length && seen < 1500; i++) { const e = all[i]; if (e.children.length && !/^(IMG|SVG|CANVAS|VIDEO)$/i.test(e.tagName)) continue; seen++;
+      const q = e.getBoundingClientRect(); if (q.width < 1 || q.height < 1 || q.right <= 0 || q.bottom <= 0 || q.left >= vw || q.top >= vh) continue;
+      if (n && q.left >= x0 && q.top >= y0 && q.right <= x1 && q.bottom <= y1) continue; // داخل الحدود الحالية: لا حاجة لفحص الأنماط
+      const cs = W.getComputedStyle(e); if (cs.visibility === "hidden" || +cs.opacity === 0) continue;
+      x0 = Math.min(x0, q.left); y0 = Math.min(y0, q.top); x1 = Math.max(x1, q.right); y1 = Math.max(y1, q.bottom); n++; }
+    return n ? [Math.max(0, x0) / vw, Math.max(0, y0) / vh, Math.min(vw, x1) / vw, Math.min(vh, y1) / vh] : null; }
+  function measure(rec, it) { const el = rec.inner.firstChild; if (!el) return null; let f = null;
+    if (el.tagName === "IFRAME") { try { const d = el.contentDocument; if (!d || !d.body) return null; f = leafBox(d, +el.dataset.bw || d.defaultView.innerWidth, +el.dataset.bh || d.defaultView.innerHeight); } catch (e) { return null; } }
+    else if (el.tagName === "IMG" && it.fit === "contain" && el.naturalWidth) { const r = fitRect(el.naturalWidth, el.naturalHeight, 1000, 1000, "contain"); f = [r.x / 1000, r.y / 1000, (r.x + r.w) / 1000, (r.y + r.h) / 1000]; }
+    if (!f) return null; const c = it.crop, cw = Math.max(.1, 1 - c.l - c.r), ch = Math.max(.1, 1 - c.t - c.b), cl = (v) => Math.max(0, Math.min(1, v));
+    const u = [cl((f[0] - c.l) / cw), cl((f[1] - c.t) / ch), cl((f[2] - c.l) / cw), cl((f[3] - c.t) / ch)]; if (u[2] - u[0] < .005 || u[3] - u[1] < .005) return null;
+    return u.map((v) => Math.round(v * 1000) / 1000); }
+  const fitRect = (nw, nh, W, H, m) => B6S.fitRect(nw, nh, W, H, m);
+  function measureAll(only) { if (!EDIT) return; const out = {}, sc = S.scenes.find((x) => x.id === program); let ch = false;
+    for (const it of (sc && sc.items[CV]) || []) { const rec = itemEls.get(it.id); if (!rec) continue; if (only && !only.includes(it.id) && BND[it.id]) { out[it.id] = BND[it.id]; continue; } const u = measure(rec, it) || [0, 0, 1, 1];
+      const p = BND[it.id]; if (!p || u.some((v, i) => Math.abs(v - p[i]) > .002)) ch = true; out[it.id] = u; }
+    if (ch || Object.keys(out).length !== Object.keys(BND).length) { BND = out; bridge.send("bounds", out); } }
+  if (EDIT) setInterval(measureAll, 4000); // احتياط للحركات التي لا تغيّر عناصر الصفحة
+  function frameReady(f, itemId) { if (EDIT) { try { const d = f.contentDocument; new MutationObserver(() => boundsDirty(itemId)).observe(d.body || d.documentElement, { childList: true, subtree: true }); } catch (e) {} boundsSoon(); setTimeout(boundsSoon, 1500); }
+    if (!OUTPUT) hookDemo(f); }
+
+  /* ---------------- المعاينة التجريبية واختبار الإضافات (المعاينة فقط) ---------------- */
+  const hooks = () => { const L = []; for (const [, rec] of itemEls) { const f = rec.inner.firstChild; if (f && f.tagName === "IFRAME") { try { const h = f.contentWindow.__b6ov; if (h) L.push(h); } catch (e) {} } } return L; };
+  function hookDemo(f, tries) { if (OUTPUT || !window.B6Demo) return; let h; try { h = f.contentWindow.__b6ov; } catch (e) { return; }
+    if (!h) { if ((tries || 0) < 40) setTimeout(() => hookDemo(f, (tries || 0) + 1), 200); return; }
+    h.after = (m) => window.B6Demo.after(h, m); if (DEMO) { window.B6Demo.fill(h); setTimeout(() => DEMO && window.B6Demo.fill(h), 1500); } }
+  function setDemo(on) { if (OUTPUT) return; on = !!on; if (on === DEMO) return; DEMO = on;
+    for (const [, rec] of itemEls) { const f = rec.inner.firstChild; if (!f || f.tagName !== "IFRAME") continue; if (on) hookDemo(f); else { try { if (f.contentWindow.__b6ov && f.contentWindow.__b6ov.__demo) f.src = f.src; } catch (e) {} } } }
+  function setPvq(q) { if (!HOST || !q) return; const n = { fps: Math.max(10, Math.min(60, +q.fps || 60)), maxW: Math.max(320, Math.min(3840, +q.maxW || 3840)) }; if (n.fps === PVQ.fps && n.maxW === PVQ.maxW) return; PVQ = n;
+    for (const [id, rec] of itemEls) { const v = rec.inner.firstChild; if (v && v.tagName === "VIDEO" && v.srcObject) { rec.box.remove(); itemEls.delete(id); } }
+    for (const [, p] of streams) p.then((ms) => ms.getTracks().forEach((t) => t.stop())).catch(() => {}); streams.clear(); render(); }
+
+  /* ---------------- حارس الحجم: لو صغّر النظام نافذة المسرح عن حجم اللوحة نحافظ على النسبة بدل التمدد ---------------- */
+  let FITK = 1;
+  function applyFit() { if (!window.b6stage) return; const W = S.canvases[CV].w, H = S.canvases[CV].h, iw = window.innerWidth, ih = window.innerHeight; if (!iw || !ih) return;
+    const k = iw + 1 < W || ih + 1 < H ? Math.min(iw / W, ih / H) : 1; if (Math.abs(k - FITK) < .0005) return; FITK = k;
+    $stage.style.transformOrigin = "0 0"; $stage.style.transform = k < 1 ? `scale(${k})` : ""; bridge.send("fit", { k, vw: iw, vh: ih, w: W, h: H }); }
+  window.addEventListener("resize", applyFit);
+
+  /* ---------------- قياس الأداء الحقيقي: إطارات الرسم وتأخير معالجة الإضافات ---------------- */
+  if (OUTPUT || EDIT || ROLE === "preview") { let fr = 0, lagMax = 0, lagSum = 0, lagN = 0, last = performance.now();
+    const raf = () => { fr++; requestAnimationFrame(raf); }; requestAnimationFrame(raf);
+    setInterval(() => { const now = performance.now(), lag = Math.max(0, now - last - 50); last = now; lagSum += lag; lagN++; if (lag > lagMax) lagMax = lag; }, 50);
+    setInterval(() => { bridge.send("perf", { fps: fr, lagMax: Math.round(lagMax), lagAvg: Math.round(lagSum / Math.max(1, lagN)), items: itemEls.size }); fr = 0; lagMax = 0; lagSum = 0; lagN = 0; }, 1000); }
+
   bridge.on((t, d) => {
     if (t === "state") { S = B6S.normState(d.state); S.overlayToken = d.overlayToken || S.overlayToken; if (program == null || !S.scenes.some((x) => x.id === program)) program = d.program || S.program; render(); }
     else if (t === "program") setProgram(d.id, d.transition);
     else if (t === "audio") { S.audio = d; for (const id of Object.keys(d)) applyChan(id); applyMaster(); }
+    else if (t === "xf") { (Array.isArray(d) ? d : [d]).forEach(patchItem); }
+    else if (t === "demo") setDemo(d && d.on);
+    else if (t === "test") { if (!OUTPUT) for (const h of hooks()) window.B6Demo.test(h, d && d.kind); }
+    else if (t === "alert") { if (!OUTPUT && d && Array.isArray(d.items) && d.items.length) for (const h of hooks()) h.feed({ t: "alert", items: d.items }); }
+    else if (t === "pvcfg") setPvq(d);
+    else if (t === "sound") { if (!OUTPUT) { PV_SOUND = !!(d && d.on); for (const [, rec] of itemEls) { const f = rec.inner.firstChild; if (f && f.tagName === "IFRAME") { try { f.contentDocument.querySelectorAll("audio,video").forEach((e) => { e.muted = !PV_SOUND; }); } catch (e) {} } } } }
+    else if (t === "measure") measureAll();
+    else if (t === "probe") requestAnimationFrame(() => requestAnimationFrame(() => bridge.send("probe", { id: d && d.id })));
     else if (t === "reloadSource") { for (const [, rec] of itemEls) if (rec.src === d.id) { const f = rec.inner.firstChild; if (f && f.tagName === "IFRAME") f.src = f.src; } }
   });
-  window.B6Stage = { get state() { return S; }, get program() { return program; }, setProgram, render, chans, owners: () => owners, audioCtx: () => AC };
+  window.B6Stage = { get state() { return S; }, get program() { return program; }, setProgram, render, chans, owners: () => owners, audioCtx: () => AC, get bounds() { return BND; }, get demo() { return DEMO; }, output: OUTPUT, measureAll };
   bridge.send("ready", { canvas: CV, role: ROLE, audio: AUDIO_HOST });
 })();

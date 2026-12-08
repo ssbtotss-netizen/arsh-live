@@ -2,7 +2,7 @@
 // رابط OBS / TikTok LIVE Studio: خلفية شفافة، تحديث لحظي من الخادم (أحداث + وقت السبثون/المؤقتات + تعديلات الاستوديو)
 import { Suspense, use, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
-import { CANVASES, canvasOf, topsOnEvent, TYPES, View, deliver, migrateWidget, applyEvent, emptyData, newClockState, newWidget, aboxSetDefs, emptyDonations, applyDonation, chatPush, audNotify, l7DemoAvatar } from "@/lib/core";
+import { CANVASES, canvasOf, topsOnEvent, TYPES, View, deliver, migrateWidget, applyEvent, emptyData, newClockState, newWidget, aboxSetDefs, emptyDonations, applyDonation, chatPush, audNotify, l7DemoAvatar, latestOnEvent } from "@/lib/core";
 
 export default function Page({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params);
@@ -82,8 +82,8 @@ function Overlay({ token }: { token: string }) {
       ws.onopen = () => { n = 0; lastMsg = Date.now(); stopPoll(); ws!.send(JSON.stringify({ t: "join", room: token, b: 1 })); (View as any).ttsSend = (x: any) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(x)); }; setTimeout(() => (View as any).ttsClaim?.(), 1500); };
       ws.onmessage = e => { let m: any; try { m = JSON.parse(e.data); } catch { return; }
         // دفعة أحداث من الخادم: كل رسالة تُعالج على حدة (خطأ في واحدة لا يوقف البقية)
-        if (m && m.t === "batch" && Array.isArray(m.ms)) { lastMsg = Date.now(); for (const x of m.ms) { try { onMsg(x); } catch {} } return; }
-        try { onMsg(m); } catch {} };
+        if (m && m.t === "batch" && Array.isArray(m.ms)) { lastMsg = Date.now(); for (const x of m.ms) { try { onMsg(x); } catch {} try { (window as any).__b6ov?.after?.(x); } catch {} } return; }
+        try { onMsg(m); } catch {} try { (window as any).__b6ov?.after?.(m); } catch {} };
       ws.onclose = () => { if (closed) return; if (++n >= 3) startPoll(); retry = setTimeout(connect, Math.min(15000, 1000 * n)); }; // يعيد الاتصال ويستلم لقطة كاملة بلا تكرار
     }
     const hb = setInterval(() => {
@@ -108,6 +108,17 @@ function Overlay({ token }: { token: string }) {
       layout(); connect();
     });
     // مطابقة دورية مع قاعدة البيانات كل 60 ث حتى مع WebSocket: نفس المبلغ في اللوحة وكل مصادر البث
+    // بطوط ستوديو (studio=1): خطاف للمعاينة فقط — بيانات تجريبية واختبار الإضافات داخل هذه الصفحة وحدها.
+    // لا يُرسل شيء للخادم (لا ack ولا أحداث) ولا يُحتسب في الدعم أو الإحصائيات أو السابثون الحقيقي.
+    if (q.get("studio") === "1") (window as any).__b6ov = {
+      st, redraw: () => deliver(views.values(), { t: "snapshot" }, src()),
+      feed: (m: any) => { try {
+        if (m && m.t === "event" && m.ev) { const ev = m.ev; try { chatPush(st.CHAT, ev); } catch {}
+          if (DON.has(ev.type)) applyDonation(st.DN, ev); else { if (ev.type === "gift" && ev.big === undefined) ev.big = ev.value >= big; applyEvent(st.D, st.H, ev); st.C.tops = st.C.tops || {}; topsOnEvent(st.C.tops, ev, Date.now(), 180); }
+          try { st.C.latest = st.C.latest || {}; latestOnEvent(st.C.latest, ev, Date.now()); } catch {} }
+        else if (m && m.t === "clock" && m.C) st.C = m.C;
+        deliver(views.values(), m, src()); } catch {} },
+    };
     const recon = setInterval(() => { if (!pollT) poll(); }, 60_000);
     const tick = setInterval(() => { for (const v of views.values()) if (TYPES[v.w.type]?.tick) v.refresh(src()); }, 250);
     addEventListener("resize", layout);

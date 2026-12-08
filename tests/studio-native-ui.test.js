@@ -1,0 +1,35 @@
+// B6O6 STUDIO — الواجهة داخل البرنامج (window.b6native محاكى): أوضاع المعاينة، طلب الصور من محرك البث فقط عند الحاجة، منع التقاط النافذة لنفسها
+const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const B = process.env.STUDIO_URL || 'http://127.0.0.1:8790';
+(async () => { let okN = 0, badN = 0; const ok = (c, m) => { c ? okN++ : badN++; console.log((c ? 'PASS ' : 'FAIL ') + m) };
+  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+  const p = await b.newPage({ viewport: { width: 1600, height: 960 } }); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
+  await p.addInitScript(() => { const subs = {}; window.__calls = []; const rec = (n) => (...a) => { window.__calls.push([n, JSON.parse(JSON.stringify(a))]); return Promise.resolve(n === 'info' ? { version: '0.1.99', encoders: ['nvenc', 'x264'], cores: 12, memGB: 16, live: { streaming: false, recording: false } } : n === 'keys' ? {} : n === 'sources' ? [{ id: 'screen:0:0', name: 'Screen 1', kind: 'screen' }] : { ok: true }); };
+    window.b6native = { isStudio: true, on: (ch, f) => { (subs[ch] = subs[ch] || []).push(f); }, emit: (ch, d) => (subs[ch] || []).forEach(f => f(d)) };
+    for (const n of ['info', 'config', 'stage', 'studioMode', 'sources', 'pickFile', 'pickDir', 'keys', 'stream', 'record', 'openRec', 'hotkeys', 'obs', 'update', 'previewCfg', 'protect']) window.b6native[n] = rec(n); });
+  await p.goto(B + '/studio/app.html'); await p.waitForSelector('#app:not([hidden])', { timeout: 10000 }); await p.waitForTimeout(1200); await p.evaluate(() => document.querySelector('#modal').hidden = true);
+  const calls = (n) => p.evaluate((n) => __calls.filter(c => c[0] === n).map(c => c[1]), n); const last = async (n) => { const c = await calls(n); return c[c.length - 1]; };
+  ok(await p.evaluate(() => B6Studio.perf.prof) === 'high', 'auto profile from the real device (12 cores / 16 GB → high)');
+  ok(await p.locator('iframe.stagefr[data-cv="h"][data-edit="1"][data-role="program"]').count() === 1, 'live preview drawn inside the app (GPU), not JPEG frames from the encoder');
+  const pc = (await last('previewCfg'))[0]; ok(pc.mode === 'live' && pc.want.every(w => w.tiny && w.fps === 1), 'no full JPEG frames requested from the encoder in live mode (only a tiny 1 fps frame for the black-screen check)');
+  await p.evaluate(() => B6Studio.addSource('text', 'نص', { text: 'x' }, [400, 100])); await p.waitForTimeout(300);
+  const n0 = (await calls('stage')).filter(c => c[2] === 'state').length; const box = await p.locator('.sel').boundingBox();
+  await p.mouse.move(box.x + 20, box.y + 10); await p.mouse.down(); for (let i = 1; i <= 20; i++) await p.mouse.move(box.x + 20 + i * 4, box.y + 10); await p.mouse.up(); await p.waitForTimeout(300);
+  const st = (await calls('stage')).slice(-200); const nState = st.filter(c => c[2] === 'state').length - 0, nXf = st.filter(c => c[2] === 'xf').length;
+  ok(nXf >= 10 && (await calls('stage')).filter(c => c[2] === 'state').length - n0 <= 2, `drag sends small per-item updates to the encoder stage (${nXf} xf) instead of the whole scene each move`);
+  await p.evaluate(() => B6Studio.addSource('display', 'شاشة', { sourceId: 'screen:0:0' }, [960, 540])); await p.waitForTimeout(300);
+  ok((await last('protect'))[0] === true, 'display capture in the scene → the app window is excluded from capture (no mirror loop)');
+  await p.evaluate(() => { B6Studio.perfCfg = { profile: 'low' }; }); await p.waitForTimeout(300);
+  ok(await p.locator('.cvs[data-cv="h"] canvas[data-src="preview"]:not(.diag)').count() === 1 && await p.locator('iframe.stagefr').count() === 0, 'low-end profile: preview from the encoder itself (no second render)');
+  const pl = (await last('previewCfg'))[0]; ok(pl.mode === 'frames' && pl.q === 'low' && pl.want.some(w => w.role === 'preview' && w.fps === 30), 'low-end: 30 fps reduced-quality frames');
+  // صورة من محرك البث تُرسم في المعاينة
+  await p.evaluate(async () => { const c = document.createElement('canvas'); c.width = 64; c.height = 36; const x = c.getContext('2d'); x.fillStyle = '#f00'; x.fillRect(0, 0, 64, 36); const bl = await new Promise(r => c.toBlob(r, 'image/jpeg')); window.b6native.emit('preview', { canvas: 'h', role: 'preview', jpg: new Uint8Array(await bl.arrayBuffer()) }); }); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => { const c = document.querySelector('.cvs[data-cv="h"] canvas[data-src="preview"]'); return c.width === 64 && c.getContext('2d').getImageData(10, 10, 1, 1).data[0] > 200; }), 'encoder frames painted into the preview');
+  await p.evaluate(() => { B6Studio.perfCfg = { profile: 'high', paused: true }; }); await p.waitForTimeout(300); const pp = (await last('previewCfg'))[0];
+  ok(pp.paused && pp.want.length === 0, 'paused preview: no frames requested at all (stream/record unaffected)');
+  await p.evaluate(() => { B6Studio.perfCfg = { paused: false }; }); await p.waitForTimeout(400);
+  await p.click('#btnStudio'); await p.waitForTimeout(500); const ps = (await last('previewCfg'))[0];
+  ok(await p.locator('iframe.stagefr[data-cv="h"][data-role="preview"][data-edit="1"]').count() === 1 && await p.locator('.cvs[data-cv="h"] canvas[data-src="program"]:not(.diag)').count() === 1 && ps.want.some(w => w.role === 'program' && w.fps === 20), 'studio mode in the app: live editable Preview + real Program output frames');
+  ok(errs.length === 0, 'no page errors ' + errs.slice(0, 3).join(' | '));
+  console.log(`${okN} passed, ${badN} failed`); await b.close(); process.exit(badN ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

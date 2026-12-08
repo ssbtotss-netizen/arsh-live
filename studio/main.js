@@ -6,12 +6,17 @@ const { app, BrowserWindow, ipcMain, desktopCapturer, session, protocol, net, di
 const path = require("path"), fs = require("fs"), os = require("os"), { spawn } = require("child_process"), { pathToFileURL } = require("url");
 const F = require("./ffargs.js");
 const cfg = require("./config.json");
-const BASE = String(cfg.url || "").replace(/\/$/, "");
+// B6O6_URL يُستخدم فقط في الفحص الذاتي (B6O6_SELFTEST) لتشغيل البرنامج على خادم اختبار محلي
+const SELFTEST = process.env.B6O6_SELFTEST || "";
+const BASE = String((SELFTEST && process.env.B6O6_URL) || cfg.url || "").replace(/\/$/, "");
 const PART = "persist:b6o6studio";
 app.setAppUserModelId("com.b6o6.studio");
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 app.commandLine.appendSwitch("disable-background-timer-throttling");
 app.commandLine.appendSwitch("disable-renderer-backgrounding");
+// تسريع الرسم بكرت الشاشة (المعاينة والإضافات المتحركة) بدل المعالج
+app.commandLine.appendSwitch("enable-gpu-rasterization");
+app.commandLine.appendSwitch("enable-zero-copy");
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 protocol.registerSchemesAsPrivileged([{ scheme: "b6o6file", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true, bypassCSP: true } }]);
 
@@ -41,15 +46,14 @@ function stageUrl(cv, role, audio) { return `${BASE}/studio/stage.html?canvas=${
 function openStage(cv) {
   if (stages[cv] && !stages[cv].isDestroyed()) return stages[cv];
   const c = ST.canvases[cv], audioHost = cv === audioCanvas();
-  const w = new BrowserWindow({ show: false, width: c.w, height: c.h, useContentSize: true, frame: false, transparent: false, backgroundColor: "#000000",
+  const w = new BrowserWindow({ show: false, width: c.w, height: c.h, useContentSize: true, frame: false, transparent: false, backgroundColor: "#000000", enableLargerThanScreen: true,
     webPreferences: { offscreen: true, partition: PART, preload: path.join(__dirname, "preload-stage.js"), contextIsolation: true, sandbox: true, backgroundThrottling: false } });
+  w.setContentSize(c.w, c.h);
   w.webContents.setFrameRate(Math.min(60, ST.fps || 30));
   w.webContents.setAudioMuted(false);
-  let lastPv = 0;
   w.webContents.on("paint", (_e, _dirty, image) => {
-    const sz = image.getSize(); if (sz.width !== c.w || sz.height !== c.h) image = image.resize({ width: c.w, height: c.h, quality: "good" });
-    frames[cv] = image; const now = Date.now();
-    if (now - lastPv > 55) { lastPv = now; const pv = image.resize(cv === "v" ? { height: 640 } : { width: 960 }, "good").toJPEG(72); toUI("preview", { canvas: cv, role: "program", jpg: pv }); }
+    image = fitImage(cv, image, c);
+    frames[cv] = image; sendPreview(cv, "program", image);
   });
   w.loadURL(stageUrl(cv, "program", audioHost));
   stages[cv] = w; return w;
@@ -58,11 +62,29 @@ function closeStage(cv) { const w = stages[cv]; if (w && !w.isDestroyed()) w.des
 /** وضع الاستوديو: مسرح معاينة منفصل (بدون صوت) يعرض المشهد التالي قبل نقله للبث */
 function openPreview(cv) {
   if (previews[cv] && !previews[cv].isDestroyed()) return previews[cv]; const c = ST.canvases[cv];
-  const w = new BrowserWindow({ show: false, width: c.w, height: c.h, useContentSize: true, frame: false, webPreferences: { offscreen: true, partition: PART, preload: path.join(__dirname, "preload-stage.js"), contextIsolation: true, sandbox: true, backgroundThrottling: false } });
-  w.webContents.setFrameRate(15); w.webContents.setAudioMuted(true);
-  w.webContents.on("paint", (_e, _d, image) => { toUI("preview", { canvas: cv, role: "preview", jpg: image.resize(cv === "v" ? { height: 640 } : { width: 960 }, "good").toJPEG(70) }); });
-  w.loadURL(stageUrl(cv, "preview", false)); previews[cv] = w; return w;
+  const w = new BrowserWindow({ show: false, width: c.w, height: c.h, useContentSize: true, frame: false, enableLargerThanScreen: true, webPreferences: { offscreen: true, partition: PART, preload: path.join(__dirname, "preload-stage.js"), contextIsolation: true, sandbox: true, backgroundThrottling: false } });
+  w.setContentSize(c.w, c.h);
+  w.webContents.setFrameRate(Math.max(10, Math.min(60, PVC.fps || 30))); w.webContents.setAudioMuted(true);
+  w.webContents.on("paint", (_e, _d, image) => { sendPreview(cv, "preview", fitImage(cv + "p", image, c)); });
+  w.loadURL(stageUrl(cv, "preview", false) + "&edit=1" + (PVC.demo ? "&demo=1" : "")); previews[cv] = w; return w;
 }
+/* ---------------- صور المعاينة: فقط لما تحتاجها الواجهة (وضع «من محرك البث» أو شاشة Program) وبمعدل وجودة الإعداد ---------------- */
+// المعاينة الحية الافتراضية تُرسم داخل الواجهة نفسها بكرت الشاشة؛ هنا لا نضغط JPEG إلا عند الطلب — كان ضغط JPEG لكل إطار على الخيط الرئيسي يسبب تقطيع الواجهة.
+let PVC = { mode: "live", fps: 30, q: "full", progFps: 15, paused: false, studio: false, demo: false, want: [] };
+const pvLast = {};
+function wantOf(cv, role) { return (PVC.want || []).find((x) => x.cv === cv && x.role === role); }
+function sendPreview(cv, role, image) { const w = wantOf(cv, role); if (!w || !ui) return; const now = Date.now(), k = cv + role, fps = Math.max(1, Math.min(60, +w.fps || 15));
+  if (now - (pvLast[k] || 0) < 1000 / fps - 4) return; pvLast[k] = now;
+  const low = w.tiny ? 96 : PVC.q === "low" ? 640 : 960, q = w.tiny ? 40 : PVC.q === "low" ? 55 : 72;
+  const pv = image.resize(cv === "v" ? { height: low } : { width: low }, "good").toJPEG(q); toUI("preview", { canvas: cv, role, jpg: pv, tiny: !!w.tiny }); }
+/** لو قيّد النظام حجم نافذة المسرح (أكبر من الشاشة) يصغّر المسرح نفسه بنفس النسبة ونقص الجزء الصحيح ثم نكبّره — بدون تمدد أو إزاحة */
+const fitK = {};
+function fitImage(key, image, c) { const sz = image.getSize(); if (sz.width === c.w && sz.height === c.h) return image; const f = fitK[key];
+  if (f && f.k < 1 && f.vw) { const dsf = sz.width / f.vw; const cw = Math.min(sz.width, Math.round(c.w * f.k * dsf)), ch = Math.min(sz.height, Math.round(c.h * f.k * dsf)); image = image.crop({ x: 0, y: 0, width: cw, height: ch }); }
+  return image.resize({ width: c.w, height: c.h, quality: "good" }); }
+function applyPreviewCfg(c) { PVC = { ...PVC, ...(c || {}) }; for (const cv of ["h", "v"]) { const need = ST.canvases[cv].on && !!wantOf(cv, "preview");
+    if (need) { const w = previews[cv]; if (w && !w.isDestroyed()) { if (w.__demo !== !!PVC.demo) { closePreview(cv); openPreview(cv).__demo = !!PVC.demo; } else w.webContents.setFrameRate(Math.max(10, Math.min(60, PVC.fps || 30))); } else openPreview(cv).__demo = !!PVC.demo; }
+    else closePreview(cv); } }
 function closePreview(cv) { const w = previews[cv]; if (w && !w.isDestroyed()) w.destroy(); delete previews[cv]; }
 const audioCanvas = () => (ST.canvases.h.on ? "h" : "v");
 function syncStages() { for (const cv of ["h", "v"]) { if (ST.canvases[cv].on) { const w = stages[cv]; if (w && !w.isDestroyed()) { const [cw, ch] = w.getContentSize(); if (cw !== ST.canvases[cv].w || ch !== ST.canvases[cv].h) { closeStage(cv); } } openStage(cv); } else closeStage(cv); } }
@@ -117,11 +139,20 @@ const pubLive = () => ({ streaming: live.streaming, recording: live.recording, s
 /* ---------------- مراقبة الأداء والاتصال ---------------- */
 let cpuPrev = os.cpus();
 function cpuPct() { const now = os.cpus(); let idle = 0, tot = 0; now.forEach((c, i) => { const p = cpuPrev[i] || c; for (const k of Object.keys(c.times)) tot += c.times[k] - p.times[k]; idle += c.times.idle - p.times.idle; }); cpuPrev = now; return tot ? Math.round(100 * (1 - idle / tot)) : 0; }
-let gpuName = "";
+let gpuName = "", gpuPct = null, mainLag = { max: 0, sum: 0, n: 0 }, mainLagPub = { max: 0, avg: 0 };
+const winBuild = () => { const m = /^\d+\.\d+\.(\d+)/.exec(os.release()); return m ? +m[1] : 0; };
+// تأخير الخيط الرئيسي (يقيس تعليق البرنامج فعلياً)
+{ let last = Date.now(); setInterval(() => { const now = Date.now(), lag = Math.max(0, now - last - 50); last = now; mainLag.sum += lag; mainLag.n++; if (lag > mainLag.max) mainLag.max = lag; }, 50); }
+// استهلاك كرت الشاشة الفعلي من عدادات ويندوز (GPU Engine 3D) — إذا ما توفر القياس يبقى «غير متاح» بدل رقم ثابت
+function sampleGpu() { if (process.platform !== "win32") return; const p = spawn("typeperf", ["\\GPU Engine(*engtype_3D)\\Utilization Percentage", "-sc", "1"], { windowsHide: true }); let out = "";
+  p.stdout.on("data", (d) => { out += d; }); p.on("error", () => { gpuPct = null; }); p.on("close", () => { const L = out.split(/\r?\n/).filter((l) => /^"\d/.test(l)); if (!L.length) return; const v = L[L.length - 1].split('","').slice(1).map((x) => parseFloat(x.replace(/"/g, ""))).filter((x) => isFinite(x)); gpuPct = v.length ? Math.min(100, Math.round(v.reduce((a, b) => a + b, 0))) : null; });
+  setTimeout(() => { try { p.kill(); } catch {} }, 5000); }
+setInterval(sampleGpu, 4000);
 setInterval(() => { if (!ui) return; const outs = live.procs.map((p) => { const el = (Date.now() - p.st.at) / 1000; const kbps = p.st.bytes && el > 1 ? Math.round((p.st.bytes * 8 / 1000) / el) : p.st.kbps || 0;
     return { kind: p.kind, cv: p.cv, enc: F.ENCODERS[p.g.enc].label, fps: p.st.fps || 0, speed: p.st.speed || 0, kbps, drop: (p.st.drop || 0) + p.st.myDrop, frames: p.st.frame || 0, ok: (p.st.speed || 0) > .92 }; });
   const m = app.getAppMetrics(); const appCpu = Math.round(m.reduce((a, x) => a + (x.cpu ? x.cpu.percentCPUUsage : 0), 0));
-  toUI("stats", { cpu: cpuPct(), appCpu, ramUsed: Math.round((os.totalmem() - os.freemem()) / 1048576), ramTot: Math.round(os.totalmem() / 1048576), appRam: Math.round(m.reduce((a, x) => a + (x.memory ? x.memory.workingSetSize : 0), 0) / 1024), gpu: gpuName, outs, live: pubLive() }); }, 1000);
+  mainLagPub = { max: Math.round(mainLag.max), avg: Math.round(mainLag.sum / Math.max(1, mainLag.n)) }; mainLag = { max: 0, sum: 0, n: 0 };
+  toUI("stats", { mainLag: mainLagPub, gpuPct, cpu: cpuPct(), appCpu, ramUsed: Math.round((os.totalmem() - os.freemem()) / 1048576), ramTot: Math.round(os.totalmem() / 1048576), appRam: Math.round(m.reduce((a, x) => a + (x.memory ? x.memory.workingSetSize : 0), 0) / 1024), gpu: gpuName, outs, live: pubLive() }); }, 1000);
 
 /* ---------------- الاختصارات العامة ---------------- */
 function setHotkeys(list) { globalShortcut.unregisterAll(); const failed = [];
@@ -131,11 +162,14 @@ function setHotkeys(list) { globalShortcut.unregisterAll(); const failed = [];
 /* ---------------- IPC ---------------- */
 function guardIpc(e) { const u = e.senderFrame && e.senderFrame.url || ""; return sameOrigin(u); }
 const handle = (ch, fn) => ipcMain.handle(ch, async (e, ...a) => { if (!guardIpc(e)) throw new Error("denied"); return fn(...a); });
-handle("studio:info", () => ({ version: app.getVersion(), encoders, encLabels: Object.fromEntries(encoders.map((k) => [k, F.ENCODERS[k].label])), platform: process.platform, gpu: gpuName, ffmpeg: ffmpegPath() !== "ffmpeg", live: pubLive() }));
+handle("studio:info", () => ({ version: app.getVersion(), encoders, encLabels: Object.fromEntries(encoders.map((k) => [k, F.ENCODERS[k].label])), platform: process.platform, gpu: gpuName, cores: os.cpus().length, memGB: Math.round(os.totalmem() / 1073741824), winBuild: winBuild(), ffmpeg: ffmpegPath() !== "ffmpeg", live: pubLive() }));
 handle("studio:config", (c) => { if (c && typeof c === "object") { if (c.canvases) ST.canvases = c.canvases; if (Array.isArray(c.outputs)) ST.outputs = c.outputs; if (c.rec) ST.rec = c.rec; ST.fps = Math.max(...[30, ...(ST.outputs || []).map((o) => +o.fps || 30)]); syncStages(); } return { ok: true }; });
 handle("studio:stage", (cv, role, t, d) => { const w = role === "preview" ? previews[cv] : stages[cv]; if (w && !w.isDestroyed()) w.webContents.send("b6", t, d); return true; });
-handle("studio:studioMode", (on) => { for (const cv of ["h", "v"]) { if (on && ST.canvases[cv].on) openPreview(cv); else closePreview(cv); } return true; });
-handle("studio:sources", async () => (await desktopCapturer.getSources({ types: ["screen", "window"], thumbnailSize: { width: 320, height: 180 }, fetchWindowIcons: true })).map((s) => ({ id: s.id, name: s.name, kind: s.id.startsWith("screen") ? "screen" : "window", thumb: s.thumbnail.isEmpty() ? "" : s.thumbnail.toDataURL(), icon: s.appIcon && !s.appIcon.isEmpty() ? s.appIcon.toDataURL() : "" })));
+handle("studio:studioMode", (on) => { PVC.studio = !!on; return true; }); // النسخ القديمة من الواجهة — المعاينة الآن من studio:previewCfg
+handle("studio:previewCfg", (c) => { applyPreviewCfg(c); return { ok: true }; });
+// منع التقاط البرنامج لنفسه: يستبعد نافذة بطوط ستوديو من التقاط الشاشة (Windows 10 2004+ يزيلها تماماً، الأقدم تظهر سوداء)
+handle("studio:protect", (on) => { if (ui && !ui.isDestroyed()) ui.setContentProtection(!!on); return { ok: true, full: process.platform === "win32" ? winBuild() >= 19041 : process.platform === "darwin" }; });
+handle("studio:sources", async () => { const own = ui && !ui.isDestroyed() ? ui.getMediaSourceId() : ""; return (await desktopCapturer.getSources({ types: ["screen", "window"], thumbnailSize: { width: 320, height: 180 }, fetchWindowIcons: true })).filter((s) => s.id !== own && !/B6O6 STUDIO/i.test(s.name)).map((s) => ({ id: s.id, name: s.name, kind: s.id.startsWith("screen") ? "screen" : "window", thumb: s.thumbnail.isEmpty() ? "" : s.thumbnail.toDataURL(), icon: s.appIcon && !s.appIcon.isEmpty() ? s.appIcon.toDataURL() : "" })); });
 handle("studio:pickFile", async (kind) => { const f = kind === "video" ? [{ name: "Video", extensions: ["mp4", "webm", "mov", "mkv", "m4v"] }] : kind === "gif" ? [{ name: "GIF", extensions: ["gif"] }] : [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg"] }];
   const r = await dialog.showOpenDialog(ui, { properties: ["openFile"], filters: f }); return r.canceled ? null : r.filePaths[0]; });
 handle("studio:pickDir", async () => { const r = await dialog.showOpenDialog(ui, { properties: ["openDirectory", "createDirectory"] }); return r.canceled ? null : r.filePaths[0]; });
@@ -150,6 +184,7 @@ handle("studio:obs", () => { // استيراد من OBS: قراءة فقط — �
   return out; });
 handle("studio:update", (op) => updater(op));
 ipcMain.on("stage:msg", (e, cv, role, t, d) => {
+  if (t === "fit") { fitK[role === "preview" ? cv + "p" : cv] = d; }
   if (t === "pcm") { const b = Buffer.from(d); for (const p of live.procs) if (p.audio && p.audio.writable && !p.audio.writableNeedDrain) p.audio.write(b); return; }
   toUI("stage", { canvas: cv, role, t, d }); });
 
@@ -179,9 +214,53 @@ app.whenReady().then(async () => {
   Promise.all(F.ORDER.map(async (k) => [k, await probe(k)])).then((r) => { encoders = r.filter((x) => x[1]).map((x) => x[0]); if (!encoders.length) encoders = ["x264"]; toUI("encoders", encoders); });
   app.getGPUInfo("basic").then((g) => { gpuName = (g.gpuDevice || []).map((d) => d.deviceString || d.vendorId).filter(Boolean).join(" / "); }).catch(() => {});
   createUI(); syncStages();
-  setTimeout(() => updater("check"), 8000); setInterval(() => updater("check"), 3 * 3600e3);
+  if (!SELFTEST) { setTimeout(() => updater("check"), 8000); setInterval(() => updater("check"), 3 * 3600e3); }
 });
 app.on("second-instance", () => { if (ui) { if (ui.isMinimized()) ui.restore(); ui.focus(); } });
 app.on("before-quit", () => { app.isQuitting = true; stopAll(); globalShortcut.unregisterAll(); });
 app.on("window-all-closed", () => app.quit());
 if (process.defaultApp) app.setAsDefaultProtocolClient("b6o6studio", process.execPath, [path.resolve(process.argv[1] || ".")]); else app.setAsDefaultProtocolClient("b6o6studio");
+
+/* ---------------- الفحص الذاتي على ويندوز (CI فقط: B6O6_SELFTEST=مجلد النتائج) ----------------
+   يشغّل البرنامج الحقيقي على خادم اختبار محلي: مشهد فيه خلفية متحركة + إضافات + نص + التقاط الشاشة، تسجيل فعلي بـ FFmpeg،
+   سحب مستمر للعنصر، ويقيس: تأخير الخيط الرئيسي، إطارات الواجهة والمعاينة، زمن ظهور التعديل في المعاينة، إطارات التسجيل والمفقود، المعالج.
+   المرحلة «legacy» تعيد مسار V30 القديم (JPEG لكل إطار + المشهد كاملاً مع كل حركة) للمقارنة. */
+if (SELFTEST) app.whenReady().then(() => setTimeout(() => runSelftest().catch((e) => { try { fs.writeFileSync(path.join(SELFTEST, "selftest-error.txt"), String(e && e.stack || e)); } catch {} app.exit(3); }), 1500));
+async function runSelftest() {
+  fs.mkdirSync(SELFTEST, { recursive: true }); const out = { at: new Date().toISOString(), version: app.getVersion(), os: os.release(), cpus: os.cpus().length, cpuModel: (os.cpus()[0] || {}).model, gpu: "", phases: [] };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const js = (c) => ui.webContents.executeJavaScript(c, true);
+  for (let i = 0; i < 120; i++) { try { if (await js("!!(window.B6Studio && !document.querySelector('#app').hidden)")) break; } catch {} await sleep(500); }
+  await sleep(2500);
+  const scr = (await desktopCapturer.getSources({ types: ["screen"] }).catch(() => []))[0];
+  await js(`(async () => { const m = document.querySelector('#modal'); if (m) m.hidden = true; const S = B6Studio;
+    S.addSource('bg', 'خلفية متحركة', { preset: 'neon' }, null, { full: true, bottom: true });
+    ${scr ? `S.addSource('display', 'التقاط الشاشة', { sourceId: ${JSON.stringify(scr.id)}, fps: 30 }, [960, 540]);` : ""}
+    S.addSource('plugin', 'أعلى المكبسين', { lid: 'l_main', wid: 'w_top', bw: 800, bh: 620 }, [560, 434]);
+    S.addSource('plugin', 'مؤقت السابثون', { lid: 'l_main', wid: 'w_sa', bw: 1000, bh: 220 }, [900, 198]);
+    S.addSource('text', 'عنوان', { text: 'B6O6 STUDIO', size: 90, color: '#fff' }, [800, 140]);
+    S.state.outputs = []; S.state.rec = { format: 'mkv', canvas: 'h', enc: 'auto', bitrate: 6000, fps: 30, dir: ${JSON.stringify(SELFTEST)} }; S.state = S.state; await S.save(); return true; })()`);
+  await sleep(6000);
+  out.gpu = gpuName; out.encoders = encoders;
+  const shot = async (name) => { try { const img = await ui.webContents.capturePage(); fs.writeFileSync(path.join(SELFTEST, name + ".png"), img.toPNG()); } catch (e) { out["shotErr_" + name] = String(e.message || e); } };
+  await shot("01-open-before-stream");
+  const rec = await js("B6Studio.metrics().live"); startRec(); await sleep(2500);
+  for (const [name, cfg] of [["legacy-v30", { legacy: true, profile: "high", paused: false }], ["new-live", { legacy: false, profile: "high", paused: false }], ["new-low", { legacy: false, profile: "low", paused: false }], ["paused", { legacy: false, profile: "high", paused: true }]]) {
+    await js(`B6Studio.perfCfg = ${JSON.stringify(cfg)}; true`); await sleep(3500);
+    const ph = { name, samples: [], probes: [] }; let dir = 1; const t0 = Date.now(); let lastProbe = 0;
+    const drag = setInterval(() => { js(`B6Studio.dragTick(${dir * 6})`).catch(() => {}); dir = -dir; }, 33);
+    while (Date.now() - t0 < 12000) { await sleep(250);
+      if (Date.now() - lastProbe > 700 && !cfg.paused) { lastProbe = Date.now(); const ms = await js(`B6Studio.probe(${dir * 3})`).catch(() => null); if (ms != null) ph.probes.push(ms); }
+      if ((Date.now() - t0) % 1000 < 260) { const m = await js("B6Studio.metrics()").catch(() => null); const appCpu = Math.round(app.getAppMetrics().reduce((a, x) => a + (x.cpu ? x.cpu.percentCPUUsage : 0), 0)); if (m) ph.samples.push({ uiFps: m.uiFps, pvFps: m.pv && m.pv.fps, plugLag: m.pg && m.pg.lagMax, mainLag: mainLagPub, appCpu, gpuPct, rec: (live.procs.find((p) => p.kind === "rec") || {}).st }); } }
+    clearInterval(drag); await shot("phase-" + name);
+    const S = ph.samples.slice(2), avg = (f) => { const v = S.map(f).filter((x) => x != null && isFinite(x)); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10 : null; }, mx = (f) => { const v = S.map(f).filter((x) => x != null && isFinite(x)); return v.length ? Math.max(...v) : null; };
+    const pr = ph.probes.slice().sort((a, b) => a - b);
+    ph.summary = { uiFpsAvg: avg((x) => x.uiFps), previewFpsAvg: avg((x) => x.pvFps), editToPreviewMsMedian: pr.length ? pr[pr.length >> 1] : null, editToPreviewMsP90: pr.length ? pr[Math.floor(pr.length * .9)] : null, mainThreadLagMaxMs: mx((x) => x.mainLag && x.mainLag.max), mainThreadLagAvgMs: avg((x) => x.mainLag && x.mainLag.avg), appCpuAvg: avg((x) => x.appCpu), gpuPctAvg: avg((x) => x.gpuPct), plugLagMaxMs: mx((x) => x.plugLag) };
+    delete ph.samples; out.phases.push(ph); }
+  const rp = live.procs.find((p) => p.kind === "rec"); out.recording = rp ? { frames: rp.st.frame, fps: rp.st.fps, speed: rp.st.speed, ffmpegDrop: rp.st.drop || 0, appDrop: rp.st.myDrop, sent: rp.st.sent, file: live.recFile } : null;
+  await js("B6Studio.perfCfg = { legacy: false, profile: 'high', paused: false }; B6Studio.setDemo(true); true"); await sleep(4000); await shot("02-preview-demo-data");
+  await js("B6Studio.openTests(); true"); await sleep(600); await js("B6Studio.runTest('likes'); B6Studio.runTest('chat'); true"); await sleep(2500); await shot("03-plugin-tests");
+  await js("document.querySelector('[data-close]') && document.querySelector('[data-close]').click(); B6Studio.state.scenes; true");
+  stopRec(); await sleep(4000);
+  try { out.recFileBytes = fs.statSync(live.recFile).size; } catch { out.recFileBytes = 0; }
+  fs.writeFileSync(path.join(SELFTEST, "selftest.json"), JSON.stringify(out, null, 1)); app.isQuitting = true; app.exit(0);
+}

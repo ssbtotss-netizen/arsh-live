@@ -229,6 +229,14 @@ export function createHub(wss: WebSocketServer, opt: HubOptions) {
       // تجربة التراكبات: عرض فقط لروابط الغرفة — لا تمر على محرك البيانات ولا تُحفظ في أي قائمة أو إحصائية
       if (m.t === "kitdemo" && m.ev && typeof m.ev.type === "string") { const e = m.ev, u = e.user || {}; const str = (v: any, n: number) => String(v ?? "").slice(0, n);
         return broadcast(r, { t: "kitdemo", wid: str(m.wid, 60), ev: { type: str(e.type, 16), id: "demo:" + Date.now(), test: true, user: { id: str(u.id, 60), name: str(u.name, 40), avatar: /^(https:|\/|data:image\/svg)/.test(str(u.avatar, 4000)) ? str(u.avatar, 4000) : "" }, gift: str(e.gift, 40), image: /^(https:|\/)/.test(str(e.image, 500)) ? str(e.image, 500) : "", count: Math.max(1, Math.min(9999, +e.count || 1)), value: Math.max(0, Math.min(1e6, +e.value || 0)), ...(e.type === "alertdemo" ? { alertId: str(e.alertId, 80), screen: str(e.screen, 60), text: str(e.text, 120), dur: Math.max(0, Math.min(600, +e.dur || 0)) } : {}) } }); }
+      // بطوط ستوديو: تجربة أليرت داخل معاينة البرنامج فقط — النتيجة ترجع لهذا الاتصال وحده (لا تُبث لروابط البث ولا تُحتسب)
+      if (m.t === "studio-sim" && m.ev && typeof m.ev.type === "string") {
+        const e = m.ev, now = Date.now(); if (!["gift", "donation", "like", "follow", "subscribe", "comment", "share"].includes(e.type)) return;
+        const pick = (res: any) => ((res && res.out) || []).filter((x: any) => x && x.t === "alert").flatMap((x: any) => x.items || []);
+        let items: any[] = []; try { items = pick(roomClockOp(r, { target: "alerts", op: "trigsim", ev: e }, now)); } catch {}
+        if (!items.length && e.type === "donation") { try { items = pick(roomClockOp(r, { target: "alerts", op: "testdon", amount: +e.amount || 25, currency: String(e.currency || "USD"), name: String(e.name || ""), message: String(e.message || "") }, now)); } catch {} }
+        return send(ws, { t: "studio-alert", rid: String(m.rid || "").slice(0, 40), type: String(e.type), items });
+      }
       if (m.t === "clock-op" && typeof m.target === "string" && typeof m.op === "string") return commit(id, r, roomClockOp(r, m, Date.now()));
       // V27.2 اختصارات الكيبورد (من المتصفح أو تطبيق ويندوز عبر لوحة التحكم المصرّح لها): التنفيذ هنا على الخادم بالتسلسل
       if (m.t === "hk" && typeof m.combo === "string") return commit(id, r, roomHotkey(r as any, m, Date.now()));
