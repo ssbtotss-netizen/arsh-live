@@ -27,10 +27,10 @@ setTimeout(() => { console.log('FAIL timeout'); process.exit(1); }, 90000).unref
   for (const p of [live, recp]) { p.done = 1; clearInterval(p.fv); p.stdin.end(); p.au.end(); }
   await Promise.all([live, recp].map(p => new Promise(r => p.on('close', r))));
   await new Promise(r => setTimeout(r, 1500)); s1.kill('SIGINT'); s2.kill('SIGINT'); await new Promise(r => setTimeout(r, 800));
-  ok(live.st.frame > FPS * (SECS - 1.5), `progress report while streaming: frame=${live.st.frame} fps=${live.st.fps} speed=${live.st.speed} kbps=${live.st.kbps}`);
+  ok(live.st.frame > FPS * (SECS - 1.5) && live.st.speed > .5 && live.st.speed < 2, `progress report while streaming: frame=${live.st.frame} fps=${live.st.fps} speed=${live.st.speed} kbps=${live.st.kbps}`);
   for (const [f, name] of [[P('yt.flv'), 'YouTube'], [P('kick.flv'), 'Kick']]) { const pr = probe(f); const v = pr && pr.streams.find(s => s.codec_type === 'video'), a = pr && pr.streams.find(s => s.codec_type === 'audio');
-    ok(v && v.codec_name === 'h264' && v.width === W && a && a.codec_name === 'aac' && +pr.format.duration > SECS - 1.6, `${name} received H.264 ${v && v.width}x${v && v.height} + AAC, ${pr && (+pr.format.duration).toFixed(1)}s`); }
-  const pr = probe(P('rec.mkv')); ok(pr && pr.streams.length === 2 && +pr.format.duration > SECS - 1.6, `recording MKV with video+audio ${pr && (+pr.format.duration).toFixed(1)}s`);
+    ok(v && v.codec_name === 'h264' && v.width === W && a && a.codec_name === 'aac' && +pr.format.duration > SECS - 1.6 && +pr.format.duration < SECS + 3, `${name} received H.264 ${v && v.width}x${v && v.height} + AAC, ${pr && (+pr.format.duration).toFixed(1)}s`); }
+  const pr = probe(P('rec.mkv')); ok(pr && pr.streams.length === 2 && +pr.format.duration > SECS - 1.6 && +pr.format.duration < SECS + 3, `recording MKV with video+audio ${pr && (+pr.format.duration).toFixed(1)}s`);
   const vol = spawnSync('ffmpeg', ['-i', P('rec.mkv'), '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' }).stderr; const mv = /mean_volume: (-?[\d.]+)/.exec(vol);
   ok(mv && +mv[1] > -30, 'recorded audio is the real mixer signal (mean ' + (mv && mv[1]) + ' dB)');
   // 3) منصة معطلة لا توقف البقية

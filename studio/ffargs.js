@@ -51,7 +51,7 @@ function buildArgs(g, o) {
   const vf = []; if (g.res && (g.res.w !== inW || g.res.h !== inH)) vf.push(`scale=${g.res.w}:${g.res.h}:flags=bicubic`);
   vf.push(`format=${ENCODERS[g.enc].pix}`);
   const a = ["-hide_banner", "-loglevel", "warning", "-stats_period", "1", "-progress", "pipe:1", "-nostats",
-    "-probesize", "32", "-analyzeduration", "0", "-use_wallclock_as_timestamps", "1", "-f", "rawvideo", "-pix_fmt", o.pixIn || "bgra", "-s", `${inW}x${inH}`, "-framerate", String(o.inFps || fps), "-i", "pipe:0",
+    "-use_wallclock_as_timestamps", "1", "-f", "rawvideo", "-pix_fmt", o.pixIn || "bgra", "-s", `${inW}x${inH}`, "-framerate", String(o.inFps || fps), "-i", "pipe:0",
     "-use_wallclock_as_timestamps", "1", "-f", "s16le", "-ar", "48000", "-ac", "2", "-i", o.audioIn || "pipe:3",
     "-map", "0:v", "-map", "1:a", "-vf", vf.join(","), "-fps_mode", "cfr", "-r", String(fps),
     ...videoArgs(g.enc, g), "-c:a", "aac", "-b:a", (o.abitrate || 160) + "k", "-ar", "48000", "-af", "aresample=async=1000"];
