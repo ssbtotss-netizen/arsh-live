@@ -8,6 +8,14 @@ import { remaining, MIN, HOUR } from "./clock.js";
 import { esc } from "./defs.js";
 
 const SEC=1000, DAY=24*HOUR;
+/** V29.2: الساعات الطويلة (100 / 1000 / 10000 ساعة) — تصغير الرقم بدقة ليبقى داخل التصميم بدل القص أو الخروج عن الإطار.
+ *  يُحسب فقط عند تغيّر عدد الخانات (ليس كل ثانية). */
+/** يعيد القياس بعد اكتمال التنسيق والخطوط (الخط يتحمّل متأخراً في OBS) */
+export function stFitSoon(el, root) { const ok = stFitNum(el, root); setTimeout(() => stFitNum(el, root), 300); setTimeout(() => stFitNum(el, root), 1500); try { document.fonts && document.fonts.ready.then(() => stFitNum(el, root)); } catch (e) {} return ok; }
+export function stFitNum(el, root) { if (!el || !root) return; try { el.style.zoom = ""; let z = 1;
+  for (let k = 0; k < 14; k++) { const box = root.getBoundingClientRect(), r = el.getBoundingClientRect(); if (!(box.width > 20) || !r.width) return false;
+    const pad = box.width * 0.02, outL = box.left + pad - r.left, outR = r.right - (box.right - pad), wide = Math.max(el.scrollWidth * z - el.clientWidth * z, 0);
+    if (outL <= 1 && outR <= 1 && wide <= 1) break; z = Math.max(0.3, z * Math.min(0.93, box.width / (r.width + 2 * Math.max(outL, outR, 0) + 1))); el.style.zoom = z.toFixed(3); if (z <= 0.3) break; } return true; } catch (e) { return false } }
 export const ST_GROUPS={g0:"✨ V13 الأرقام الفاخرة (نماذج)",g1:"الشفافة والبسيطة",g2:"الملكية والفاخرة",g3:"القيمنق والتقنية",g4:"التفاعلية",g5:"السينمائية والحصرية"};
 export const ST_FORMATS=[["hms","05:30:25 (ساعات بلا حد)"],["dhms","5 أيام | 12:30:25"],["units","05D : 12H : 30M : 25S"],["words","يومان و5 ساعات"]];
 export const ST_PRESETS={full:"Full Design",basic:"Basic",alpha:"Transparent",numbers:"Numbers Only",text:"Text Only",underline:"Underline",custom:"Custom"};
@@ -221,7 +229,8 @@ Object.assign(View.prototype,{
    else { const same=q.units.length===U.u.length&&q.units.every((n,i)=>n.dataset.k===U.u[i].k);
     if(!same){ q.num.innerHTML=FMT_UNITS(U.u); q.units=[...q.num.querySelectorAll(".st-u")] }
     U.u.forEach((x,i)=>{ const b=q.units[i]&&q.units[i].querySelector(".st-v"); if(b&&b.textContent!==x.v){ const old=b.textContent; b.textContent=x.v; if(prev&&!this.el.classList.contains("st-still")) this.stDigitFx(q.units[i],old) } }) }
-   q.days.textContent=U.days||"" }
+   q.days.textContent=U.days||""; }
+  if(q.fitLen!==key.length&&stFitSoon(q.num,this.el)) q.fitLen=key.length;
   const title=w.title||s.name||"السابثون"; if(q.t.textContent!==title) q.t.textContent=title;
   // التقدم: الحلقة/الشريط/السائل/البطارية/الساعة الرملية = المتبقي ÷ (الهدف أو الوقت الكلي)
   const goalMs=w.stGoalH>0?w.stGoalH*HOUR:0, total=Math.max(1,goalMs||(s.initialMs+(s.totalAddedMs||0))), gv=w.stGoalMode==="added"?(s.totalAddedMs||0):ms, pr=Math.max(0,Math.min(1,gv/total));

@@ -2173,7 +2173,7 @@ function newSubathon(o={}){
  const initial=2*HOUR;
  return Object.assign({id:"sa_"+Math.random().toString(36).slice(2,9),name:"سبثون",desc:"",status:"idle",
   initialMs:initial,remainingMs:initial,endsAt:null,startedAt:null,scheduledAt:null,endedAt:null,
-  minMs:0,maxMs:72*HOUR,maxTotalMs:0,totalAddedMs:0,
+  minMs:0,maxMs:0,maxTotalMs:0,totalAddedMs:0,
   pauseOnDisconnect:true,autoPaused:false,countWhilePaused:true,
   rules:{
    gifts:{enabled:true,table:defaultGiftRules(),perDiamondSec:0},
@@ -2214,7 +2214,17 @@ function shieldCat(op){ const x=op.x||{}, src=op.source||"manual";
  if(x.kind==="gift"||x.kind==="coins") return "gifts"; if(x.kind==="donation"||x.donation!=null) return "donations"; if(x.kind==="comment") return "comments"; return "other" }
 function shieldBlocks(c,cat,op){ if(cat==="undo") return false; if(cat==="creator") return !(c.allowCreator||(op.override&&c.allowOverride)); if(cat==="hotkey") return !(c.allowHotkeys||(op.override&&c.allowOverride)); if(cat==="mod") return !c.allowMods; return c[cat]!==false }
 /** عملية تحكم: start | pause | resume | add | reset | end | config | shield | undo — ترجع سجلات العمليات */
+/** V29.2: الحد الافتراضي القديم 72 ساعة كان يُحفظ مع كل سابثون — يُزال تلقائياً (بدون تصفير أو تغيير الوقت).
+ *  الحد الذي يضعه صانع المحتوى بنفسه بعد هذا التحديث (maxSet) يبقى كما هو. */
+const SA_OLD_MAX=72*HOUR;
+function saUnlimit(s){ if(s&&s.maxMs===SA_OLD_MAX&&!s.maxSet){ s.maxMs=0; return true } return false }
+/** زيادات لم تُحتسب بسبب حد الـ72 ساعة القديم (من السجل) — لا تُعاد مرتين (capRestored) */
+function saCapLost(s,logs){ if(!s||s.maxTotalMs>0) return {ms:0,n:0,seqs:[]}; const done=new Set(s.capRestored||[]); let ms=0; const seqs=[];
+ for(const l of logs||[]){ if(!l||l.subathonId!==s.id||!(l.requestedMs>0)||done.has(l.seq)) continue; const lost=Math.round(l.requestedMs-(+l.deltaMs||0)); if(lost<=0) continue;
+  if(l.capped==="max"||/وصل الحد الأقصى/.test(String(l.reason||""))||(+l.remainingMs||0)>=SA_OLD_MAX-1500){ ms+=lost; seqs.push(l.seq) } }
+ return {ms,n:seqs.length,seqs} }
 function subathonOp(s,op,now){
+ saUnlimit(s);
  const out=[];
  switch(op.op){
   case "start":
@@ -2240,7 +2250,8 @@ function subathonOp(s,op,now){
    let delta=req;
    if(delta>0&&s.maxTotalMs>0) delta=Math.min(delta,Math.max(0,s.maxTotalMs-s.totalAddedMs));
    let next=cur+delta;
-   if(s.maxMs>0) next=Math.min(next,s.maxMs);
+   let capped=false; if(s.maxMs>0&&next>s.maxMs){ next=Math.max(Math.min(cur,next),s.maxMs); capped=delta>0 }
+   if(!Number.isFinite(next)) next=cur;
    if(req<0) next=Math.max(next,Math.min(cur,s.minMs)); // الخصم لا ينزل تحت الحد الأدنى
    let shielded=false;
    if(req<0){ const sc=shieldCfg(s); if(sc.on&&sc.ms>0&&(s.status==="running"||s.status==="paused")){ const cat=shieldCat(op);
@@ -2248,14 +2259,18 @@ function subathonOp(s,op,now){
    next=Math.max(0,next);
    const applied=next-cur;
    if(shielded&&!applied){ out.push(log(s,now,0,req,"🛡️ تم منع "+(op.reason||"إنقاص الوقت")+" بسبب حماية الوقت",op.source||"manual",op.eventId,Object.assign({},op.x||{},{shielded:true,prevMs:cur,key:op.key||null}))); break }
-   if(!applied&&req>0){ out.push(log(s,now,0,req,(op.reason||"إضافة")+" (وصل الحد الأقصى)",op.source||"manual",op.eventId,op.x)); break }
+   if(!applied&&req>0){ out.push(log(s,now,0,req,(op.reason||"إضافة")+" (وصل الحد الأقصى)",op.source||"manual",op.eventId,Object.assign({},op.x||{},{capped:capped?"max":"total"}))); break }
    setRemaining(s,next,now); if(applied>0) s.totalAddedMs+=applied;
-   const lx=Object.assign({},op.x||{},{prevMs:cur,key:op.key||null},shielded?{shielded:true,partial:true}:{});
+   const lx=Object.assign({},op.x||{},{prevMs:cur,key:op.key||null},shielded?{shielded:true,partial:true}:{},capped&&applied<req?{capped:"max"}:{});
    const lg=log(s,now,applied,req,(op.reason||(req>0?"إضافة يدوية":"خصم يدوي"))+(shielded?" — توقف عند حد الحماية":""),op.source||"manual",op.eventId,lx); out.push(lg);
    if((op.source==="manual"||op.source==="hotkey")&&applied){ s.undo=(s.undo||[]).concat([{seq:lg.seq,ms:applied,at:now,key:op.key||null}]).slice(-20) }
    if(s.status==="running"&&next===0){ s.status="ended"; s.endedAt=now; s.remainingMs=0; s.endsAt=null; out.push(log(s,now,0,0,"انتهى السبثون","system",null,{sa:"end"})) }
    saMilestone(s,now,out); if(remaining(s,now)>(+s.nearEndMs||5*MIN)) s.nearFired=false;
    break }
+  case "restorecap": { // استعادة زيادات ضاعت بسبب حد الـ72 ساعة القديم — مرة واحدة فقط لكل سجل
+   if(s.status==="ended") break; const L=saCapLost(s,op.logs); if(!L.ms) break;
+   const cur=remaining(s,now); setRemaining(s,cur+L.ms,now); s.totalAddedMs+=L.ms; s.capRestored=(s.capRestored||[]).concat(L.seqs).slice(-5000);
+   out.push(log(s,now,L.ms,L.ms,`استعادة ${L.n} زيادة لم تُحتسب بسبب حد 72 ساعة القديم`,"restore",null,{prevMs:cur,sa:"restorecap"})); break }
   case "shield": { // تشغيل/إيقاف الحماية يدوياً أو من اختصار
    const sc=shieldCfg(s); const on=op.on==null?!sc.on:!!op.on; if(on===sc.on) break; s.shield=Object.assign(sc,{on}); s.shieldIn=false;
    out.push(log(s,now,0,0,on?`🛡️ تم تفعيل حماية آخر ${fmtDur(sc.ms)}`:"تم إيقاف حماية الوقت",op.source||"manual",null,{sa:on?"shield_enable":"shield_disable",key:op.key||null})); break }
@@ -2271,11 +2286,12 @@ function subathonOp(s,op,now){
    out.push(log(s,now,0,0,"إنهاء السبثون","control",null,{sa:"end"})); break;
   case "config": { // تعديل الإعدادات (لا يغيّر الوقت الجاري إلا initialMs عند الخمول)
    const c=op.config||{};
+   if(c.maxMs!==undefined){ c.maxMs=Math.max(0,Math.round(+c.maxMs||0)); s.maxSet=c.maxMs>0 }
    for(const k of ["name","desc","minMs","maxMs","maxTotalMs","pauseOnDisconnect","countWhilePaused","scheduledAt","nearEndMs","milestoneMs","soundsOff"]) if(c[k]!==undefined) s[k]=k==="nearEndMs"||k==="milestoneMs"?Math.max(0,+c[k]||0):k==="soundsOff"?c[k]===true||c[k]==="true"||c[k]==="on":c[k];
    if(c.shield&&typeof c.shield==="object"){ const sc=shieldCfg(s), n=c.shield; for(const k of ["on","gifts","donations","comments","other","allowCreator","allowMods","allowOverride","allowHotkeys"]) if(n[k]!==undefined) sc[k]=!!n[k];
     if(n.voice&&typeof n.voice==="object"){ const v=n.voice; if(v.on!==undefined) sc.voice.on=!!v.on; if(typeof v.text==="string") sc.voice.text=v.text.replace(/[<>]/g,"").slice(0,160); if(v.g==="m"||v.g==="f") sc.voice.g=v.g; if(v.vol!==undefined) sc.voice.vol=Math.max(0,Math.min(1,+v.vol||0)) }
     if(n.soundVol!==undefined) sc.soundVol=Math.max(0,Math.min(1,+n.soundVol||0));
-    if(n.ms!==undefined){ const v=Math.round(+n.ms); if(v>0&&v<=s.maxMs&&v<=30*24*HOUR) sc.ms=v }
+    if(n.ms!==undefined){ const v=Math.round(+n.ms); if(v>0&&(!(s.maxMs>0)||v<=s.maxMs)&&v<=30*24*HOUR) sc.ms=v }
     if(typeof n.sound==="string") sc.sound=n.sound.slice(0,200); if(["hide","lock","paused","rule"].includes(n.rules)) sc.rules=n.rules;
     if(n.ov&&typeof n.ov==="object"){ const o=n.ov; if(o.show!==undefined) sc.ov.show=!!o.show; if(["badge","icon","text","safe","protected","silver","gold","crystal","line","clear","noreduce"].includes(o.style)) sc.ov.style=o.style; if(typeof o.text==="string") sc.ov.text=o.text.slice(0,40);
      if(/^#[0-9a-f]{3,8}$/i.test(o.color||"")) sc.ov.color=o.color; if(["right","left","top","bottom"].includes(o.pos)) sc.ov.pos=o.pos; if(o.size!==undefined) sc.ov.size=Math.max(.5,Math.min(2.5,+o.size||1)); if(["gold","silver","none"].includes(o.anim)) sc.ov.anim=o.anim }
@@ -2443,7 +2459,7 @@ function subathonPreview(s,ev,now){ const c=JSON.parse(JSON.stringify(s)); if(c.
  return {deltaMs:delta,requestedMs:logs.reduce((a,x)=>a+(x.requestedMs||0),0),rule:r?{id:r.id,kind:r.kind,mode:r.mode,label:r.kind==="coins"?(r.mode==="tier"?`شريحة ≥ ${r.coins} كوين`:`كل ${r.coins} كوين`):(r.giftName||"هدية")}:null,coins:l&&l.coins!=null?l.coins:giftCoins(c.rules,ev)!=null?Math.round(giftCoins(c.rules,ev)*Math.max(1,+ev.count||1)):null,unknown:giftCoins(c.rules,ev)==null,capped:logs.some(x=>x.requestedMs!==x.deltaMs)} }
 /** تطبيق حدث بث على السبثون — ترجع سجلات التغيير (كل سجل يحمل معرّف القاعدة والحدث) */
 function subathonOnEvent(s,ev,now,tot){
- migrateRules(s);
+ migrateRules(s); saUnlimit(s);
  if(!(s.status==="running"||(s.status==="paused"&&s.countWhilePaused))) return [];
  const R=s.rules, out=[];
  if(R.auto!==false){ const L=R.list, who=ev.user?.name||ev.name||"", uk=ev.user?.id||who;
@@ -2471,7 +2487,7 @@ function donationAction(r,ev){
  return r.defaultAction||"none";
 }
 function subathonOnDonation(s,ev,now){
- migrateRules(s);
+ migrateRules(s); saUnlimit(s);
  if(!(s.status==="running"||(s.status==="paused"&&s.countWhilePaused))) return [];
  if(s.rules.auto===false||ev.type!=="donation") return [];
  const out=[];
@@ -2490,6 +2506,7 @@ function subathonOnDonation(s,ev,now){
 
 /** ساعة الخادم: بدء مجدول + انتهاء تلقائي */
 function subathonTick(s,now){
+ saUnlimit(s);
  const out=[];
  if(s.status==="idle"&&s.scheduledAt&&now>=s.scheduledAt){ s.scheduledAt=null; out.push(...subathonOp(s,{op:"start"},now)) }
  if(s.status==="running"&&!s.nearFired&&s.endsAt-now<=(+s.nearEndMs||5*MIN)&&s.endsAt>now){ s.nearFired=true; out.push(log(s,now,0,0,"اقترب انتهاء السبثون","system",null,{sa:"near"})) }
@@ -3949,7 +3966,7 @@ function roomClockOp0(R,m,now){
    if(e.type==="gift"&&!ev.value) ev.value=ev.diamonds*ev.count; const items=alTrigSim(c.lib,ev,now,c.don&&c.don.rates,{}); return {out:items.length?[{t:"alert",items}]:[{t:"status",text:"لا توجد قاعدة تنطبق على هذا الحدث"}],logs:[]} } // حالة منفصلة: لا تُحتسب كدعم ولا تكبيس ولا سبثون
   if(m.op==="fire"){ const c=roomAlertCfg(R), items=c?alertsManual(c,R.AL,m.ruleId,now):[]; return {out:items.length?[{t:"alert",items}]:[],logs:[]} }
   if(["skip","stop","replay","pause","resume","clear","mute","unmute"].includes(m.op)) return {out:[{t:"alertctl",op:m.op}],logs:[]}; return {out:[],logs:[]} }
- if(m.target==="subathon"){ logs=subathonOp(R.C.subathon,m,now); keep(R,logs); const out=[{t:"clock",C:R.C,now,logs}]; roomAlerts(R,null,logs,now,out); roomSounds(R,null,logs,now,out); return {out,logs} }
+ if(m.target==="subathon"){ if(m.op==="restorecap") m={...m,logs:R.logs||[]}; logs=subathonOp(R.C.subathon,m,now); keep(R,logs); const out=[{t:"clock",C:R.C,now,logs}]; roomAlerts(R,null,logs,now,out); roomSounds(R,null,logs,now,out); return {out,logs} }
  else if(m.target==="timers"){ // إضافة/حذف/ترتيب مؤقتات
   if(m.op==="create"){ if(R.C.timers.length<30) R.C.timers.push(newTimer(m.kind||"countdown",m.config||{})) }
   else if(m.op==="delete"){ if(m.id!=="stream") R.C.timers=R.C.timers.filter(t=>t.id!==m.id) }
@@ -13223,6 +13240,7 @@ const ROT_CSS=`
 
 
 
+
 const TT_DESIGNS = [
   { id: "tt_silver", n: 51, name: "Silver Prestige", desc: "أرقام فضية مصقولة بعمق معدني وانعكاس يعبرها بهدوء", kind: "type" },
   { id: "tt_gold", n: 52, name: "Royal Numbers", desc: "أرقام ذهبية معدنية بانعكاس واقعي وحافة محفورة", kind: "type" },
@@ -13407,7 +13425,7 @@ Object.assign(View.prototype, {
     if (sig !== T.sig) {
       T.sig = sig;
       T.num.innerHTML = groups.map((g, i) => `${g.pre != null ? (g.pre ? `<span class="tt-u">${esc(g.pre)}</span>` : "") : i ? `<span class="tt-sep">${esc(sep)}</span>` : ""}<span class="tt-g k-${g.k}">${[...g.v].map((c) => /\d/.test(c) ? `<span class="tt-c"><b>${ttDig(c, ar)}</b></span>` : `<span class="tt-x">${esc(c)}</span>`).join("")}${g.unit ? `<span class="tt-u">${esc(g.unit)}</span>` : ""}</span>`).join("");
-      T.cells = [...T.num.querySelectorAll(".tt-c")]; T.vals = groups.map((g) => g.v).join("").replace(/\D/g, ""); return;
+      T.cells = [...T.num.querySelectorAll(".tt-c")]; T.vals = groups.map((g) => g.v).join("").replace(/\D/g, ""); T.fitOk = stFitSoon(T.num, this.el); return;
     }
     const v = groups.map((g) => g.v).join("").replace(/\D/g, ""), still = this.el.querySelector(".tt-still");
     for (let i = 0; i < T.cells.length; i++) {
@@ -13417,7 +13435,7 @@ Object.assign(View.prototype, {
       if (anim === "roll") { cell.querySelectorAll(".tt-roll-out").forEach((x) => x.remove()); b.className = "tt-roll-out"; const n = document.createElement("b"); n.className = "tt-roll-in"; n.textContent = ttDig(nc, ar); cell.appendChild(n); setTimeout(() => b.remove(), 450); }
       else { b.textContent = ttDig(nc, ar); b.className = ""; void b.offsetWidth; b.className = anim === "flip" ? "tt-flip-in" : "tt-fade-in"; }
     }
-    T.vals = v;
+    T.vals = v; if (!T.fitOk) T.fitOk = stFitSoon(T.num, this.el);
   },
   refreshTT(src) {
     const T = this.tt, w = this.w; if (!T || !src) return;
@@ -13879,6 +13897,14 @@ async function rcFonts() { if (typeof document === "undefined" || !document.font
 
 
 const SEC=1000, DAY=24*HOUR;
+/** V29.2: الساعات الطويلة (100 / 1000 / 10000 ساعة) — تصغير الرقم بدقة ليبقى داخل التصميم بدل القص أو الخروج عن الإطار.
+ *  يُحسب فقط عند تغيّر عدد الخانات (ليس كل ثانية). */
+/** يعيد القياس بعد اكتمال التنسيق والخطوط (الخط يتحمّل متأخراً في OBS) */
+function stFitSoon(el, root) { const ok = stFitNum(el, root); setTimeout(() => stFitNum(el, root), 300); setTimeout(() => stFitNum(el, root), 1500); try { document.fonts && document.fonts.ready.then(() => stFitNum(el, root)); } catch (e) {} return ok; }
+function stFitNum(el, root) { if (!el || !root) return; try { el.style.zoom = ""; let z = 1;
+  for (let k = 0; k < 14; k++) { const box = root.getBoundingClientRect(), r = el.getBoundingClientRect(); if (!(box.width > 20) || !r.width) return false;
+    const pad = box.width * 0.02, outL = box.left + pad - r.left, outR = r.right - (box.right - pad), wide = Math.max(el.scrollWidth * z - el.clientWidth * z, 0);
+    if (outL <= 1 && outR <= 1 && wide <= 1) break; z = Math.max(0.3, z * Math.min(0.93, box.width / (r.width + 2 * Math.max(outL, outR, 0) + 1))); el.style.zoom = z.toFixed(3); if (z <= 0.3) break; } return true; } catch (e) { return false } }
 const ST_GROUPS={g0:"✨ V13 الأرقام الفاخرة (نماذج)",g1:"الشفافة والبسيطة",g2:"الملكية والفاخرة",g3:"القيمنق والتقنية",g4:"التفاعلية",g5:"السينمائية والحصرية"};
 const ST_FORMATS=[["hms","05:30:25 (ساعات بلا حد)"],["dhms","5 أيام | 12:30:25"],["units","05D : 12H : 30M : 25S"],["words","يومان و5 ساعات"]];
 const ST_PRESETS={full:"Full Design",basic:"Basic",alpha:"Transparent",numbers:"Numbers Only",text:"Text Only",underline:"Underline",custom:"Custom"};
@@ -14092,7 +14118,8 @@ Object.assign(View.prototype,{
    else { const same=q.units.length===U.u.length&&q.units.every((n,i)=>n.dataset.k===U.u[i].k);
     if(!same){ q.num.innerHTML=FMT_UNITS(U.u); q.units=[...q.num.querySelectorAll(".st-u")] }
     U.u.forEach((x,i)=>{ const b=q.units[i]&&q.units[i].querySelector(".st-v"); if(b&&b.textContent!==x.v){ const old=b.textContent; b.textContent=x.v; if(prev&&!this.el.classList.contains("st-still")) this.stDigitFx(q.units[i],old) } }) }
-   q.days.textContent=U.days||"" }
+   q.days.textContent=U.days||""; }
+  if(q.fitLen!==key.length&&stFitSoon(q.num,this.el)) q.fitLen=key.length;
   const title=w.title||s.name||"السابثون"; if(q.t.textContent!==title) q.t.textContent=title;
   // التقدم: الحلقة/الشريط/السائل/البطارية/الساعة الرملية = المتبقي ÷ (الهدف أو الوقت الكلي)
   const goalMs=w.stGoalH>0?w.stGoalH*HOUR:0, total=Math.max(1,goalMs||(s.initialMs+(s.totalAddedMs||0))), gv=w.stGoalMode==="added"?(s.totalAddedMs||0):ms, pr=Math.max(0,Math.min(1,gv/total));
@@ -24462,7 +24489,7 @@ if(typeof receive==="function"){ const _recv272=receive; receive=function(m,appl
 /* ---------- صفحة السابثون: ثلاثة أزرار فقط + سجل التحكم ---------- */
 function sh2State(){ const s=R.C.subathon, c=shieldCfg(s); return {s,c,act:shieldActive(s,Date.now()+(typeof skew==="number"?skew:0))} }
 function sa2BarHTML(){ const {s,c,act}=sh2State(), n=hk2Set().keys.filter(b=>b.on).length, st=shieldStats(s);
- return `<div class="sa2-bar"><button class="sa2-b" data-sa2="timer"><i>⏱</i><span><b>إعدادات المؤقت</b><small>المدة، القوانين، الحدود</small></span></button>
+ return `<div class="sa2-bar">${(()=>{ const L=saCapLost(s,R.logs); return L.ms>0&&s.status!=="ended"?`<div class="sa2-cap"><div><b>زيادات لم تُحتسب بسبب حد الـ72 ساعة القديم</b><small>وجدنا في سجل هذا السابثون ${L.n} زيادة مجموعها ${fmtDur(L.ms)} توقفت عند الحد. الحد انشال الحين — تقدر تضيفها للمؤقت مرة وحدة (ما تنحسب مرتين).</small></div><button class="btn sm pri" data-sa2cap>استعادة ${fmtDur(L.ms)}</button></div>`:"" })()}<button class="sa2-b" data-sa2="timer"><i>⏱</i><span><b>إعدادات المؤقت</b><small>المدة، القوانين، الحدود</small></span></button>
  <button class="sa2-b ${c.on?"gold":""}" data-sa2="shield"><i>🛡️</i><span><b>حماية الدقائق الأخيرة</b><small>${c.on?(act?"فعّالة الآن — ممنوع الإنقاص":`مفعّلة · آخر ${fmtDur(c.ms)}`):"متوقفة — اضغط للتشغيل"}</small></span></button>
  <button class="sa2-b" data-sa2="keys"><i>⌨️</i><span><b>اختصارات الكيبورد</b><small>${n?`${n} اختصار${hk2Cfg().enabled?"":" (معطّلة)"}`:"غير مضافة"}</small></span></button>
  <div class="sh2-card ${c.on?"on":""} ${act?"act":""}"><div class="sh2-cst"><label class="m71-sw" title="تشغيل/إيقاف الحماية"><input type="checkbox" data-sh2on ${c.on?"checked":""}><i></i></label><div><b>🛡️ حماية الدقائق الأخيرة</b><small>${c.on?"مفعّلة":"متوقفة"}</small></div></div>
@@ -24480,6 +24507,7 @@ function sa2LogHTML(){ const s=R.C.subathon; const L=(R.logs||[]).filter(l=>l.su
 document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-sa2]"); if(!b) return; e.stopImmediatePropagation(); const k=b.dataset.sa2;
  if(k==="timer"){ const pg=document.getElementById("pg"); const el=[...pg.querySelectorAll("h3,summary,h2")].find(x=>/إعدادات|الإعداد|المدة/.test(x.textContent||"")&&!x.closest(".sa2-bar,.sa2-log")); if(el){ const d=el.closest("details"); if(d) d.open=true; el.scrollIntoView({behavior:"smooth",block:"start"}) } return }
  if(k==="shield") return sh2Open(); if(k==="keys") return hk2Open() },true);
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-sa2cap]"); if(!b) return; e.stopImmediatePropagation(); clockOp("subathon","restorecap",{source:"manual"}); toast("✅ تمت استعادة الزيادات اللي ما انحسبت") },true);
 document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-sh2blk],[data-sh2all]"); if(!b) return; e.stopImmediatePropagation(); S.sa2Blk=b.hasAttribute("data-sh2blk"); const pg=document.getElementById("pg"), d=pg&&pg.querySelector(".sa2-log"); if(d){ d.open=true; const x=d.querySelector("[data-sa2log]"); x.innerHTML=sa2LogHTML(); if(S.sa2Blk) d.querySelector("summary b").textContent="المحاولات الممنوعة بسبب الحماية"; else d.querySelector("summary b").textContent="سجل عمليات التحكم"; d.scrollIntoView({behavior:"smooth",block:"start"}) } },true);
 
 /* ---------- نافذة حماية الوقت ---------- */
@@ -24527,7 +24555,7 @@ document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closes
  if(d.hasOwnProperty("sh2stop")) clockOp("subathon","shield",{on:false,source:"manual"});
  else if(d.sh2ms) sh2Put({ms:+d.sh2ms});
  else if(d.hasOwnProperty("sh2custom")){ b.closest(".sh2").querySelector(".sh2-cus").classList.remove("hid"); return }
- else if(d.hasOwnProperty("sh2set")){ const box=b.closest(".sh2-cus"), n=+box.querySelector("[data-sh2n]").value, u=+box.querySelector("[data-sh2u]").value; if(!(n>0)||!isFinite(n)) return toast("أدخل مدة صحيحة"); const ms=Math.round(n*u); if(ms>R.C.subathon.maxMs) return toast("المدة أكبر من الحد الأقصى للمؤقت"); sh2Put({ms}) }
+ else if(d.hasOwnProperty("sh2set")){ const box=b.closest(".sh2-cus"), n=+box.querySelector("[data-sh2n]").value, u=+box.querySelector("[data-sh2u]").value; if(!(n>0)||!isFinite(n)) return toast("أدخل مدة صحيحة"); const ms=Math.round(n*u); if(R.C.subathon.maxMs>0&&ms>R.C.subathon.maxMs) return toast("المدة أكبر من الحد الأقصى للمؤقت"); sh2Put({ms}) }
  else if(d.sh2st) sh2Put({ov:{style:d.sh2st,color:SH_STYLE_COLOR[d.sh2st]||shieldCfg(R.C.subathon).ov.color}});
  else if(d.hasOwnProperty("sh2pv")){ try{ sndPreview(shieldCfg(R.C.subathon).sound) }catch(_){} return }
  setTimeout(sh2Render,60) },true);
@@ -24590,7 +24618,7 @@ function hk2Capture(){ S.hkCapture=true; hk2EditRender();
  document.addEventListener("keydown",kd,true); document.addEventListener("mousedown",md,true) }
 function hk2EditSave(){ const E=S.hk2e, b=hkBinding(E.b), A=HK_ACT[b.act];
  if(!b.combo) return toast("اضغط الزر أولاً"); const w=hkWarn(b.combo); if(w&&w.level==="bad") return toast(w.text);
- if(A.val==="dur"&&!(hkMs(b)>0)) return toast("أدخل مدة صحيحة أكبر من صفر"); if(A.val==="dur"&&hkMs(b)>R.C.subathon.maxMs) return toast("المدة أكبر من الحد الأقصى للمؤقت ("+fmtDur(R.C.subathon.maxMs)+")");
+ if(A.val==="dur"&&!(hkMs(b)>0)) return toast("أدخل مدة صحيحة أكبر من صفر"); if(A.val==="dur"&&R.C.subathon.maxMs>0&&hkMs(b)>R.C.subathon.maxMs) return toast("المدة أكبر من الحد الأقصى للمؤقت ("+fmtDur(R.C.subathon.maxMs)+")");
  if(["alert","sound","widget"].includes(A.val)&&!b.val) return toast("حدد القيمة"); if(A.val==="widgets"&&(b.val||[]).length<2) return toast("اختر عنصرين أو أكثر للتبديل");
  hk2Mut((c,s)=>{ for(const x of s.keys) if(x.combo===b.combo&&x.id!==E.id) x.on=false; const i=s.keys.findIndex(x=>x.id===E.id); if(i>=0) s.keys[i]={...b,id:E.id}; else s.keys.push(b) },"تم حفظ الاختصار "+hkLabel(b.combo)); S.hk2em&&S.hk2em.remove() }
 const HK2_PRESET=[["F1","sa_add",5,"m"],["F2","sa_add",40,"m"],["F3","sa_sub",5,"m"],["F4","sa_add",1,"h"],["F5","sa_sub",1,"m"],["F6","sa_pause"],["F7","sa_resume"],["F8","sh_on"],["F9","sh_off"],["F10","sa_undo"]];
@@ -24629,6 +24657,7 @@ setInterval(()=>{ if(S.page!=="subathon") return; const pg=document.getElementBy
 .sh2-kv{display:flex;flex-direction:column;gap:2px;font-size:13px}.sh2-kv span{color:var(--mut,#8c97b2);font-size:12px}.sh2-kv b.g{color:#f5d98b}.sh2-ca{margin-inline-start:auto;display:flex;gap:6px}
 .sh2-sub{padding-inline-start:26px;opacity:.9}.sh2 h5{margin:14px 0 6px;font-size:13.5px;color:#f5d98b}
 .sh2-pv{position:relative}
+.sa2-cap{grid-column:1/-1;display:flex;align-items:center;gap:14px;justify-content:space-between;padding:12px 16px;border-radius:14px;border:1px solid #e9b94966;background:linear-gradient(135deg,#2a210a,#0b111e);margin:0 0 12px}.sa2-cap div{display:flex;flex-direction:column;gap:3px}.sa2-cap small{color:var(--mut,#8c97b2)}
 .sa2-log{margin-bottom:14px}.sa2-log summary{cursor:pointer;padding:4px 0}.sa2-t{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.sa2-t th,.sa2-t td{padding:6px 8px;border-bottom:1px solid #ffffff10;text-align:start}.sa2-t th{color:var(--mut,#8c97b2);font-weight:500}.sa2-t tr.sh td{color:#f5d98b}.sa2-t b.p{color:#4ade80}.sa2-t b.n{color:#f87171}
 kbd{font:600 12px/1 ui-monospace,monospace;padding:3px 7px;border-radius:6px;background:#ffffff14;border:1px solid #ffffff26;direction:ltr;display:inline-block}
 .sa2-mini{display:flex;gap:8px;margin:0 0 12px}

@@ -5,6 +5,7 @@
 import { View } from "./view.js";
 import { esc } from "./defs.js";
 import { remaining, timerValue, HOUR, MIN } from "./clock.js";
+import { stFitSoon } from "./subtimer.js";
 import { durOf } from "./duration.js";
 
 export const TT_DESIGNS = [
@@ -191,7 +192,7 @@ Object.assign(View.prototype, {
     if (sig !== T.sig) {
       T.sig = sig;
       T.num.innerHTML = groups.map((g, i) => `${g.pre != null ? (g.pre ? `<span class="tt-u">${esc(g.pre)}</span>` : "") : i ? `<span class="tt-sep">${esc(sep)}</span>` : ""}<span class="tt-g k-${g.k}">${[...g.v].map((c) => /\d/.test(c) ? `<span class="tt-c"><b>${ttDig(c, ar)}</b></span>` : `<span class="tt-x">${esc(c)}</span>`).join("")}${g.unit ? `<span class="tt-u">${esc(g.unit)}</span>` : ""}</span>`).join("");
-      T.cells = [...T.num.querySelectorAll(".tt-c")]; T.vals = groups.map((g) => g.v).join("").replace(/\D/g, ""); return;
+      T.cells = [...T.num.querySelectorAll(".tt-c")]; T.vals = groups.map((g) => g.v).join("").replace(/\D/g, ""); T.fitOk = stFitSoon(T.num, this.el); return;
     }
     const v = groups.map((g) => g.v).join("").replace(/\D/g, ""), still = this.el.querySelector(".tt-still");
     for (let i = 0; i < T.cells.length; i++) {
@@ -201,7 +202,7 @@ Object.assign(View.prototype, {
       if (anim === "roll") { cell.querySelectorAll(".tt-roll-out").forEach((x) => x.remove()); b.className = "tt-roll-out"; const n = document.createElement("b"); n.className = "tt-roll-in"; n.textContent = ttDig(nc, ar); cell.appendChild(n); setTimeout(() => b.remove(), 450); }
       else { b.textContent = ttDig(nc, ar); b.className = ""; void b.offsetWidth; b.className = anim === "flip" ? "tt-flip-in" : "tt-fade-in"; }
     }
-    T.vals = v;
+    T.vals = v; if (!T.fitOk) T.fitOk = stFitSoon(T.num, this.el);
   },
   refreshTT(src) {
     const T = this.tt, w = this.w; if (!T || !src) return;

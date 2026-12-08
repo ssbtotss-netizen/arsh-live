@@ -17,6 +17,7 @@ import { createNotifyService } from "./src/server/notify";
 import { canvasValid } from "./src/engine/defs.js";
 import { createDonationService } from "./src/server/donations/service";
 import { createConnectors } from "./src/server/donations/connectors";
+const i32 = (v: any) => { const n = Math.round(+v || 0); return Math.max(-2147483647, Math.min(2147483647, n)); };
 
 const dev = process.env.NODE_ENV !== "production";
 const port = Number(process.env.PORT || 3000);
@@ -102,10 +103,12 @@ app.prepare().then(() => {
       const userId = await userIdOf(room); if (!userId) return;
       await prisma.roomState.upsert({ where: { userId }, create: { userId, clock: C }, update: { clock: C } });
     },
+    // عمود السجل int4 (حتى 596 ساعة): السجل للعرض فقط — الوقت الحقيقي للسابثون محفوظ كاملاً في RoomState.clock (JSON بلا حد)
+    // القص هنا يمنع فشل حفظ السجل كله عند المدد الطويلة جداً بدون تغيير قاعدة البيانات
     async saveLogs(room, logs) {
       const userId = await userIdOf(room); if (!userId) return;
       // skipDuplicates + unique(userId,eventId): نفس الحدث لا يُسجَّل مرتين حتى بعد إعادة التشغيل
-      await prisma.subathonLog.createMany({ skipDuplicates: true, data: logs.map(l => ({ userId, subathonId: l.subathonId, seq: l.seq, deltaMs: Math.round(l.deltaMs), requestedMs: Math.round(l.requestedMs), reason: String(l.reason).slice(0, 200), source: l.source, eventId: l.eventId, remainingMs: Math.round(l.remainingMs), at: new Date(l.at) })) });
+      await prisma.subathonLog.createMany({ skipDuplicates: true, data: logs.map(l => ({ userId, subathonId: l.subathonId, seq: l.seq, deltaMs: i32(l.deltaMs), requestedMs: i32(l.requestedMs), reason: String(l.reason).slice(0, 200), source: l.source, eventId: l.eventId, remainingMs: i32(l.remainingMs), at: new Date(l.at) })) });
     },
     async persistGift(room, e) {
       const userId = await userIdOf(room); if (!userId) return;

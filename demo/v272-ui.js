@@ -41,7 +41,7 @@ if(typeof receive==="function"){ const _recv272=receive; receive=function(m,appl
 /* ---------- صفحة السابثون: ثلاثة أزرار فقط + سجل التحكم ---------- */
 function sh2State(){ const s=R.C.subathon, c=shieldCfg(s); return {s,c,act:shieldActive(s,Date.now()+(typeof skew==="number"?skew:0))} }
 function sa2BarHTML(){ const {s,c,act}=sh2State(), n=hk2Set().keys.filter(b=>b.on).length, st=shieldStats(s);
- return `<div class="sa2-bar"><button class="sa2-b" data-sa2="timer"><i>⏱</i><span><b>إعدادات المؤقت</b><small>المدة، القوانين، الحدود</small></span></button>
+ return `<div class="sa2-bar">${(()=>{ const L=saCapLost(s,R.logs); return L.ms>0&&s.status!=="ended"?`<div class="sa2-cap"><div><b>زيادات لم تُحتسب بسبب حد الـ72 ساعة القديم</b><small>وجدنا في سجل هذا السابثون ${L.n} زيادة مجموعها ${fmtDur(L.ms)} توقفت عند الحد. الحد انشال الحين — تقدر تضيفها للمؤقت مرة وحدة (ما تنحسب مرتين).</small></div><button class="btn sm pri" data-sa2cap>استعادة ${fmtDur(L.ms)}</button></div>`:"" })()}<button class="sa2-b" data-sa2="timer"><i>⏱</i><span><b>إعدادات المؤقت</b><small>المدة، القوانين، الحدود</small></span></button>
  <button class="sa2-b ${c.on?"gold":""}" data-sa2="shield"><i>🛡️</i><span><b>حماية الدقائق الأخيرة</b><small>${c.on?(act?"فعّالة الآن — ممنوع الإنقاص":`مفعّلة · آخر ${fmtDur(c.ms)}`):"متوقفة — اضغط للتشغيل"}</small></span></button>
  <button class="sa2-b" data-sa2="keys"><i>⌨️</i><span><b>اختصارات الكيبورد</b><small>${n?`${n} اختصار${hk2Cfg().enabled?"":" (معطّلة)"}`:"غير مضافة"}</small></span></button>
  <div class="sh2-card ${c.on?"on":""} ${act?"act":""}"><div class="sh2-cst"><label class="m71-sw" title="تشغيل/إيقاف الحماية"><input type="checkbox" data-sh2on ${c.on?"checked":""}><i></i></label><div><b>🛡️ حماية الدقائق الأخيرة</b><small>${c.on?"مفعّلة":"متوقفة"}</small></div></div>
@@ -59,6 +59,7 @@ function sa2LogHTML(){ const s=R.C.subathon; const L=(R.logs||[]).filter(l=>l.su
 document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-sa2]"); if(!b) return; e.stopImmediatePropagation(); const k=b.dataset.sa2;
  if(k==="timer"){ const pg=document.getElementById("pg"); const el=[...pg.querySelectorAll("h3,summary,h2")].find(x=>/إعدادات|الإعداد|المدة/.test(x.textContent||"")&&!x.closest(".sa2-bar,.sa2-log")); if(el){ const d=el.closest("details"); if(d) d.open=true; el.scrollIntoView({behavior:"smooth",block:"start"}) } return }
  if(k==="shield") return sh2Open(); if(k==="keys") return hk2Open() },true);
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-sa2cap]"); if(!b) return; e.stopImmediatePropagation(); clockOp("subathon","restorecap",{source:"manual"}); toast("✅ تمت استعادة الزيادات اللي ما انحسبت") },true);
 document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-sh2blk],[data-sh2all]"); if(!b) return; e.stopImmediatePropagation(); S.sa2Blk=b.hasAttribute("data-sh2blk"); const pg=document.getElementById("pg"), d=pg&&pg.querySelector(".sa2-log"); if(d){ d.open=true; const x=d.querySelector("[data-sa2log]"); x.innerHTML=sa2LogHTML(); if(S.sa2Blk) d.querySelector("summary b").textContent="المحاولات الممنوعة بسبب الحماية"; else d.querySelector("summary b").textContent="سجل عمليات التحكم"; d.scrollIntoView({behavior:"smooth",block:"start"}) } },true);
 
 /* ---------- نافذة حماية الوقت ---------- */
@@ -106,7 +107,7 @@ document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closes
  if(d.hasOwnProperty("sh2stop")) clockOp("subathon","shield",{on:false,source:"manual"});
  else if(d.sh2ms) sh2Put({ms:+d.sh2ms});
  else if(d.hasOwnProperty("sh2custom")){ b.closest(".sh2").querySelector(".sh2-cus").classList.remove("hid"); return }
- else if(d.hasOwnProperty("sh2set")){ const box=b.closest(".sh2-cus"), n=+box.querySelector("[data-sh2n]").value, u=+box.querySelector("[data-sh2u]").value; if(!(n>0)||!isFinite(n)) return toast("أدخل مدة صحيحة"); const ms=Math.round(n*u); if(ms>R.C.subathon.maxMs) return toast("المدة أكبر من الحد الأقصى للمؤقت"); sh2Put({ms}) }
+ else if(d.hasOwnProperty("sh2set")){ const box=b.closest(".sh2-cus"), n=+box.querySelector("[data-sh2n]").value, u=+box.querySelector("[data-sh2u]").value; if(!(n>0)||!isFinite(n)) return toast("أدخل مدة صحيحة"); const ms=Math.round(n*u); if(R.C.subathon.maxMs>0&&ms>R.C.subathon.maxMs) return toast("المدة أكبر من الحد الأقصى للمؤقت"); sh2Put({ms}) }
  else if(d.sh2st) sh2Put({ov:{style:d.sh2st,color:SH_STYLE_COLOR[d.sh2st]||shieldCfg(R.C.subathon).ov.color}});
  else if(d.hasOwnProperty("sh2pv")){ try{ sndPreview(shieldCfg(R.C.subathon).sound) }catch(_){} return }
  setTimeout(sh2Render,60) },true);
@@ -169,7 +170,7 @@ function hk2Capture(){ S.hkCapture=true; hk2EditRender();
  document.addEventListener("keydown",kd,true); document.addEventListener("mousedown",md,true) }
 function hk2EditSave(){ const E=S.hk2e, b=hkBinding(E.b), A=HK_ACT[b.act];
  if(!b.combo) return toast("اضغط الزر أولاً"); const w=hkWarn(b.combo); if(w&&w.level==="bad") return toast(w.text);
- if(A.val==="dur"&&!(hkMs(b)>0)) return toast("أدخل مدة صحيحة أكبر من صفر"); if(A.val==="dur"&&hkMs(b)>R.C.subathon.maxMs) return toast("المدة أكبر من الحد الأقصى للمؤقت ("+fmtDur(R.C.subathon.maxMs)+")");
+ if(A.val==="dur"&&!(hkMs(b)>0)) return toast("أدخل مدة صحيحة أكبر من صفر"); if(A.val==="dur"&&R.C.subathon.maxMs>0&&hkMs(b)>R.C.subathon.maxMs) return toast("المدة أكبر من الحد الأقصى للمؤقت ("+fmtDur(R.C.subathon.maxMs)+")");
  if(["alert","sound","widget"].includes(A.val)&&!b.val) return toast("حدد القيمة"); if(A.val==="widgets"&&(b.val||[]).length<2) return toast("اختر عنصرين أو أكثر للتبديل");
  hk2Mut((c,s)=>{ for(const x of s.keys) if(x.combo===b.combo&&x.id!==E.id) x.on=false; const i=s.keys.findIndex(x=>x.id===E.id); if(i>=0) s.keys[i]={...b,id:E.id}; else s.keys.push(b) },"تم حفظ الاختصار "+hkLabel(b.combo)); S.hk2em&&S.hk2em.remove() }
 const HK2_PRESET=[["F1","sa_add",5,"m"],["F2","sa_add",40,"m"],["F3","sa_sub",5,"m"],["F4","sa_add",1,"h"],["F5","sa_sub",1,"m"],["F6","sa_pause"],["F7","sa_resume"],["F8","sh_on"],["F9","sh_off"],["F10","sa_undo"]];
@@ -208,6 +209,7 @@ setInterval(()=>{ if(S.page!=="subathon") return; const pg=document.getElementBy
 .sh2-kv{display:flex;flex-direction:column;gap:2px;font-size:13px}.sh2-kv span{color:var(--mut,#8c97b2);font-size:12px}.sh2-kv b.g{color:#f5d98b}.sh2-ca{margin-inline-start:auto;display:flex;gap:6px}
 .sh2-sub{padding-inline-start:26px;opacity:.9}.sh2 h5{margin:14px 0 6px;font-size:13.5px;color:#f5d98b}
 .sh2-pv{position:relative}
+.sa2-cap{grid-column:1/-1;display:flex;align-items:center;gap:14px;justify-content:space-between;padding:12px 16px;border-radius:14px;border:1px solid #e9b94966;background:linear-gradient(135deg,#2a210a,#0b111e);margin:0 0 12px}.sa2-cap div{display:flex;flex-direction:column;gap:3px}.sa2-cap small{color:var(--mut,#8c97b2)}
 .sa2-log{margin-bottom:14px}.sa2-log summary{cursor:pointer;padding:4px 0}.sa2-t{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.sa2-t th,.sa2-t td{padding:6px 8px;border-bottom:1px solid #ffffff10;text-align:start}.sa2-t th{color:var(--mut,#8c97b2);font-weight:500}.sa2-t tr.sh td{color:#f5d98b}.sa2-t b.p{color:#4ade80}.sa2-t b.n{color:#f87171}
 kbd{font:600 12px/1 ui-monospace,monospace;padding:3px 7px;border-radius:6px;background:#ffffff14;border:1px solid #ffffff26;direction:ltr;display:inline-block}
 .sa2-mini{display:flex;gap:8px;margin:0 0 12px}

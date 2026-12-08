@@ -303,7 +303,7 @@ function roomClockOp0(R,m,now){
    if(e.type==="gift"&&!ev.value) ev.value=ev.diamonds*ev.count; const items=alTrigSim(c.lib,ev,now,c.don&&c.don.rates,{}); return {out:items.length?[{t:"alert",items}]:[{t:"status",text:"لا توجد قاعدة تنطبق على هذا الحدث"}],logs:[]} } // حالة منفصلة: لا تُحتسب كدعم ولا تكبيس ولا سبثون
   if(m.op==="fire"){ const c=roomAlertCfg(R), items=c?alertsManual(c,R.AL,m.ruleId,now):[]; return {out:items.length?[{t:"alert",items}]:[],logs:[]} }
   if(["skip","stop","replay","pause","resume","clear","mute","unmute"].includes(m.op)) return {out:[{t:"alertctl",op:m.op}],logs:[]}; return {out:[],logs:[]} }
- if(m.target==="subathon"){ logs=subathonOp(R.C.subathon,m,now); keep(R,logs); const out=[{t:"clock",C:R.C,now,logs}]; roomAlerts(R,null,logs,now,out); roomSounds(R,null,logs,now,out); return {out,logs} }
+ if(m.target==="subathon"){ if(m.op==="restorecap") m={...m,logs:R.logs||[]}; logs=subathonOp(R.C.subathon,m,now); keep(R,logs); const out=[{t:"clock",C:R.C,now,logs}]; roomAlerts(R,null,logs,now,out); roomSounds(R,null,logs,now,out); return {out,logs} }
  else if(m.target==="timers"){ // إضافة/حذف/ترتيب مؤقتات
   if(m.op==="create"){ if(R.C.timers.length<30) R.C.timers.push(newTimer(m.kind||"countdown",m.config||{})) }
   else if(m.op==="delete"){ if(m.id!=="stream") R.C.timers=R.C.timers.filter(t=>t.id!==m.id) }
