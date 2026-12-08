@@ -458,6 +458,7 @@ body{background:radial-gradient(ellipse at 80% -10%,#0d2a6b55,transparent 50%),v
 .snd-page h2{margin:0}.snd-head{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;justify-content:space-between}
 .snd-master{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border:1px solid var(--line,#2a2f3a);border-radius:14px;background:rgba(255,255,255,.03)}
 .snd-master input[type=range]{width:130px}
+.aud-card{margin:10px 0}.aud-card summary{cursor:pointer;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.aud-grid{display:grid;grid-template-columns:minmax(150px,1.3fr) repeat(3,minmax(80px,.7fr)) minmax(150px,1.2fr);gap:8px 12px;align-items:center;margin-top:10px}.aud-grid>span:nth-child(-n+5){font-size:12px;color:var(--mut,#8c97b2)}.aud-vol{display:flex;align-items:center;gap:6px}.aud-vol input{flex:1;min-width:0}.aud-vol i{font-style:normal;font-size:12px;min-width:34px}.cc-sw.dis{opacity:.35}@media(max-width:720px){.aud-grid{grid-template-columns:1.2fr repeat(3,.6fr);}.aud-grid .aud-vol{grid-column:1/-1}.aud-grid>span:nth-child(5){display:none}}
 .snd-warn{margin:10px 0;padding:10px 12px;border-radius:12px;background:rgba(240,170,60,.12);border:1px solid rgba(240,170,60,.4);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .snd-tabs{display:flex;gap:6px;overflow-x:auto;padding:10px 0 8px;scrollbar-width:thin}
 .snd-tab{flex:none;padding:7px 12px;border-radius:999px;border:1px solid var(--line,#2a2f3a);background:rgba(255,255,255,.03);color:inherit;cursor:pointer;font:inherit;font-size:13px;white-space:nowrap}
@@ -2054,6 +2055,48 @@ function defaultLayouts(){
 /** إعدادات تنبيه المتابعين الافتراضية (نسخة مستقلة لتفادي الاستيراد الدائري) */
 function faDefaultsLite(){ return {design:"duck_classic",char:"",duck:"",act:"",side:"right",charScale:1,msgs:"❤️ شكراً على الفولو يا {username}",msgRandom:false,sub:"نورتنا يا أسطورة 👑",showSub:true,showAv:true,enter:"",exit:"",enterMs:700,holdMs:3700,exitMs:600,avScale:1,nameScale:1,frameColor:"",bgMode:"premium",qMax:30,mergeAt:6,sound:"",soundVol:.8,customChar:"",streamName:"",reduceFx:false,w:.5,h:.34} }
 
+/* ---- engine/audioctl.js ---- */
+// AUDIO CONTROL (V29.2): مفتاح رئيسي لكل نوع صوت — يتحكم بكل مصادره في الخادم والمشغلات.
+// إظهار الأليرت / الصوت / القراءة الصوتية / مستوى الصوت مستقلة لكل حدث. مفتاح حدث لا يؤثر على غيره.
+// يُحفظ داخل إعدادات مكتبة الأصوات (bots.sounds.ctl) فيصل لكل روابط البث مع التخطيط وعند فتح الرابط.
+const AUD_KEYS = [
+  ["follow", "الفولو", { show: 1, tts: 1 }], ["like", "التكبيس", { show: 1, tts: 1 }], ["donation", "الدونيشن", { show: 1, tts: 1 }],
+  ["gift", "الهدايا", { show: 1, tts: 1 }], ["love", "أحبني", { show: 1 }], ["join", "دخول البث", {}],
+  ["subathon", "السابثون", { tts: 1 }], ["goal", "تحقيق الأهداف", { tts: 1 }], ["assistant", "المساعد الصوتي والقراءة", {}],
+];
+const AUD_SET = new Set(AUD_KEYS.map(k => k[0]));
+/** الإعدادات بعد التنظيف — كل شيء مفعّل افتراضياً (لا يتغير سلوك أحد لم يلمسها) */
+function audCtl(c) { c = c && typeof c === "object" ? c : {}; const o = {};
+  for (const [k] of AUD_KEYS) { const e = c[k] && typeof c[k] === "object" ? c[k] : {}; const v = Math.round(+e.vol);
+    o[k] = { show: e.show !== false, sound: e.sound !== false, tts: e.tts !== false, vol: Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 100 }; }
+  return o; }
+const audSndKind = ev => { ev = String(ev || ""); if (ev === "taps") return "like"; if (ev === "shield" || ev === "subathon" || ev.startsWith("sa_")) return "subathon";
+  return ["follow", "donation", "gift", "love", "join", "goal"].includes(ev) ? ev : ""; };
+const audAlertKind = e => ({ follow: "follow", donation: "donation", gift: "gift", gift_value: "gift", first_gift: "gift", love: "love", like_user: "like", like_total: "like" })[e] || "";
+const audTtsKind = k => ({ follow: "follow", donation: "donation", gift: "gift", likegoal: "like", salast: "subathon", saadd: "subathon", sasub: "subathon", dongoal: "goal" })[k] || "";
+const audEvKind = t => ({ follow: "follow", donation: "donation", superchat: "donation", gift: "gift", like: "like", join: "join" })[t] || "";
+function audOn(ctl, k, what) { if (!k || !AUD_SET.has(k) || !ctl) return true; const e = ctl[k]; return !e || e[what] !== false; }
+function audVol(ctl, k) { return k && ctl && ctl[k] ? ctl[k].vol / 100 : 1; }
+/** هل يُسمح بالقراءة الصوتية لهذا النوع؟ (المساعد كله + قراءة الحدث) */
+function audTtsOk(ctl, kind) { return audOn(ctl, "assistant", "sound") && audOn(ctl, audTtsKind(kind), "tts"); }
+/** الخادم: تصفية كل مخرجات الغرفة قبل إرسالها — يحمي حتى المشغلات القديمة المخزنة في OBS */
+function audGateOut(ctl, out, ev) {
+  if (!ctl || !Array.isArray(out)) return out; const evk = ev ? audEvKind(ev.type) : "";
+  for (let i = out.length - 1; i >= 0; i--) { const m = out[i]; if (!m || typeof m !== "object") continue;
+    if (m.t === "snd" && Array.isArray(m.items)) { m.items = m.items.filter(it => it.manual || audOn(ctl, audSndKind(it.ev), "sound")).map(it => { const v = audVol(ctl, audSndKind(it.ev)); return v === 1 || !it.s || it.aud ? it : { ...it, aud: 1, s: { ...it.s, vol: Math.round((+it.s.vol || 0) * v) } }; }); if (!m.items.length && !m.stop) out.splice(i, 1); }
+    else if (m.t === "alert" && Array.isArray(m.items)) { m.items = m.items.filter(it => audOn(ctl, audAlertKind(it.event), "show")).map(it => { const k = audAlertKind(it.event); if (!k) return it; const o = { ...(it.over || {}) };
+        if (!audOn(ctl, k, "sound")) { o.mute = 1; o.volume = 0; o.sound = ""; o.cfg = { ...(o.cfg || {}), videoSound: false, volume: 0 }; } else if (audVol(ctl, k) !== 1) o.volMul = audVol(ctl, k); return { ...it, over: o }; });
+      if (!m.items.length) out.splice(i, 1); }
+    else if (m.t === "bot" && Array.isArray(m.items)) { for (const it of m.items) if (it.say) { const k = it.bot === "falert" ? "follow" : it.srcId && ev && it.srcId === ev.id ? evk : "";
+        if (!audOn(ctl, "assistant", "sound") || !audOn(ctl, k, "tts") || (it.bot === "alerts" && !audOn(ctl, evk, "sound"))) it.say = false; } }
+    else if (m.t === "ttsreq" && m.it && !audTtsOk(ctl, m.it.kind)) out.splice(i, 1);
+  }
+  return out; }
+/** المشغلات: الإعدادات الحالية من رابط البث (تصل مع التخطيط) */
+function audCur() { try { const c = typeof window !== "undefined" && window.__arshSnd; return audCtl(c && c.ctl); } catch (e) { return audCtl(null); } }
+/** المشغلات: إشعار فوري عند تغيّر الإعدادات (إيقاف الجاري وتنظيف الطابور) */
+function audNotify() { try { if (typeof window !== "undefined") window.dispatchEvent(new Event("b6o6-aud")); } catch (e) {} }
+
 /* ---- engine/leaderboard.js ---- */
 // ====== محرك القوائم: كل قائمة لها سلة بيانات مستقلة، ونقاط الإعجاب لا تختلط بنقاط الهدايا ======
 function emptyData(){return{likes:{},gifts:{},comments:{},interact:{},giftBy:{},giftTot:{},recentGifts:[],recentFollows:[],
@@ -3628,6 +3671,7 @@ const DU_MILESTONES=[[12,"12 ساعة"],[24,"24 ساعة"],[48,"يومين"],[72
 
 
 
+
 const LIVE_TYPES=new Set(["like","gift","comment","superchat","cheer","raid","follow","subscribe","share","join","reset","shuffle","donation","donation_refund","donation_session","donation_clear_tests"]);
 const DON_TYPES=new Set(["donation","donation_refund","donation_session","donation_clear_tests"]);
 function newRoom(){ return {D:emptyData(),H:[],C:newClockState(),DN:emptyDonations(),seen:new Map(),live:false,logs:[]} }
@@ -3636,7 +3680,8 @@ function keep(R,logs){ if(!logs.length) return; R.logs=(R.logs||[]); for(const l
 /** حدث بث (حقيقي أو تجريبي). يرجع {out: رسائل للبث للعملاء, logs: سجلات وقت للحفظ} */
 /** منع التكرار: نافذة زمنية (10 دقائق) بدل عدد ثابت — في الإكسبلور تصل آلاف الأحداث في دقيقة فكانت المعرفات القديمة تُنسى بسرعة */
 function seenPrune(S,now){ const lim=now-600000; for(const [k,t] of S){ if(S.size<=20000||t>=lim) break; S.delete(k) } if(S.size>60000){ const it=S.keys(); while(S.size>50000) S.delete(it.next().value) } }
-function roomEvent(R,ev,now){
+function roomEvent(R,ev,now){ return roomAudGate(R,roomEvent0(R,ev,now),ev) }
+function roomEvent0(R,ev,now){
  if(!ev||!LIVE_TYPES.has(ev.type)) return {out:[],logs:[]};
  // أحداث متأخرة من بث سابق (roomId مختلف عن الجلسة الحالية، أو من جلسة أُغلقت) لا تغيّر أرقام البث الجديد
  if(ev.lr!=null&&R.C&&R.C.live&&R.C.live.roomId&&(String(ev.lr)!==String(R.C.live.roomId)||(R.C.live.endedAt&&ev.type==="like"))) return {out:[],logs:[],stale:true};
@@ -3700,6 +3745,9 @@ function roomAutoMod(R,ev,now,out){ if(ev.type!=="comment"||ev.test) return; con
   if(M.auto.native&&v.action!=="hide") out.push({t:"modnative",a:{...base,act:v.action,sec:M.auto.timeoutSec}}) }
  out.push({t:"clock",C:R.C,now,logs:[],cm:1}) }
 /* ===== مكتبة الأصوات: القرار هنا (مصدر واحد) — رابط OBS يشغّل فقط ===== */
+/** مفتاح التحكم بالأصوات (من إعدادات مكتبة الأصوات) — يطبَّق على كل مخرجات الغرفة */
+function roomAudCtl(R){ const raw=R.botCfg&&R.botCfg.sounds; const c=raw&&raw.ctl; if(R.AUDraw!==c){ R.AUDraw=c; R.AUDc=c?audCtl(c):null } return R.AUDc }
+function roomAudGate(R,res,ev){ try{ const ctl=roomAudCtl(R); if(ctl&&res){ if(Array.isArray(res.out)) audGateOut(ctl,res.out,ev); else if(Array.isArray(res)) audGateOut(ctl,res,ev) } }catch(e){} return res }
 function roomSoundCfg(R){ const raw=R.botCfg&&R.botCfg.sounds; if(!raw) return null; if(R.SNDraw!==raw){ R.SNDraw=raw; R.SNDc=sndCfg(raw) } R.SND=R.SND||sndNewState(); return R.SNDc }
 function roomSoundGoals(R){ const L=R.botCtx&&R.botCtx.layout, v=R.D&&R.D.tot?R.D.tot.likes:0; return (L&&Array.isArray(L.widgets)?L.widgets:[]).filter(w=>w&&w.type==="goal"&&+w.target>0).map(w=>({id:"lk:"+w.id+":"+w.target,kind:"likes",target:+w.target,value:v})) }
 /** تغيّر المتصدّر في التكبيس أو الدعم ← حدث «rank_top» لصوت التتويج (من مكتبة الأصوات) */
@@ -3775,7 +3823,8 @@ function roomBots(R,cfg,ctx){ R.botCfg=cfg||null; R.botCtx=ctx||{}; R.B=R.B||new
 
 /** V27.2 — تنفيذ اختصار على الخادم (تسلسلي داخل الغرفة: لا تعارض مع الدعم المتزامن).
    m={combo,pid,at,rep}: at بتوقيت الخادم التقديري — أمر قديم بعد انقطاع لا يُنفَّذ. */
-function roomHotkey(R,m,now){
+function roomHotkey(R,m,now){ return roomAudGate(R,roomHotkey0(R,m,now),null) }
+function roomHotkey0(R,m,now){
  const cfg=hkCfg(R.botCfg&&R.botCfg.hotkeys), combo=String(m.combo||"").slice(0,40), pid=String(m.pid||"").slice(0,40);
  const res=(ok,msg,x)=>({out:[{t:"hkres",ok,msg,combo,pid,at:now,...(x||{})}],logs:[]});
  if(!cfg.enabled) return res(false,"الاختصارات معطّلة مؤقتاً");
@@ -3810,10 +3859,10 @@ function roomHotkey(R,m,now){
 
 /* ===== V28.1 — صوت بطوط الذكي: بناء النص وفحصه وترتيب القائمة على الخادم (الصوت يُولَّد بمفتاح الخادم ويُشغَّل في رابط بث واحد) ===== */
 function ttsTimeAr(ms){ const m=Math.round(Math.abs(ms)/60000), s=Math.round(Math.abs(ms)/1000); return m>=60?`${Math.round(m/6)/10} ساعة`:m>=1?(m===1?"دقيقة":m===2?"دقيقتين":m<=10?`${m} دقائق`:`${m} دقيقة`):`${s} ثانية` }
-function roomShieldVoice(R,logs,now,out){ const sa=R.C&&R.C.subathon, v=sa&&sa.shield&&sa.shield.voice; if(!v||!v.on) return; const hit=(logs||[]).find(l=>l.sa==="shield_on"); if(!hit) return;
+function roomShieldVoice(R,logs,now,out){ const sa=R.C&&R.C.subathon, v=sa&&sa.shield&&sa.shield.voice; if(!v||!v.on) return; { const AC=roomAudCtl(R); if(AC&&!audTtsOk(AC,"salast")) return } const hit=(logs||[]).find(l=>l.sa==="shield_on"); if(!hit) return;
  let c; try{ c=ttsCfg(R.botCfg&&R.botCfg.tts) }catch(e){ return } const text=String(v.text||"").trim().slice(0,160); if(!text) return;
  const req=ttsEnqueue(R,{src:"shv:"+sa.id+":"+hit.seq,kind:"salast",name:"",text,voice:v.g==="f"?"sa_f":"sa_m",timing:"during",prio:5},now); if(req) out.push({t:"ttsreq",it:{...req,rate:c.rate,pitch:c.pitch,vol:Math.max(0,Math.min(1,v.vol==null?.9:+v.vol)),fallback:"",duck:c.duck}}); out.push({t:"ttsq",T:ttsPub(R)}) }
-function roomTts(R,ev,logs,now,out){ try{ roomShieldVoice(R,logs,now,out) }catch(e){} let c; try{ c=ttsCfg(R.botCfg&&R.botCfg.tts) }catch(e){ return } if(!c.on) return; const T=ttsState(R), push=it=>{ const req=ttsEnqueue(R,it,now); if(req) out.push({t:"ttsreq",it:{...req,rate:c.rate,pitch:c.pitch,vol:c.vol,fallback:c.fallback,duck:c.duck}}); out.push({t:"ttsq",T:ttsPub(R)}) };
+function roomTts(R,ev,logs,now,out){ try{ roomShieldVoice(R,logs,now,out) }catch(e){} let c; try{ c=ttsCfg(R.botCfg&&R.botCfg.tts) }catch(e){ return } if(!c.on) return; const T=ttsState(R), AC=roomAudCtl(R), push=it=>{ if(AC&&!audTtsOk(AC,it.kind)) return; const req=ttsEnqueue(R,it,now); if(req) out.push({t:"ttsreq",it:{...req,rate:c.rate,pitch:c.pitch,vol:c.vol,fallback:c.fallback,duck:c.duck}}); out.push({t:"ttsq",T:ttsPub(R)}) };
  const ev2=(k,v,src,vx)=>{ const E=c.events[k]; if(!E||!E.on) return; T.lastK=T.lastK||{}; if(now-(T.lastK[k]||0)<4000) return; T.lastK[k]=now; const text=ttsFill(E.tpl,v,c); if(text) push({src,kind:k,name:v.name||"",text,voice:c.voice,timing:"during",...(vx||{})}) };
  try{
  if(ev&&ev.type==="donation"&&!ev.refund){ const usd=alConvert(+ev.amount||0,ev.currency||"USD","USD"); if(usd<c.min) return;
@@ -3858,7 +3907,8 @@ function roomTtsOp(R,m,now){ const T=ttsState(R), c=ttsCfg(R.botCfg&&R.botCfg.tt
   default: return {out:[],logs:[]} }
  return done() }
 /** أوامر لوحة التحكم للمؤقتات والسبثون */
-function roomClockOp(R,m,now){
+function roomClockOp(R,m,now){ return roomAudGate(R,roomClockOp0(R,m,now),null) }
+function roomClockOp0(R,m,now){
  if(m.target==="tts") return roomTtsOp(R,m,now);
  let logs=[];
  if(m.target==="music"){ R.C.music=R.C.music||newMusicState(); if(m.op==="lib"){ roomMusicSetLib(R,m.lib); return {out:[],logs:[]} } if(!musicOp(R.C.music,m,now,roomMusicCfg(R),roomMusicLib(R))) return {out:[],logs:[]}; return {out:[{t:"clock",C:R.C,now,logs:[],mu:m.op}],logs:[]} }
@@ -3907,7 +3957,8 @@ function roomClockOp(R,m,now){
  keep(R,logs); return {out:[{t:"clock",C:R.C,now,logs}],logs};
 }
 /** نبضة كل ثانية من الخادم */
-function roomTick(R,now){
+function roomTick(R,now){ return roomAudGate(R,roomTick0(R,now),null) }
+function roomTick0(R,now){
  const logs=subathonTick(R.C.subathon,now); keep(R,logs); let changed=logs.length>0;
  const rep=sessionTick(R,now); if(rep) changed=true;
  const bo=[]; if(R.botCfg){ R.B=R.B||newBotState(); try{ const items=botsTick(R.botCfg,R.B,botCtx(R,now)); if(items.length) bo.push({t:"bot",items}) }catch(e){ R.B.stats.errors++ } }
@@ -11095,6 +11146,9 @@ const FA_CHAR_CSS=`
 /* ---- engine/faview.js ---- */
 // ====== استوديو تنبيهات المتابعين V3: هوية B6O6 الرسمية (بدون شخصيات) + 90 تصميماً + 30 حركة دخول + 20 خروج + طابور بلا تداخل ======
 
+const FA_AUD=new Set();
+if(typeof window!=="undefined") window.addEventListener("b6o6-aud",()=>{ if(!audOn(audCur(),"follow","sound")) for(const a of FA_AUD){ try{ a.pause() }catch(e){} FA_AUD.delete(a) } });
+
 
 
 
@@ -11215,7 +11269,7 @@ Object.assign(View.prototype,{
    <div class="fa-tx"><b class="fa-l1"></b>${w.showSub!==false&&!it.merged?`<span class="fa-l2">${esc(w.sub??"نورتنا يا أسطورة 👑")}</span>`:""}</div><i class="fa-shine"></i>${it.test?'<span class="fa-tag">تجريبي</span>':""}</div>`;
   r.querySelector(".fa-l1").textContent=faFill(tpl,vars); this.el.prepend(r); return r },
  /** حدث متابعة حقيقي/تجريبي: يدخل الطابور ولا يتداخل */
- faPush(ev){ if(!ev||ev.type!=="follow") return; const u=ev.user||{}; const it={id:String(ev.id||"f"+Date.now()),name:String(u.name||u.nick||u.id||"متابع").slice(0,40),av:u.avatar||"",test:!!ev.test};
+ faPush(ev){ if(!ev||ev.type!=="follow") return; if(!this.opts.editor&&!(ev.test&&ev.sample)&&!audOn(audCur(),"follow","show")) return; /* إظهار أليرت الفولو مطفأ */ const u=ev.user||{}; const it={id:String(ev.id||"f"+Date.now()),name:String(u.name||u.nick||u.id||"متابع").slice(0,40),av:u.avatar||"",test:!!ev.test};
   if(!this.fa) this.fa={Q:{},busy:false}; faQueuePush(this.fa.Q,it,this.w); this.faNext() },
  async faNext(){ const F=this.fa; if(F.busy) return; const it=F.Q.q&&F.Q.q.shift(); if(!it) return; F.busy=true; try{ await this.faPlay(it) }catch(e){} F.busy=false; if(F.Q.q&&F.Q.q.length) setTimeout(()=>this.faNext(),250) },
  /** التسلسل: دخول الشخصية ← تلويح + تكبير الصورة ← الاسم واللمعة ← البقاء ← تلويح أخير ← خروج ← شفاف بالكامل */
@@ -11233,7 +11287,7 @@ Object.assign(View.prototype,{
   if(ch){ ch.animate([{opacity:1},{opacity:0,transform:"scale(.92)"}],{duration:exMs,easing:"ease-in",fill:"forwards"}) } await a1.finished.catch(()=>{});
   r.remove(); if(this.opts.editor&&!this.el.querySelector(".fa-root")) this.faRender({name:"اسم المتابع",av:"",sample:true},true) },
  /** الصوت المرفوع يُشغَّل في OBS فقط (لا في لوحة التحكم) حتى لا يتكرر — القارئ الصوتي يُدار مرة واحدة من مركز البوتات */
- faSound(it){ const w=this.w; if(!w.sound||this.opts.editor||this.opts.mute||it.sample) return; try{ const a=new Audio(w.sound); a.volume=Math.max(0,Math.min(1,+w.soundVol||.8)); a.play().catch(()=>{}) }catch(e){} },
+ faSound(it){ const w=this.w; if(!w.sound||this.opts.editor||this.opts.mute||it.sample) return; const A=audCur(); if(!audOn(A,"follow","sound")) return; try{ const a=new Audio(w.sound); a.volume=Math.max(0,Math.min(1,(+w.soundVol||.8)*audVol(A,"follow"))); FA_AUD.add(a); a.addEventListener("ended",()=>FA_AUD.delete(a)); a.play().catch(()=>{}) }catch(e){} },
  faTest(name){ this.faPush({type:"follow",id:"t"+Date.now()+Math.random(),test:true,user:{name:name||"متابع تجريبي"}}) },
 });
 
@@ -11722,6 +11776,7 @@ function alTrigSim(lib,ev,now,rates,st){ return alTrigOnEvent(lib,st||{},{...ev,
 // القرار في الخادم فقط: حدث حقيقي واحد ← قاعدة/مستوى واحد ← صوت واحد. نفس الحدث لا يشغّل الصوت مرتين (معرّف الحدث).
 // الدونيشن المالي منفصل تماماً عن هدايا TikTok (كوينز). مراحل التكبيس مرتبطة بجلسة البث الحالية فقط.
 
+
 const sndLc = s => String(s || "").toLowerCase();
 const sndNum = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
 const sndClamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -11800,7 +11855,7 @@ function sndCfg(c) {
     board: (Array.isArray(c.board) ? c.board : []).map(sndBoardItem).filter(b => b.s.src).slice(0, SND_LIMITS.board),
     fav: [...new Set((Array.isArray(c.fav) ? c.fav : []).map(x => sndStr(x, 50)).filter(x => /^(lib|up|al):/.test(x)))].slice(0, SND_LIMITS.fav),
     user: (Array.isArray(c.user) ? c.user : []).map(sndUserItem).filter(u => u.id).slice(0, SND_LIMITS.user),
-    explore: c.explore === "all" ? "all" : "merge", maxQ: sndClamp(Math.round(sndNum(c.maxQ, 12)), 3, 50) };
+    explore: c.explore === "all" ? "all" : "merge", maxQ: sndClamp(Math.round(sndNum(c.maxQ, 12)), 3, 50), ctl: audCtl(c.ctl) };
 }
 function sndNewState() { return { ids: {}, nIds: 0, last: {}, seq: {}, lastPick: {}, taps: {}, goals: {}, sup: {}, tl: 0 } }
 /** بداية بث جديد: مراحل التكبيس والأهداف تبدأ من جديد (لا تعاد أصوات مراحل البث السابق) */
@@ -11898,6 +11953,7 @@ function sndUrl(src, urls, base = SND_LIB_BASE) { src = String(src || ""); if (s
 
 
 
+
 /** تعريفات الآيرتات المتاحة لهذا الرابط: {id:{id,name,kind,durationSec,mediaUrl,mediaMime,audioUrl,config}} — يملؤها رابط OBS من الخادم (روابط موقّعة) أو اللوحة */
 const AB_DEFS={};
 function aboxSetDefs(map){ for(const k of Object.keys(AB_DEFS)) delete AB_DEFS[k]; Object.assign(AB_DEFS,map||{}) }
@@ -11954,13 +12010,17 @@ let lottieP=null;
 /** Lottie: مكتبة lottie-web تُحمّل عند الحاجة فقط */
 function abLottie(){ if(typeof window==="undefined") return Promise.reject(); if(window.lottie) return Promise.resolve(window.lottie); if(!lottieP) lottieP=new Promise((ok,no)=>{ const s=document.createElement("script"); s.src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"; s.onload=()=>ok(window.lottie); s.onerror=()=>{ lottieP=null; no() }; document.head.appendChild(s); setTimeout(()=>{ if(!window.lottie){ lottieP=null; no(new Error("lottie timeout")) } },6000) }); return lottieP } // مهلة آمنة: تعذر التحميل لا يعلّق الآيرتات
 
+const AB_ALL=new Set();
+const abSoundOff=(it)=>!!(it&&it.over&&it.over.mute)||!audOn(audCur(),audAlertKind(it&&it.event),"sound");
+/* مفتاح التحكم تغيّر: حذف المنتظر المخفي، إيقاف الجاري المخفي، كتم الجاري إذا انطفأ صوته — فوراً */
+if(typeof window!=="undefined") window.addEventListener("b6o6-aud",()=>{ const A=audCur(); for(const v of AB_ALL){ const ab=v.ab; if(!ab) continue; ab.Q.q=ab.Q.q.filter(it=>audOn(A,audAlertKind(it.event),"show")); const c=ab.cur; if(!c||!c.it) continue; const k=audAlertKind(c.it.event); if(!audOn(A,k,"show")) c.skip=true; if(!audOn(A,k,"sound")){ c.silent=true; for(const m of v.el.querySelectorAll("video,audio")) m.muted=true; for(const x of [c.audio,c.audio2]) if(x){ try{ x.muted=true; x.pause() }catch(e){} } } } });
 Object.assign(View.prototype,{
- applyAbox(w,W,Hh){ abEnsureCSS(); this.abH=Hh; this.abW=W; if(!this.ab) this.ab={Q:alQueue(),busy:false,cur:null,last:null,paused:false};
+ applyAbox(w,W,Hh){ abEnsureCSS(); AB_ALL.add(this); this.abH=Hh; this.abW=W; if(!this.ab) this.ab={Q:alQueue(),busy:false,cur:null,last:null,paused:false};
   if(this.opts.editor&&!this.ab.busy){ this.el.innerHTML=`<div class="ab-ph">🔔 صندوق الآيرتات<br>يعرض كل آيرتاتك المفعّلة هنا</div>` } },
  /** عناصر من الغرفة {t:"alert",items} */
  aboxPush(items){ const w=this.w; if(!this.ab) this.ab={Q:alQueue(),busy:false,cur:null,last:null,paused:false}; if(w.abPaused&&!this.opts.editor) return; /* الشاشة موقوفة من صفحة الإجراءات */
   const only=Array.isArray(w.abEvents)&&w.abEvents.length?new Set(w.abEvents):null;
-  for(const it of items||[]){ if(it.screen){ if(it.screen!==w.id) continue } else if(only&&!only.has(it.event)) continue; /* آيرت من إجراء موجّه لشاشة محددة */ if(w.abHideTest&&it.test&&!this.opts.editor) continue; alQueuePush(this.ab.Q,it,{maxQueue:+w.abMax||30,mergeLikes:w.abMerge!==false}) }
+  for(const it of items||[]){ if(it.screen){ if(it.screen!==w.id) continue } else if(only&&!only.has(it.event)) continue; /* آيرت من إجراء موجّه لشاشة محددة */ if(w.abHideTest&&it.test&&!this.opts.editor) continue; if(!this.opts.editor&&!audOn(audCur(),audAlertKind(it.event),"show")) continue; /* إظهار أليرت هذا الحدث مطفأ */ alQueuePush(this.ab.Q,it,{maxQueue:+w.abMax||30,mergeLikes:w.abMerge!==false}) }
   this.aboxNext() },
  aboxCtl(op){ const A=this.ab||(this.ab={Q:alQueue(),busy:false,cur:null,last:null,paused:false}); const cur0=A=>{ const c=A.cur; if(c){ for(const k of ["audio","audio2"]) if(c[k]) c[k].muted=!!A.muted } }; if(op==="skip"&&A.cur) A.cur.skip=true; if(op==="stop"){ A.Q.q.length=0; if(A.cur) A.cur.skip=true } if(op==="pause") A.paused=true; if(op==="resume"){ A.paused=false; this.aboxNext() } if(op==="clear") A.Q.q.length=0; if(op==="mute"||op==="unmute"){ A.muted=op==="mute"; for(const m of this.el.querySelectorAll("video,audio")) m.muted=A.muted||m.dataset.abm==="1"; try{ cur0(A) }catch(e){} } if(op==="replay"&&A.last){ A.Q.q.unshift({...A.last,id:A.last.id+":r"+Date.now()}); this.aboxNext() } },
  async aboxNext(){ const A=this.ab; if(!A||A.busy||A.paused) return; const it=alQueueNext(A.Q); if(!it) return; A.busy=true; A.cur={it,skip:false};
@@ -11982,15 +12042,15 @@ Object.assign(View.prototype,{
    else if(d.kind==="video"){ const v=document.createElement("video"); v.className="ab-media"+(c.fit==="cover"?" cover":""); v.src=d.mediaUrl; v.playsInline=true; vid=v; v.dataset.abm=(ed||this.opts.mute||!c.videoSound)?"1":"0"; v.muted=!!(ed||this.opts.mute||!c.videoSound||(this.ab&&this.ab.muted)); v.volume=c.volume; if(this.ab&&this.ab.muted) v.muted=true; v.crossOrigin="anonymous";
     if(c.chroma.on){ media=this.aboxChroma(v,c); r.appendChild(media) } else { media=v; r.appendChild(v) } v.play().catch(()=>{ v.muted=true; v.play().catch(()=>{}) }) }
    else { const im=document.createElement("img"); im.className="ab-media"+(c.fit==="cover"?" cover":""); im.src=d.mediaUrl; im.alt=""; media=im; r.appendChild(im) } }
-  const V=it.vars||{}, isDon=it.event==="donation";
+  const V=it.vars||{}, isDon=it.event==="donation", silent=abSoundOff(it), vmul=(it.over&&+it.over.volMul>0?+it.over.volMul:1)*audVol(audCur(),audAlertKind(it.event)); if(silent) cur.silent=true; if(vid){ if(silent) vid.muted=true; else vid.volume=Math.max(0,Math.min(1,vid.volume*vmul)) }
   if(isDon) this.aboxDonText(r,it,c,H);
   if(!isDon&&c.avatar.show&&(V.avatar||V.display_name||V.username)){ /* بدون صورة من المصدر: صورة افتراضية واضحة (لا نختلق صورة شخص) */ const a=document.createElement("div"); a.className="ab-av abf-"+c.avatar.frame+(c.frameAnim?"":" ab-noanim"); if(c.layerOrder==="behind") a.style.zIndex="-1"; const sz=c.avatar.size/100*H; Object.assign(a.style,{left:c.avatar.x+"%",top:c.avatar.y+"%",width:sz+"px",fontSize:sz/10+"px",backgroundImage:`url("${String(V.avatar||AB_DEFAULT_AV).replace(/"/g,"")}")`}); r.appendChild(a) }
   const texts=[]; for(const k of isDon?[]:["title","sub","msg"]){ const L=c[k]; if(!L.show) continue; const tpl=(it.over&&it.over[k])||L.text; const txt=alFill(tpl,V); if(!txt) continue; const t=document.createElement("div"); t.className="ab-tx ab-tx-"+k; t.textContent=txt; Object.assign(t.style,{left:L.x+"%",top:L.y+"%",fontSize:L.size/100*H+"px",color:L.color,fontFamily:AL_FONT_CSS[c.font]||"inherit"}); if(k==="msg") Object.assign(t.style,{whiteSpace:"normal",width:"86%",fontWeight:"700"}); r.appendChild(t); texts.push(t) }
   if(c.fx!=="none"&&!(this.opts.lowPerf)) this.aboxFx(r,c.fx,dur);
   if(it.test&&ed) r.insertAdjacentHTML("beforeend",`<div class="ab-test">تجربة</div>`);
-  if(d.audioUrl&&!ed&&!this.opts.mute){ try{ const a=new Audio(d.audioUrl); a.volume=it.over&&it.over.volume!=null?it.over.volume:c.volume; if(this.ab&&this.ab.muted) a.muted=true; cur.audio=a; setTimeout(()=>{ if(!cur.skip) a.play().catch(()=>{}) },c.audioDelay) }catch(e){} }
+  if(d.audioUrl&&!ed&&!this.opts.mute&&!silent){ try{ const a=new Audio(d.audioUrl); a.volume=Math.max(0,Math.min(1,(it.over&&it.over.volume!=null?it.over.volume:c.volume)*vmul)); if(this.ab&&this.ab.muted) a.muted=true; cur.audio=a; setTimeout(()=>{ if(!cur.skip&&!cur.silent) a.play().catch(()=>{}) },c.audioDelay) }catch(e){} }
   /* صوت خاص بمستوى الدونيشن (مقطع صوتي من مكتبتك) — يُشغَّل مع المقطع */
-  const snd=it.over&&it.over.sound&&AB_DEFS[it.over.sound]; if(snd&&!ed&&!this.opts.mute){ const su=snd.audioUrl||snd.mediaUrl; if(su){ try{ const a2=new Audio(su); a2.volume=it.over.volume!=null?it.over.volume:c.volume; if(this.ab&&this.ab.muted) a2.muted=true; cur.audio2=a2; setTimeout(()=>{ if(!cur.skip) a2.play().catch(()=>{}) },150) }catch(e){} } }
+  const snd=it.over&&it.over.sound&&AB_DEFS[it.over.sound]; if(snd&&!ed&&!this.opts.mute&&!silent){ const su=snd.audioUrl||snd.mediaUrl; if(su){ try{ const a2=new Audio(su); a2.volume=Math.max(0,Math.min(1,(it.over.volume!=null?it.over.volume:c.volume)*vmul)); if(this.ab&&this.ab.muted) a2.muted=true; cur.audio2=a2; setTimeout(()=>{ if(!cur.skip&&!cur.silent) a2.play().catch(()=>{}) },150) }catch(e){} } }
   texts.forEach((t,i)=>{ try{ t.animate((AB_IN_KF[c.textEnter]||AB_IN_KF.rise).map(f=>({...f,transform:"translate(-50%,-50%) "+(f.transform&&f.transform!=="none"?f.transform:"")})),{duration:600/c.speed,delay:(250+i*180)/c.speed,easing:"cubic-bezier(.2,.9,.3,1)",fill:"backwards"}) }catch(e){} });
   await r.animate(AB_IN_KF[c.enter]||AB_IN_KF.popIn,{duration:650/c.speed,easing:"cubic-bezier(.2,.9,.3,1)",fill:"backwards"}).finished.catch(()=>{});
   // لا يُقطع المقطع: يبقى الآيرت حتى تنتهي المدة المحددة وحتى ينتهي الفيديو/الصوت نفسه
@@ -12030,6 +12090,11 @@ const AB_FX_LIST=AL_FX;
 // أصوات الأحداث: واحد تلو الآخر حسب الأولوية (لا تداخل) · التشغيل اليدوي: فوقها (حتى 3 معاً) · ملف تالف/لا يحمّل ← تخطي بعد مهلة
 
 
+
+const SNDV_ALL = new Set();
+/* مفتاح التحكم تغيّر ← إيقاف الصوت الجاري من النوع المعطّل فوراً + حذف المنتظر منه */
+if (typeof window !== "undefined") window.addEventListener("b6o6-aud", () => { const A = audCur(); for (const v of SNDV_ALL) { if (!v.SQ) continue; v.SQ.q = v.SQ.q.filter(it => audOn(A, audSndKind(it.ev), "sound")); const c = v.sndCur; if (c && c.it && !audOn(A, audSndKind(c.it.ev), "sound")) c.stop(); } });
+
 const SNDV_CSS = `.sndp{position:absolute;inset:0;pointer-events:none}.sndp .sndp-card{display:none}
 body:not(.ov) .sndp .sndp-card,.sndp.sndp-show .sndp-card{display:flex;align-items:center;gap:.5em;margin:.4em;padding:.45em .8em;border-radius:12px;background:rgba(15,18,30,.75);color:#fff;font:600 14px system-ui;border:1px solid rgba(255,255,255,.15);width:max-content}
 .sndp-unlock{position:fixed;inset:auto 12px 12px auto;z-index:99;pointer-events:auto;padding:.7em 1.1em;border-radius:12px;border:0;background:#8b5cf6;color:#fff;font:700 15px system-ui;cursor:pointer;box-shadow:0 6px 24px rgba(0,0,0,.4)}`;
@@ -12040,13 +12105,15 @@ const sndvMaster = () => { const c = typeof window !== "undefined" && window.__a
 
 Object.assign(View.prototype, {
   sndMount() { sndvCss(); if (this.sndRoot && this.sndRoot.isConnected) return; this.el.innerHTML = `<div class="sndp"><div class="sndp-card">🔊 <span>مشغل الأصوات — يعمل في رابط OBS</span></div></div>`; this.sndRoot = this.el.firstElementChild;
-    this.SQ = this.SQ || sndQueue(); this.sndManual = this.sndManual || []; this.sndStat = this.sndStat || { played: 0, failed: 0, merged: 0 }; },
+    SNDV_ALL.add(this); this.SQ = this.SQ || sndQueue(); this.sndManual = this.sndManual || []; this.sndStat = this.sndStat || { played: 0, failed: 0, merged: 0 }; },
   /** رسالة من الخادم: {t:"snd", items} أو {t:"snd", stop:"cur"|"all"} */
   sndOn(m) { if (!sndvIsOv()) return; this.sndMount();
     if (m.stop) { this.sndStopAll(m.stop === "all"); return; }
     const explore = !!window.__arshExplore, cfgMax = (window.__arshSnd && +window.__arshSnd.maxQ) || 12;
+    const A = audCur();
     for (const it of m.items || []) {
       if (it.manual) { this.sndPlayNow(it); continue; }
+      if (!audOn(A, audSndKind(it.ev), "sound")) continue; // الصوت معطّل لهذا الحدث — لا بديل افتراضي
       sndQueuePush(this.SQ, it, explore ? Math.min(6, cfgMax) : cfgMax); this.sndStat.merged += it.merged || 0; }
     this.sndNext(); },
   sndNext() { if (this.sndBusy) return; const it = sndQueueNext(this.SQ); if (!it) return; this.sndBusy = true;
@@ -12057,8 +12124,8 @@ Object.assign(View.prototype, {
     const s = it.s || {}, url = sndUrl(s.src, window.__arshSndUrls, sndvBase()); if (!url) return Promise.resolve(false);
     return new Promise(resolve => {
       const a = new Audio(); a.preload = "auto"; a.src = url; a.playbackRate = s.rate || 1; let times = s.times || 1, done = false, iv = 0, endT = 0, guard = 0, useT = false;
-      const vol = () => Math.max(0, Math.min(1, ((s.vol ?? 100) / 100) * sndvMaster()));
-      const ctl = { done: false, stop: () => finish(true) }; if (main) this.sndCur = ctl; else this.sndManual.push(ctl);
+      const vk = it.manual || it.aud ? 1 : audVol(audCur(), audSndKind(it.ev)); const vol = () => Math.max(0, Math.min(1, ((s.vol ?? 100) / 100) * sndvMaster() * vk));
+      const ctl = { done: false, it, stop: () => finish(true) }; if (main) this.sndCur = ctl; else this.sndManual.push(ctl);
       const finish = (ok) => { if (done) return; done = ctl.done = true; clearInterval(iv); clearTimeout(endT); clearTimeout(guard); try { a.pause(); a.removeAttribute("src"); a.load(); } catch (e) {} resolve(ok !== false); };
       const fade = (from, to, sec, then) => { clearInterval(iv); if (!(sec > 0)) { a.volume = to; then && then(); return; } const t0 = performance.now(); iv = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / (sec * 1000)); a.volume = from + (to - from) * k; if (k >= 1) { clearInterval(iv); then && then(); } }, 30); };
       const once = () => {
@@ -17513,8 +17580,11 @@ function ttsFind(R, id) { return ttsState(R).q.find(x => x.id === id) }
    • قائمة منظمة (الدعم الكبير أولاً بدون تجاهل البقية) + خفض أصوات المنصة أثناء القراءة */
 
 
+
 const TTP = { pid: "tp" + Math.random().toString(36).slice(2, 10), lead: "", cap: false, q: [], cur: null, paused: false, muted: false, al: new Map(), seen: new Set() };
 View.ttsState = TTP;
+/* مفتاح التحكم تغيّر ← حذف القراءات المعطّلة من الطابور وإيقاف الجارية فوراً */
+if (typeof window !== "undefined") window.addEventListener("b6o6-aud", () => { const A = audCur(); TTP.q = TTP.q.filter(x => { const ok = x.replay || audTtsOk(A, x.kind); if (!ok) ttpSt(x.id, "skipped"); return ok }); const c = TTP.cur; if (c && c.x && !c.x.replay && !audTtsOk(A, c.x.kind)) { try { c.a.pause() } catch (e) { } c.fin && c.fin("skipped") } });
 const ttpSend = m => { try { View.ttsSend && View.ttsSend(m) } catch (e) { } };
 const ttpSt = (id, s) => ttpSend({ t: "ttsp", op: "pstate", pid: TTP.pid, id, st: s });
 /** يُستدعى من رابط البث: إعلان أن هذا الرابط يحتوي صندوق أليرتات ويستطيع تشغيل الصوت */
@@ -17567,7 +17637,7 @@ function ttpPlay(x) {
 }
 View.ttsMsg = m => {
   if (m.t === "ttslead") { TTP.lead = m.pid; return }
-  if (m.t === "tts") { if (m.pid) TTP.lead = m.pid; if (!TTP.cap || m.pid !== TTP.pid) return; const x = m.it || {}; if (!x.id || !x.url || TTP.seen.has(x.id)) return; TTP.seen.add(x.id); if (TTP.seen.size > 300) TTP.seen.delete(TTP.seen.values().next().value); TTP.q.push({ ...x, got: Date.now() }); ttpPump(); return }
+  if (m.t === "tts") { if (m.pid) TTP.lead = m.pid; if (!TTP.cap || m.pid !== TTP.pid) return; const x = m.it || {}; if (!x.id || !x.url || TTP.seen.has(x.id)) return; if (!x.replay && !audTtsOk(audCur(), x.kind)) { TTP.seen.add(x.id); ttpSt(x.id, "skipped"); return; } TTP.seen.add(x.id); if (TTP.seen.size > 300) TTP.seen.delete(TTP.seen.values().next().value); TTP.q.push({ ...x, got: Date.now() }); ttpPump(); return }
   if (m.t === "ttsctl") {
     const ttpStopCur = s => { if (TTP.cur) { try { TTP.cur.a.pause() } catch (e) { } TTP.cur.fin && TTP.cur.fin(s) } };
     if (m.op === "stop" || m.op === "skip") ttpStopCur("skipped");
@@ -17636,7 +17706,7 @@ function bootOverlay(q){
  const root=document.getElementById("root");
  const stage=document.createElement("div"); stage.className="stage"; root.appendChild(stage);
  const views=new Map(); let cv; window.__arshOverlay=true; // مشغل الأصوات يعمل هنا فقط (لا في معاينة اللوحة)
- try{ const b=(L&&L.bots)||{}; if(b.sounds) window.__arshSnd=b.sounds }catch(e){}
+ try{ const b=(L&&L.bots)||{}; if(b.sounds){ window.__arshSnd=b.sounds; audNotify() } }catch(e){}
  function layout(){
   const base=L.canvas==="acc"?{w:900,h:130}:canvasOf(L); let list=L.widgets;
   if(only){ const w=L.widgets.find(x=>x.id===only); if(!w){stage.innerHTML="";return} cv={w:Math.round(w.w*base.w),h:Math.round(w.h*base.h)}; list=[{...w,x:0,y:0,w:1,h:1}] } else cv=base;
@@ -17653,7 +17723,7 @@ function bootOverlay(q){
   else if(m.t==="event"){ if(m.ev.type==="gift"&&m.ev.big===undefined) m.ev.big=m.ev.value>=bigT; R.CHAT=R.CHAT||[]; if(!R.CHAT.some(x=>x.id===String(m.ev.id))) chatPush(R.CHAT,m.ev); /* سجل الشات لرابط OBS: الطبقة تعيد بناء رسائلها منه عند تغيير التصميم */ if(m.applied!==true){ applyEvent(R.D,R.H,m.ev); applyDonation(R.DN,m.ev); R.C.tops=R.C.tops||{}; topsOnEvent(R.C.tops,m.ev,Date.now(),180) } }
   else if(m.t==="clock"){ R.C=m.C; saKeepShadow(); if(m.logs&&m.logs.length){ R.logs=[...m.logs.slice().reverse(),...(R.logs||[])].slice(0,300) } if(m.now) skew=m.now-Date.now() }
   else if(m.t==="snd"){ for(const v of views.values()) if(v.w.type==="sndplayer"&&v.sndOn) v.sndOn(m); return } // مكتبة الأصوات
-  else if(m.t==="layout"){ if(m.layout&&m.layout.bots&&m.layout.bots.sounds) window.__arshSnd=m.layout.bots.sounds; if(m.layout&&L.canvas==="acc"){ L.socials=m.layout.socials||L.socials; L.donCfg=m.layout.donCfg||L.donCfg; deliver(views.values(),{t:"snapshot"},src()); return } if(m.layout&&m.layout.id===L.id){ L=m.layout; L.widgets.forEach(migrateWidget); layout(); deliver(views.values(),{t:"snapshot"},src()) } return }
+  else if(m.t==="layout"){ if(m.layout&&m.layout.bots&&m.layout.bots.sounds){ window.__arshSnd=m.layout.bots.sounds; audNotify() } if(m.layout&&L.canvas==="acc"){ L.socials=m.layout.socials||L.socials; L.donCfg=m.layout.donCfg||L.donCfg; deliver(views.values(),{t:"snapshot"},src()); return } if(m.layout&&m.layout.id===L.id){ L=m.layout; L.widgets.forEach(migrateWidget); layout(); deliver(views.values(),{t:"snapshot"},src()) } return }
   if(m.t==="bot"&&q.get("voice")==="1") for(const it of m.items||[]) if(it.say) vpPush(it);
   deliver(views.values(),m,src());
  }
@@ -21344,7 +21414,13 @@ function sndBaseUrl(){ return location.protocol==="file:"?"../arsh-live/public/s
 function sndLoadIndex(){ if(SNDX) return Promise.resolve(SNDX); if(SNDXp) return SNDXp;
  SNDXp=(window.B6O6_SND_INDEX?Promise.resolve(window.B6O6_SND_INDEX):fetch(sndBaseUrl()+"index.json",{cache:"force-cache"}).then(r=>r.json())).then(d=>{ const items=(d.items||[]).map((x,i)=>({...x,src:"lib:"+x.id,ord:i})); SNDX={cats:d.cats||{},items,by:Object.fromEntries(items.map(x=>[x.src,x]))}; if(S.page==="sounds") renderPage(true); return SNDX }).catch(()=>{ SNDXp=null; SNDX={cats:{},items:[],by:{},err:true}; return SNDX }); return SNDXp }
 function SC(){ S.bots=S.bots||{}; if(!S.bots.sounds||S.bots.sounds.v!==1) S.bots.sounds=sndCfg(S.bots.sounds||{}); return S.bots.sounds }
-function sndSave(msg){ S.bots.sounds=sndCfg(S.bots.sounds); save(); pushLayout(); syncBots(); if(msg) toast(msg) }
+function sndSave(msg){ S.bots.sounds=sndCfg(S.bots.sounds); save(); pushLayout(); syncBots(); try{ window.__arshSnd=S.bots.sounds; audNotify(); if(!S.bots.sounds.ctl.assistant.sound&&typeof speechSynthesis!=="undefined"){ speechSynthesis.cancel(); if(typeof VP!=="undefined"&&VP.q) VP.q.length=0 } }catch(e){} if(msg) toast(msg) }
+const AUD_LINK={follow:"follow",join:"join",love:"love"}; // حدث له صوت واحد في المكتبة: مفتاحه هنا = المفتاح الرئيسي
+function audCtlHTML(){ const C=SC().ctl, sw=(k,f,on,dis)=>`<label class="cc-sw ${dis?"dis":""}" title="${dis?"غير متاح لهذا النوع":""}"><input type="checkbox" data-sndf="ctl.${k}.${f}" ${on?"checked":""} ${dis?"disabled":""}><i></i></label>`;
+ return `<details class="card aud-card" ${S.audOpen!==false?"open":""} data-audcard><summary><b>🎚️ التحكم بأصوات البث</b> <span class="muted small">مفتاح رئيسي لكل نوع — يوقف كل مصادر صوته (مكتبة الأصوات، الأليرتات، صوت المقطع، القراءة الصوتية) في كل روابط البث فوراً، بدون ما يأثر على البقية</span></summary>
+ <div class="aud-grid"><span></span><span>إظهار الأليرت</span><span>الصوت</span><span>القراءة الصوتية</span><span>مستوى الصوت</span>
+ ${AUD_KEYS.map(([k,n,o])=>{ const e=C[k]; return `<b data-audrow="${k}">${n}</b>${o.show?sw(k,"show",e.show):`<span class="muted">—</span>`}${k==="assistant"?sw(k,"sound",e.sound):sw(k,"sound",e.sound)}${o.tts?sw(k,"tts",e.tts):`<span class="muted">—</span>`}<span class="aud-vol"><input type="range" min="0" max="100" value="${e.vol}" data-sndf="ctl.${k}.vol" ${e.sound?"":"disabled"}><i>${e.vol}%</i></span>` }).join("")}</div>
+ <p class="muted small">إذا أطفأت الصوت ما يُستخدم أي صوت افتراضي بديل، ويتوقف الصوت الجاري ويُحذف المنتظر من نفس النوع مباشرة. الإعداد محفوظ في حسابك ويبقى بعد تحديث الصفحة وإعادة الاتصال وإعادة تشغيل OBS وTikTok LIVE Studio وبرنامج الويندوز.</p></details>` }
 function SU(){ S.snd=S.snd||{tab:"all",q:"",cat:"",n:60}; return S.snd }
 function sndInfo(src){ if(!src) return null; if(SNDX&&SNDX.by[src]) return SNDX.by[src]; const c=SC();
  if(src.startsWith("up:")){ const u=c.user.find(x=>"up:"+x.id===src); return u?{src,name:u.name,cat:u.cat,dur:u.dur,peaks:u.peaks,mine:true,url:"/api/alerts/media/"+u.id,start:u.start,end:u.end,defVol:u.vol}:{src,name:"صوت خاص (محذوف؟)",cat:"mine",dur:0,peaks:[],missing:true} }
@@ -21387,7 +21463,7 @@ function sndHTML(){ const U=SU(), c=SC(); sndLoadIndex(); if((U.tab==="community
   <div class="snd-master"><label class="cc-sw"><input type="checkbox" data-sndf="on" ${c.on?"checked":""}><i></i></label><b>${c.on?"الأصوات مفعّلة":"الأصوات موقوفة"}</b>
    <span class="muted">🔉</span><input type="range" min="0" max="100" value="${c.vol}" data-sndf="vol" title="مستوى صوت المكتبة كلها في البث (لا يؤثر على المايك أو اللعبة)"><b>${c.vol}%</b>
    <button class="btn sm" data-snd="stopall" title="إيقاف كل الأصوات في البث">⏹ إيقاف الكل</button></div></div>
-  ${sndHasPlayer()?"":`<div class="snd-warn">⚠️ لم تُضف «مشغل الأصوات» لطبقاتك بعد — الأصوات لا تصل للبث بدونه. <button class="btn sm pri" data-snd="addplayer">➕ أضفه الآن</button> <button class="btn sm" data-snd="tab" data-k="settings">كيف أربطه بـ OBS؟</button></div>`}`;
+  ${audCtlHTML()}${sndHasPlayer()?"":`<div class="snd-warn">⚠️ لم تُضف «مشغل الأصوات» لطبقاتك بعد — الأصوات لا تصل للبث بدونه. <button class="btn sm pri" data-snd="addplayer">➕ أضفه الآن</button> <button class="btn sm" data-snd="tab" data-k="settings">كيف أربطه بـ OBS؟</button></div>`}`;
  let body="";
  if(U.tab==="used") body=sndUsedHTML(); else if(U.tab==="board") body=sndBoardHTML(); else if(U.tab==="settings") body=sndSettingsHTML();
  else { const L0=sndList(), Lv=L0.slice(0,U.n);
@@ -21577,11 +21653,14 @@ function sndClick(b,e){ const d=b.dataset, a=d.snd, c=SC(), U=SU(); if(!a) retur
 function sndInput(t,e){ const f=t.dataset&&t.dataset.sndf; if(!f) return false; const c=SC(), U=SU(), live=e.type==="input";
  if(f==="q"){ if(!live) return true; U.q=t.value; U.n=60; clearTimeout(sndInput.qt); sndInput.qt=setTimeout(()=>{ renderPage(true); const i=document.querySelector('[data-sndf="q"]'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length) } },200); return true }
  if(f==="on"){ c.on=t.checked; sndSave(c.on?"🔊 الأصوات مفعّلة":"🔇 الأصوات موقوفة"); renderPage(true); return true }
+ if(f.startsWith("ctl.")){ const [,k,fld]=f.split("."), e=c.ctl&&c.ctl[k]; if(!e) return true; if(fld==="vol"){ e.vol=+t.value; const lb=t.nextElementSibling; if(lb) lb.textContent=e.vol+"%"; if(!live) sndSave(); return true }
+  e[fld]=t.checked; if(fld==="sound") for(const r of c.rules) if(AUD_LINK[r.ev]===k) r.on=t.checked; const nm=(AUD_KEYS.find(x=>x[0]===k)||[])[1]||"";
+  sndSave((t.checked?"🔊 ":"🔇 ")+({show:"إظهار أليرت ",sound:"صوت ",tts:"القراءة الصوتية لـ"})[fld]+nm+(t.checked?" — مفعّل":" — متوقف")); renderPage(true); return true }
  if(f==="vol"){ c.vol=+t.value; const lb=t.nextElementSibling; if(lb&&lb.tagName==="B") lb.textContent=c.vol+"%"; if(!live) sndSave(); return true }
  if(f==="maxQ"||f==="explore"){ if(live&&f==="maxQ") return true; c[f]=f==="maxQ"?+t.value:t.value; sndSave(); return true }
  if(f.startsWith("u.")){ const U2=S.sndUse; if(!U2) return true; const k=f.slice(2); U2.cond[k]=k==="cur"?t.value:+t.value; return true }
  const r=t.dataset.rid&&c.rules.find(x=>x.id===t.dataset.rid);
- if(r&&f==="ron"){ r.on=t.checked; sndSave(); renderPage(true); return true }
+ if(r&&f==="ron"){ r.on=t.checked; const k=AUD_LINK[r.ev]; if(k&&c.ctl&&c.ctl[k]) c.ctl[k].sound=t.checked; sndSave(k?(t.checked?"🔊 تم تشغيل الصوت":"🔇 تم إيقاف الصوت — يشمل كل مصادره في البث"):""); renderPage(true); return true }
  if(r&&(f==="rmin"||f==="rn"||f==="rcool"||f==="rcur"||f==="rmode")){ if(live&&t.tagName==="INPUT") return true; if(f==="rmin") r.cond.min=Math.max(0,+t.value||0); if(f==="rn") r.cond.n=Math.max(1,+t.value||1); if(f==="rcool") r.cool=Math.max(0,+t.value||0); if(f==="rcur") r.cond.cur=t.value; if(f==="rmode") r.mode=t.value; sndSave(); return true }
  if(r&&f.startsWith("s.")){ const s=r.sounds[+t.dataset.i]; if(!s) return true; const k=f.slice(2); s[k]=+t.value; if(t.type==="range"){ const lb=t.parentElement.querySelector("b"); if(lb) lb.textContent=k==="rate"?s[k]+"×":s[k]+"%" } if(!live||t.type!=="range") { r.sounds[+t.dataset.i]=sndRef(s); sndSave() } return true }
  const b=t.dataset.bid&&c.board.find(x=>x.id===t.dataset.bid);

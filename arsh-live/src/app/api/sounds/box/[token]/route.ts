@@ -18,5 +18,5 @@ export async function GET(_: Request, ctx: { params: Promise<{ token: string }> 
   const up = refs.filter(r => r.startsWith("up:")).map(r => r.slice(3)), al = refs.filter(r => r.startsWith("al:")).map(r => r.slice(3));
   if (up.length) for (const a of await prisma.alertAsset.findMany({ where: { id: { in: up }, ownerId: u.id }, select: { id: true } })) urls["up:" + a.id] = signedMediaUrl(a.id, token);
   if (al.length) for (const a of await prisma.alert.findMany({ where: { id: { in: al }, kind: "audio" } })) if ((alIsListed(a) || a.ownerId === u.id) && (a.audioId || a.mediaId)) urls["al:" + a.id] = signedMediaUrl((a.audioId || a.mediaId)!, token);
-  return NextResponse.json({ cfg: { on: cfg.on, vol: cfg.vol, maxQ: cfg.maxQ, explore: cfg.explore }, urls }, { headers: { "cache-control": "no-store" } });
+  return NextResponse.json({ cfg: { on: cfg.on, vol: cfg.vol, maxQ: cfg.maxQ, explore: cfg.explore, ctl: cfg.ctl }, urls }, { headers: { "cache-control": "no-store" } });
 }

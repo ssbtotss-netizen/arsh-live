@@ -2,11 +2,14 @@
    • رابط واحد فقط يشغّل (يطالب الخادم بالدور) ⇒ لا يتكرر الصوت إذا كان الرابط الموحد ورابط الأليرت مفتوحين معاً
    • التوقيت مع مقطع الأليرت: قبل / أثناء / بعد (الافتراضي) / بعد ثوانٍ / بدون أليرت
    • قائمة منظمة (الدعم الكبير أولاً بدون تجاهل البقية) + خفض أصوات المنصة أثناء القراءة */
+import { audCur, audTtsOk } from "./audioctl.js";
 import { View } from "./view.js";
 import { TYPES } from "./defs.js";
 
 const TTP = { pid: "tp" + Math.random().toString(36).slice(2, 10), lead: "", cap: false, q: [], cur: null, paused: false, muted: false, al: new Map(), seen: new Set() };
 View.ttsState = TTP;
+/* مفتاح التحكم تغيّر ← حذف القراءات المعطّلة من الطابور وإيقاف الجارية فوراً */
+if (typeof window !== "undefined") window.addEventListener("b6o6-aud", () => { const A = audCur(); TTP.q = TTP.q.filter(x => { const ok = x.replay || audTtsOk(A, x.kind); if (!ok) ttpSt(x.id, "skipped"); return ok }); const c = TTP.cur; if (c && c.x && !c.x.replay && !audTtsOk(A, c.x.kind)) { try { c.a.pause() } catch (e) { } c.fin && c.fin("skipped") } });
 const ttpSend = m => { try { View.ttsSend && View.ttsSend(m) } catch (e) { } };
 const ttpSt = (id, s) => ttpSend({ t: "ttsp", op: "pstate", pid: TTP.pid, id, st: s });
 /** يُستدعى من رابط البث: إعلان أن هذا الرابط يحتوي صندوق أليرتات ويستطيع تشغيل الصوت */
@@ -59,7 +62,7 @@ function ttpPlay(x) {
 }
 View.ttsMsg = m => {
   if (m.t === "ttslead") { TTP.lead = m.pid; return }
-  if (m.t === "tts") { if (m.pid) TTP.lead = m.pid; if (!TTP.cap || m.pid !== TTP.pid) return; const x = m.it || {}; if (!x.id || !x.url || TTP.seen.has(x.id)) return; TTP.seen.add(x.id); if (TTP.seen.size > 300) TTP.seen.delete(TTP.seen.values().next().value); TTP.q.push({ ...x, got: Date.now() }); ttpPump(); return }
+  if (m.t === "tts") { if (m.pid) TTP.lead = m.pid; if (!TTP.cap || m.pid !== TTP.pid) return; const x = m.it || {}; if (!x.id || !x.url || TTP.seen.has(x.id)) return; if (!x.replay && !audTtsOk(audCur(), x.kind)) { TTP.seen.add(x.id); ttpSt(x.id, "skipped"); return; } TTP.seen.add(x.id); if (TTP.seen.size > 300) TTP.seen.delete(TTP.seen.values().next().value); TTP.q.push({ ...x, got: Date.now() }); ttpPump(); return }
   if (m.t === "ttsctl") {
     const ttpStopCur = s => { if (TTP.cur) { try { TTP.cur.a.pause() } catch (e) { } TTP.cur.fin && TTP.cur.fin(s) } };
     if (m.op === "stop" || m.op === "skip") ttpStopCur("skipped");

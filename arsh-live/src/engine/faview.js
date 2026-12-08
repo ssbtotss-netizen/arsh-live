@@ -1,4 +1,7 @@
 // ====== استوديو تنبيهات المتابعين V3: هوية B6O6 الرسمية (بدون شخصيات) + 90 تصميماً + 30 حركة دخول + 20 خروج + طابور بلا تداخل ======
+import { audCur, audOn, audVol } from "./audioctl.js";
+const FA_AUD=new Set();
+if(typeof window!=="undefined") window.addEventListener("b6o6-aud",()=>{ if(!audOn(audCur(),"follow","sound")) for(const a of FA_AUD){ try{ a.pause() }catch(e){} FA_AUD.delete(a) } });
 import { View } from "./view.js";
 import { esc, avatar } from "./defs.js";
 import { LE_DESIGNS, LE_PALETTES, leDesignOf, ensureLeCSS } from "./leview.js";
@@ -121,7 +124,7 @@ Object.assign(View.prototype,{
    <div class="fa-tx"><b class="fa-l1"></b>${w.showSub!==false&&!it.merged?`<span class="fa-l2">${esc(w.sub??"نورتنا يا أسطورة 👑")}</span>`:""}</div><i class="fa-shine"></i>${it.test?'<span class="fa-tag">تجريبي</span>':""}</div>`;
   r.querySelector(".fa-l1").textContent=faFill(tpl,vars); this.el.prepend(r); return r },
  /** حدث متابعة حقيقي/تجريبي: يدخل الطابور ولا يتداخل */
- faPush(ev){ if(!ev||ev.type!=="follow") return; const u=ev.user||{}; const it={id:String(ev.id||"f"+Date.now()),name:String(u.name||u.nick||u.id||"متابع").slice(0,40),av:u.avatar||"",test:!!ev.test};
+ faPush(ev){ if(!ev||ev.type!=="follow") return; if(!this.opts.editor&&!(ev.test&&ev.sample)&&!audOn(audCur(),"follow","show")) return; /* إظهار أليرت الفولو مطفأ */ const u=ev.user||{}; const it={id:String(ev.id||"f"+Date.now()),name:String(u.name||u.nick||u.id||"متابع").slice(0,40),av:u.avatar||"",test:!!ev.test};
   if(!this.fa) this.fa={Q:{},busy:false}; faQueuePush(this.fa.Q,it,this.w); this.faNext() },
  async faNext(){ const F=this.fa; if(F.busy) return; const it=F.Q.q&&F.Q.q.shift(); if(!it) return; F.busy=true; try{ await this.faPlay(it) }catch(e){} F.busy=false; if(F.Q.q&&F.Q.q.length) setTimeout(()=>this.faNext(),250) },
  /** التسلسل: دخول الشخصية ← تلويح + تكبير الصورة ← الاسم واللمعة ← البقاء ← تلويح أخير ← خروج ← شفاف بالكامل */
@@ -139,6 +142,6 @@ Object.assign(View.prototype,{
   if(ch){ ch.animate([{opacity:1},{opacity:0,transform:"scale(.92)"}],{duration:exMs,easing:"ease-in",fill:"forwards"}) } await a1.finished.catch(()=>{});
   r.remove(); if(this.opts.editor&&!this.el.querySelector(".fa-root")) this.faRender({name:"اسم المتابع",av:"",sample:true},true) },
  /** الصوت المرفوع يُشغَّل في OBS فقط (لا في لوحة التحكم) حتى لا يتكرر — القارئ الصوتي يُدار مرة واحدة من مركز البوتات */
- faSound(it){ const w=this.w; if(!w.sound||this.opts.editor||this.opts.mute||it.sample) return; try{ const a=new Audio(w.sound); a.volume=Math.max(0,Math.min(1,+w.soundVol||.8)); a.play().catch(()=>{}) }catch(e){} },
+ faSound(it){ const w=this.w; if(!w.sound||this.opts.editor||this.opts.mute||it.sample) return; const A=audCur(); if(!audOn(A,"follow","sound")) return; try{ const a=new Audio(w.sound); a.volume=Math.max(0,Math.min(1,(+w.soundVol||.8)*audVol(A,"follow"))); FA_AUD.add(a); a.addEventListener("ended",()=>FA_AUD.delete(a)); a.play().catch(()=>{}) }catch(e){} },
  faTest(name){ this.faPush({type:"follow",id:"t"+Date.now()+Math.random(),test:true,user:{name:name||"متابع تجريبي"}}) },
 });

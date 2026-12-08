@@ -2,7 +2,7 @@
 // رابط OBS / TikTok LIVE Studio: خلفية شفافة، تحديث لحظي من الخادم (أحداث + وقت السبثون/المؤقتات + تعديلات الاستوديو)
 import { Suspense, use, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
-import { CANVASES, canvasOf, topsOnEvent, TYPES, View, deliver, migrateWidget, applyEvent, emptyData, newClockState, newWidget, aboxSetDefs, emptyDonations, applyDonation, chatPush } from "@/lib/core";
+import { CANVASES, canvasOf, topsOnEvent, TYPES, View, deliver, migrateWidget, applyEvent, emptyData, newClockState, newWidget, aboxSetDefs, emptyDonations, applyDonation, chatPush, audNotify } from "@/lib/core";
 
 export default function Page({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params);
@@ -61,7 +61,7 @@ function Overlay({ token }: { token: string }) {
         if (m.layout?.donCfg) st.DC = m.layout.donCfg; // تعديل الهدف (المبلغ/العملة/التصميم) يظهر فوراً
         if (L && L.canvas !== "acc" && m.layout?.id === L.id) { L = m.layout; L.widgets.forEach(migrateWidget); layout(); }
         if (m.layout?.bots?.alerts) loadBox();
-        if (m.layout?.bots?.sounds) { (window as any).__arshSnd = m.layout.bots.sounds; loadSnd(); } // مكتبة الأصوات: الإعدادات فوراً + روابط الملفات
+        if (m.layout?.bots?.sounds) { (window as any).__arshSnd = m.layout.bots.sounds; audNotify(); loadSnd(); } // مكتبة الأصوات: الإعدادات فوراً + روابط الملفات
         deliver(views.values(), { t: "snapshot" }, src()); return;
       }
       else if (m.t === "fx") { /* عرض حساب عند الطلب */ }
@@ -93,7 +93,7 @@ function Overlay({ token }: { token: string }) {
     function loadBox() { clearTimeout(boxT); boxT = setTimeout(() => fetch(`/api/alerts/box/${token}`).then(r => r.json()).then(d => { if (d?.defs) aboxSetDefs(d.defs); }).catch(() => {}), 400); }
     loadBox(); const boxRe = setInterval(loadBox, 6 * 3600e3);
     (window as any).__arshOverlay = true; let sndT: any;
-    function loadSnd() { clearTimeout(sndT); sndT = setTimeout(() => fetch(`/api/sounds/box/${token}`).then(r => r.json()).then(d => { if (d?.cfg) { (window as any).__arshSnd = { ...((window as any).__arshSnd || {}), ...d.cfg }; (window as any).__arshSndUrls = d.urls || {}; } }).catch(() => {}), 300); }
+    function loadSnd() { clearTimeout(sndT); sndT = setTimeout(() => fetch(`/api/sounds/box/${token}`).then(r => r.json()).then(d => { if (d?.cfg) { (window as any).__arshSnd = { ...((window as any).__arshSnd || {}), ...d.cfg }; (window as any).__arshSndUrls = d.urls || {}; audNotify(); } }).catch(() => {}), 300); }
     loadSnd(); const sndRe = setInterval(loadSnd, 6 * 3600e3);
     fetch(`/api/overlay/${token}?layout=${layoutId}`).then(r => r.json()).then(d => {
       if (!d.layout) return;

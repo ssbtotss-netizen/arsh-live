@@ -11,7 +11,13 @@ function sndBaseUrl(){ return location.protocol==="file:"?"../arsh-live/public/s
 function sndLoadIndex(){ if(SNDX) return Promise.resolve(SNDX); if(SNDXp) return SNDXp;
  SNDXp=(window.B6O6_SND_INDEX?Promise.resolve(window.B6O6_SND_INDEX):fetch(sndBaseUrl()+"index.json",{cache:"force-cache"}).then(r=>r.json())).then(d=>{ const items=(d.items||[]).map((x,i)=>({...x,src:"lib:"+x.id,ord:i})); SNDX={cats:d.cats||{},items,by:Object.fromEntries(items.map(x=>[x.src,x]))}; if(S.page==="sounds") renderPage(true); return SNDX }).catch(()=>{ SNDXp=null; SNDX={cats:{},items:[],by:{},err:true}; return SNDX }); return SNDXp }
 function SC(){ S.bots=S.bots||{}; if(!S.bots.sounds||S.bots.sounds.v!==1) S.bots.sounds=sndCfg(S.bots.sounds||{}); return S.bots.sounds }
-function sndSave(msg){ S.bots.sounds=sndCfg(S.bots.sounds); save(); pushLayout(); syncBots(); if(msg) toast(msg) }
+function sndSave(msg){ S.bots.sounds=sndCfg(S.bots.sounds); save(); pushLayout(); syncBots(); try{ window.__arshSnd=S.bots.sounds; audNotify(); if(!S.bots.sounds.ctl.assistant.sound&&typeof speechSynthesis!=="undefined"){ speechSynthesis.cancel(); if(typeof VP!=="undefined"&&VP.q) VP.q.length=0 } }catch(e){} if(msg) toast(msg) }
+const AUD_LINK={follow:"follow",join:"join",love:"love"}; // حدث له صوت واحد في المكتبة: مفتاحه هنا = المفتاح الرئيسي
+function audCtlHTML(){ const C=SC().ctl, sw=(k,f,on,dis)=>`<label class="cc-sw ${dis?"dis":""}" title="${dis?"غير متاح لهذا النوع":""}"><input type="checkbox" data-sndf="ctl.${k}.${f}" ${on?"checked":""} ${dis?"disabled":""}><i></i></label>`;
+ return `<details class="card aud-card" ${S.audOpen!==false?"open":""} data-audcard><summary><b>🎚️ التحكم بأصوات البث</b> <span class="muted small">مفتاح رئيسي لكل نوع — يوقف كل مصادر صوته (مكتبة الأصوات، الأليرتات، صوت المقطع، القراءة الصوتية) في كل روابط البث فوراً، بدون ما يأثر على البقية</span></summary>
+ <div class="aud-grid"><span></span><span>إظهار الأليرت</span><span>الصوت</span><span>القراءة الصوتية</span><span>مستوى الصوت</span>
+ ${AUD_KEYS.map(([k,n,o])=>{ const e=C[k]; return `<b data-audrow="${k}">${n}</b>${o.show?sw(k,"show",e.show):`<span class="muted">—</span>`}${k==="assistant"?sw(k,"sound",e.sound):sw(k,"sound",e.sound)}${o.tts?sw(k,"tts",e.tts):`<span class="muted">—</span>`}<span class="aud-vol"><input type="range" min="0" max="100" value="${e.vol}" data-sndf="ctl.${k}.vol" ${e.sound?"":"disabled"}><i>${e.vol}%</i></span>` }).join("")}</div>
+ <p class="muted small">إذا أطفأت الصوت ما يُستخدم أي صوت افتراضي بديل، ويتوقف الصوت الجاري ويُحذف المنتظر من نفس النوع مباشرة. الإعداد محفوظ في حسابك ويبقى بعد تحديث الصفحة وإعادة الاتصال وإعادة تشغيل OBS وTikTok LIVE Studio وبرنامج الويندوز.</p></details>` }
 function SU(){ S.snd=S.snd||{tab:"all",q:"",cat:"",n:60}; return S.snd }
 function sndInfo(src){ if(!src) return null; if(SNDX&&SNDX.by[src]) return SNDX.by[src]; const c=SC();
  if(src.startsWith("up:")){ const u=c.user.find(x=>"up:"+x.id===src); return u?{src,name:u.name,cat:u.cat,dur:u.dur,peaks:u.peaks,mine:true,url:"/api/alerts/media/"+u.id,start:u.start,end:u.end,defVol:u.vol}:{src,name:"صوت خاص (محذوف؟)",cat:"mine",dur:0,peaks:[],missing:true} }
@@ -54,7 +60,7 @@ function sndHTML(){ const U=SU(), c=SC(); sndLoadIndex(); if((U.tab==="community
   <div class="snd-master"><label class="cc-sw"><input type="checkbox" data-sndf="on" ${c.on?"checked":""}><i></i></label><b>${c.on?"الأصوات مفعّلة":"الأصوات موقوفة"}</b>
    <span class="muted">🔉</span><input type="range" min="0" max="100" value="${c.vol}" data-sndf="vol" title="مستوى صوت المكتبة كلها في البث (لا يؤثر على المايك أو اللعبة)"><b>${c.vol}%</b>
    <button class="btn sm" data-snd="stopall" title="إيقاف كل الأصوات في البث">⏹ إيقاف الكل</button></div></div>
-  ${sndHasPlayer()?"":`<div class="snd-warn">⚠️ لم تُضف «مشغل الأصوات» لطبقاتك بعد — الأصوات لا تصل للبث بدونه. <button class="btn sm pri" data-snd="addplayer">➕ أضفه الآن</button> <button class="btn sm" data-snd="tab" data-k="settings">كيف أربطه بـ OBS؟</button></div>`}`;
+  ${audCtlHTML()}${sndHasPlayer()?"":`<div class="snd-warn">⚠️ لم تُضف «مشغل الأصوات» لطبقاتك بعد — الأصوات لا تصل للبث بدونه. <button class="btn sm pri" data-snd="addplayer">➕ أضفه الآن</button> <button class="btn sm" data-snd="tab" data-k="settings">كيف أربطه بـ OBS؟</button></div>`}`;
  let body="";
  if(U.tab==="used") body=sndUsedHTML(); else if(U.tab==="board") body=sndBoardHTML(); else if(U.tab==="settings") body=sndSettingsHTML();
  else { const L0=sndList(), Lv=L0.slice(0,U.n);
@@ -244,11 +250,14 @@ function sndClick(b,e){ const d=b.dataset, a=d.snd, c=SC(), U=SU(); if(!a) retur
 function sndInput(t,e){ const f=t.dataset&&t.dataset.sndf; if(!f) return false; const c=SC(), U=SU(), live=e.type==="input";
  if(f==="q"){ if(!live) return true; U.q=t.value; U.n=60; clearTimeout(sndInput.qt); sndInput.qt=setTimeout(()=>{ renderPage(true); const i=document.querySelector('[data-sndf="q"]'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length) } },200); return true }
  if(f==="on"){ c.on=t.checked; sndSave(c.on?"🔊 الأصوات مفعّلة":"🔇 الأصوات موقوفة"); renderPage(true); return true }
+ if(f.startsWith("ctl.")){ const [,k,fld]=f.split("."), e=c.ctl&&c.ctl[k]; if(!e) return true; if(fld==="vol"){ e.vol=+t.value; const lb=t.nextElementSibling; if(lb) lb.textContent=e.vol+"%"; if(!live) sndSave(); return true }
+  e[fld]=t.checked; if(fld==="sound") for(const r of c.rules) if(AUD_LINK[r.ev]===k) r.on=t.checked; const nm=(AUD_KEYS.find(x=>x[0]===k)||[])[1]||"";
+  sndSave((t.checked?"🔊 ":"🔇 ")+({show:"إظهار أليرت ",sound:"صوت ",tts:"القراءة الصوتية لـ"})[fld]+nm+(t.checked?" — مفعّل":" — متوقف")); renderPage(true); return true }
  if(f==="vol"){ c.vol=+t.value; const lb=t.nextElementSibling; if(lb&&lb.tagName==="B") lb.textContent=c.vol+"%"; if(!live) sndSave(); return true }
  if(f==="maxQ"||f==="explore"){ if(live&&f==="maxQ") return true; c[f]=f==="maxQ"?+t.value:t.value; sndSave(); return true }
  if(f.startsWith("u.")){ const U2=S.sndUse; if(!U2) return true; const k=f.slice(2); U2.cond[k]=k==="cur"?t.value:+t.value; return true }
  const r=t.dataset.rid&&c.rules.find(x=>x.id===t.dataset.rid);
- if(r&&f==="ron"){ r.on=t.checked; sndSave(); renderPage(true); return true }
+ if(r&&f==="ron"){ r.on=t.checked; const k=AUD_LINK[r.ev]; if(k&&c.ctl&&c.ctl[k]) c.ctl[k].sound=t.checked; sndSave(k?(t.checked?"🔊 تم تشغيل الصوت":"🔇 تم إيقاف الصوت — يشمل كل مصادره في البث"):""); renderPage(true); return true }
  if(r&&(f==="rmin"||f==="rn"||f==="rcool"||f==="rcur"||f==="rmode")){ if(live&&t.tagName==="INPUT") return true; if(f==="rmin") r.cond.min=Math.max(0,+t.value||0); if(f==="rn") r.cond.n=Math.max(1,+t.value||1); if(f==="rcool") r.cool=Math.max(0,+t.value||0); if(f==="rcur") r.cond.cur=t.value; if(f==="rmode") r.mode=t.value; sndSave(); return true }
  if(r&&f.startsWith("s.")){ const s=r.sounds[+t.dataset.i]; if(!s) return true; const k=f.slice(2); s[k]=+t.value; if(t.type==="range"){ const lb=t.parentElement.querySelector("b"); if(lb) lb.textContent=k==="rate"?s[k]+"×":s[k]+"%" } if(!live||t.type!=="range") { r.sounds[+t.dataset.i]=sndRef(s); sndSave() } return true }
  const b=t.dataset.bid&&c.board.find(x=>x.id===t.dataset.bid);

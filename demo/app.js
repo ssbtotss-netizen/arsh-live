@@ -34,7 +34,7 @@ function bootOverlay(q){
  const root=document.getElementById("root");
  const stage=document.createElement("div"); stage.className="stage"; root.appendChild(stage);
  const views=new Map(); let cv; window.__arshOverlay=true; // مشغل الأصوات يعمل هنا فقط (لا في معاينة اللوحة)
- try{ const b=(L&&L.bots)||{}; if(b.sounds) window.__arshSnd=b.sounds }catch(e){}
+ try{ const b=(L&&L.bots)||{}; if(b.sounds){ window.__arshSnd=b.sounds; audNotify() } }catch(e){}
  function layout(){
   const base=L.canvas==="acc"?{w:900,h:130}:canvasOf(L); let list=L.widgets;
   if(only){ const w=L.widgets.find(x=>x.id===only); if(!w){stage.innerHTML="";return} cv={w:Math.round(w.w*base.w),h:Math.round(w.h*base.h)}; list=[{...w,x:0,y:0,w:1,h:1}] } else cv=base;
@@ -51,7 +51,7 @@ function bootOverlay(q){
   else if(m.t==="event"){ if(m.ev.type==="gift"&&m.ev.big===undefined) m.ev.big=m.ev.value>=bigT; R.CHAT=R.CHAT||[]; if(!R.CHAT.some(x=>x.id===String(m.ev.id))) chatPush(R.CHAT,m.ev); /* سجل الشات لرابط OBS: الطبقة تعيد بناء رسائلها منه عند تغيير التصميم */ if(m.applied!==true){ applyEvent(R.D,R.H,m.ev); applyDonation(R.DN,m.ev); R.C.tops=R.C.tops||{}; topsOnEvent(R.C.tops,m.ev,Date.now(),180) } }
   else if(m.t==="clock"){ R.C=m.C; saKeepShadow(); if(m.logs&&m.logs.length){ R.logs=[...m.logs.slice().reverse(),...(R.logs||[])].slice(0,300) } if(m.now) skew=m.now-Date.now() }
   else if(m.t==="snd"){ for(const v of views.values()) if(v.w.type==="sndplayer"&&v.sndOn) v.sndOn(m); return } // مكتبة الأصوات
-  else if(m.t==="layout"){ if(m.layout&&m.layout.bots&&m.layout.bots.sounds) window.__arshSnd=m.layout.bots.sounds; if(m.layout&&L.canvas==="acc"){ L.socials=m.layout.socials||L.socials; L.donCfg=m.layout.donCfg||L.donCfg; deliver(views.values(),{t:"snapshot"},src()); return } if(m.layout&&m.layout.id===L.id){ L=m.layout; L.widgets.forEach(migrateWidget); layout(); deliver(views.values(),{t:"snapshot"},src()) } return }
+  else if(m.t==="layout"){ if(m.layout&&m.layout.bots&&m.layout.bots.sounds){ window.__arshSnd=m.layout.bots.sounds; audNotify() } if(m.layout&&L.canvas==="acc"){ L.socials=m.layout.socials||L.socials; L.donCfg=m.layout.donCfg||L.donCfg; deliver(views.values(),{t:"snapshot"},src()); return } if(m.layout&&m.layout.id===L.id){ L=m.layout; L.widgets.forEach(migrateWidget); layout(); deliver(views.values(),{t:"snapshot"},src()) } return }
   if(m.t==="bot"&&q.get("voice")==="1") for(const it of m.items||[]) if(it.say) vpPush(it);
   deliver(views.values(),m,src());
  }

@@ -2,6 +2,7 @@
 // القرار في الخادم فقط: حدث حقيقي واحد ← قاعدة/مستوى واحد ← صوت واحد. نفس الحدث لا يشغّل الصوت مرتين (معرّف الحدث).
 // الدونيشن المالي منفصل تماماً عن هدايا TikTok (كوينز). مراحل التكبيس مرتبطة بجلسة البث الحالية فقط.
 import { alConvert, AL_LOVE_NAMES } from "./alerts.js";
+import { audCtl } from "./audioctl.js";
 
 const sndLc = s => String(s || "").toLowerCase();
 const sndNum = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
@@ -81,7 +82,7 @@ export function sndCfg(c) {
     board: (Array.isArray(c.board) ? c.board : []).map(sndBoardItem).filter(b => b.s.src).slice(0, SND_LIMITS.board),
     fav: [...new Set((Array.isArray(c.fav) ? c.fav : []).map(x => sndStr(x, 50)).filter(x => /^(lib|up|al):/.test(x)))].slice(0, SND_LIMITS.fav),
     user: (Array.isArray(c.user) ? c.user : []).map(sndUserItem).filter(u => u.id).slice(0, SND_LIMITS.user),
-    explore: c.explore === "all" ? "all" : "merge", maxQ: sndClamp(Math.round(sndNum(c.maxQ, 12)), 3, 50) };
+    explore: c.explore === "all" ? "all" : "merge", maxQ: sndClamp(Math.round(sndNum(c.maxQ, 12)), 3, 50), ctl: audCtl(c.ctl) };
 }
 export function sndNewState() { return { ids: {}, nIds: 0, last: {}, seq: {}, lastPick: {}, taps: {}, goals: {}, sup: {}, tl: 0 } }
 /** بداية بث جديد: مراحل التكبيس والأهداف تبدأ من جديد (لا تعاد أصوات مراحل البث السابق) */

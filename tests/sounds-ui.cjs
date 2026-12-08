@@ -4,7 +4,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log(
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--autoplay-policy=no-user-gesture-required', '--allow-file-access-from-files'] });
   const ctx = await b.newContext({ viewport: { width: 1400, height: 950 } }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push('dash:' + e.message));
-  await p.goto('file:///home/claude/najd/demo/index.html'); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(400);
+  await p.goto('file:///home/claude/najd/demo/index.html?v271=0'); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(400);
   await p.click('.nav [data-go="sounds"]'); await p.waitForTimeout(900);
   const total = await p.evaluate(() => SNDX && SNDX.items.length); ok(total >= 300, `library loaded: ${total} sounds`);
   await p.click('[data-snd="more"]'); ok(await p.locator('.snd-card').count() === 120, 'cards render with “show more” paging');

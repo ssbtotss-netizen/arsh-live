@@ -1,4 +1,5 @@
 // صندوق الآيرتات الشامل (Universal Alert Box): رابط OBS واحد يعرض كل آيرتات المستخدم بالترتيب وبخلفية شفافة 100%
+import { audCur, audOn, audVol, audAlertKind } from "./audioctl.js";
 import { View } from "./view.js";
 import { newWidget } from "./defs.js";
 import { alQueue, alQueuePush, alQueueNext, alFill, alConfig, alMergeCfg, AL_FX, AL_FONT_CSS, alDonTxt, alDonAmountText, AL_DTX_FONT_CSS } from "./alerts.js";
@@ -59,13 +60,17 @@ let lottieP=null;
 /** Lottie: مكتبة lottie-web تُحمّل عند الحاجة فقط */
 function abLottie(){ if(typeof window==="undefined") return Promise.reject(); if(window.lottie) return Promise.resolve(window.lottie); if(!lottieP) lottieP=new Promise((ok,no)=>{ const s=document.createElement("script"); s.src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"; s.onload=()=>ok(window.lottie); s.onerror=()=>{ lottieP=null; no() }; document.head.appendChild(s); setTimeout(()=>{ if(!window.lottie){ lottieP=null; no(new Error("lottie timeout")) } },6000) }); return lottieP } // مهلة آمنة: تعذر التحميل لا يعلّق الآيرتات
 
+const AB_ALL=new Set();
+const abSoundOff=(it)=>!!(it&&it.over&&it.over.mute)||!audOn(audCur(),audAlertKind(it&&it.event),"sound");
+/* مفتاح التحكم تغيّر: حذف المنتظر المخفي، إيقاف الجاري المخفي، كتم الجاري إذا انطفأ صوته — فوراً */
+if(typeof window!=="undefined") window.addEventListener("b6o6-aud",()=>{ const A=audCur(); for(const v of AB_ALL){ const ab=v.ab; if(!ab) continue; ab.Q.q=ab.Q.q.filter(it=>audOn(A,audAlertKind(it.event),"show")); const c=ab.cur; if(!c||!c.it) continue; const k=audAlertKind(c.it.event); if(!audOn(A,k,"show")) c.skip=true; if(!audOn(A,k,"sound")){ c.silent=true; for(const m of v.el.querySelectorAll("video,audio")) m.muted=true; for(const x of [c.audio,c.audio2]) if(x){ try{ x.muted=true; x.pause() }catch(e){} } } } });
 Object.assign(View.prototype,{
- applyAbox(w,W,Hh){ abEnsureCSS(); this.abH=Hh; this.abW=W; if(!this.ab) this.ab={Q:alQueue(),busy:false,cur:null,last:null,paused:false};
+ applyAbox(w,W,Hh){ abEnsureCSS(); AB_ALL.add(this); this.abH=Hh; this.abW=W; if(!this.ab) this.ab={Q:alQueue(),busy:false,cur:null,last:null,paused:false};
   if(this.opts.editor&&!this.ab.busy){ this.el.innerHTML=`<div class="ab-ph">🔔 صندوق الآيرتات<br>يعرض كل آيرتاتك المفعّلة هنا</div>` } },
  /** عناصر من الغرفة {t:"alert",items} */
  aboxPush(items){ const w=this.w; if(!this.ab) this.ab={Q:alQueue(),busy:false,cur:null,last:null,paused:false}; if(w.abPaused&&!this.opts.editor) return; /* الشاشة موقوفة من صفحة الإجراءات */
   const only=Array.isArray(w.abEvents)&&w.abEvents.length?new Set(w.abEvents):null;
-  for(const it of items||[]){ if(it.screen){ if(it.screen!==w.id) continue } else if(only&&!only.has(it.event)) continue; /* آيرت من إجراء موجّه لشاشة محددة */ if(w.abHideTest&&it.test&&!this.opts.editor) continue; alQueuePush(this.ab.Q,it,{maxQueue:+w.abMax||30,mergeLikes:w.abMerge!==false}) }
+  for(const it of items||[]){ if(it.screen){ if(it.screen!==w.id) continue } else if(only&&!only.has(it.event)) continue; /* آيرت من إجراء موجّه لشاشة محددة */ if(w.abHideTest&&it.test&&!this.opts.editor) continue; if(!this.opts.editor&&!audOn(audCur(),audAlertKind(it.event),"show")) continue; /* إظهار أليرت هذا الحدث مطفأ */ alQueuePush(this.ab.Q,it,{maxQueue:+w.abMax||30,mergeLikes:w.abMerge!==false}) }
   this.aboxNext() },
  aboxCtl(op){ const A=this.ab||(this.ab={Q:alQueue(),busy:false,cur:null,last:null,paused:false}); const cur0=A=>{ const c=A.cur; if(c){ for(const k of ["audio","audio2"]) if(c[k]) c[k].muted=!!A.muted } }; if(op==="skip"&&A.cur) A.cur.skip=true; if(op==="stop"){ A.Q.q.length=0; if(A.cur) A.cur.skip=true } if(op==="pause") A.paused=true; if(op==="resume"){ A.paused=false; this.aboxNext() } if(op==="clear") A.Q.q.length=0; if(op==="mute"||op==="unmute"){ A.muted=op==="mute"; for(const m of this.el.querySelectorAll("video,audio")) m.muted=A.muted||m.dataset.abm==="1"; try{ cur0(A) }catch(e){} } if(op==="replay"&&A.last){ A.Q.q.unshift({...A.last,id:A.last.id+":r"+Date.now()}); this.aboxNext() } },
  async aboxNext(){ const A=this.ab; if(!A||A.busy||A.paused) return; const it=alQueueNext(A.Q); if(!it) return; A.busy=true; A.cur={it,skip:false};
@@ -87,15 +92,15 @@ Object.assign(View.prototype,{
    else if(d.kind==="video"){ const v=document.createElement("video"); v.className="ab-media"+(c.fit==="cover"?" cover":""); v.src=d.mediaUrl; v.playsInline=true; vid=v; v.dataset.abm=(ed||this.opts.mute||!c.videoSound)?"1":"0"; v.muted=!!(ed||this.opts.mute||!c.videoSound||(this.ab&&this.ab.muted)); v.volume=c.volume; if(this.ab&&this.ab.muted) v.muted=true; v.crossOrigin="anonymous";
     if(c.chroma.on){ media=this.aboxChroma(v,c); r.appendChild(media) } else { media=v; r.appendChild(v) } v.play().catch(()=>{ v.muted=true; v.play().catch(()=>{}) }) }
    else { const im=document.createElement("img"); im.className="ab-media"+(c.fit==="cover"?" cover":""); im.src=d.mediaUrl; im.alt=""; media=im; r.appendChild(im) } }
-  const V=it.vars||{}, isDon=it.event==="donation";
+  const V=it.vars||{}, isDon=it.event==="donation", silent=abSoundOff(it), vmul=(it.over&&+it.over.volMul>0?+it.over.volMul:1)*audVol(audCur(),audAlertKind(it.event)); if(silent) cur.silent=true; if(vid){ if(silent) vid.muted=true; else vid.volume=Math.max(0,Math.min(1,vid.volume*vmul)) }
   if(isDon) this.aboxDonText(r,it,c,H);
   if(!isDon&&c.avatar.show&&(V.avatar||V.display_name||V.username)){ /* بدون صورة من المصدر: صورة افتراضية واضحة (لا نختلق صورة شخص) */ const a=document.createElement("div"); a.className="ab-av abf-"+c.avatar.frame+(c.frameAnim?"":" ab-noanim"); if(c.layerOrder==="behind") a.style.zIndex="-1"; const sz=c.avatar.size/100*H; Object.assign(a.style,{left:c.avatar.x+"%",top:c.avatar.y+"%",width:sz+"px",fontSize:sz/10+"px",backgroundImage:`url("${String(V.avatar||AB_DEFAULT_AV).replace(/"/g,"")}")`}); r.appendChild(a) }
   const texts=[]; for(const k of isDon?[]:["title","sub","msg"]){ const L=c[k]; if(!L.show) continue; const tpl=(it.over&&it.over[k])||L.text; const txt=alFill(tpl,V); if(!txt) continue; const t=document.createElement("div"); t.className="ab-tx ab-tx-"+k; t.textContent=txt; Object.assign(t.style,{left:L.x+"%",top:L.y+"%",fontSize:L.size/100*H+"px",color:L.color,fontFamily:AL_FONT_CSS[c.font]||"inherit"}); if(k==="msg") Object.assign(t.style,{whiteSpace:"normal",width:"86%",fontWeight:"700"}); r.appendChild(t); texts.push(t) }
   if(c.fx!=="none"&&!(this.opts.lowPerf)) this.aboxFx(r,c.fx,dur);
   if(it.test&&ed) r.insertAdjacentHTML("beforeend",`<div class="ab-test">تجربة</div>`);
-  if(d.audioUrl&&!ed&&!this.opts.mute){ try{ const a=new Audio(d.audioUrl); a.volume=it.over&&it.over.volume!=null?it.over.volume:c.volume; if(this.ab&&this.ab.muted) a.muted=true; cur.audio=a; setTimeout(()=>{ if(!cur.skip) a.play().catch(()=>{}) },c.audioDelay) }catch(e){} }
+  if(d.audioUrl&&!ed&&!this.opts.mute&&!silent){ try{ const a=new Audio(d.audioUrl); a.volume=Math.max(0,Math.min(1,(it.over&&it.over.volume!=null?it.over.volume:c.volume)*vmul)); if(this.ab&&this.ab.muted) a.muted=true; cur.audio=a; setTimeout(()=>{ if(!cur.skip&&!cur.silent) a.play().catch(()=>{}) },c.audioDelay) }catch(e){} }
   /* صوت خاص بمستوى الدونيشن (مقطع صوتي من مكتبتك) — يُشغَّل مع المقطع */
-  const snd=it.over&&it.over.sound&&AB_DEFS[it.over.sound]; if(snd&&!ed&&!this.opts.mute){ const su=snd.audioUrl||snd.mediaUrl; if(su){ try{ const a2=new Audio(su); a2.volume=it.over.volume!=null?it.over.volume:c.volume; if(this.ab&&this.ab.muted) a2.muted=true; cur.audio2=a2; setTimeout(()=>{ if(!cur.skip) a2.play().catch(()=>{}) },150) }catch(e){} } }
+  const snd=it.over&&it.over.sound&&AB_DEFS[it.over.sound]; if(snd&&!ed&&!this.opts.mute&&!silent){ const su=snd.audioUrl||snd.mediaUrl; if(su){ try{ const a2=new Audio(su); a2.volume=Math.max(0,Math.min(1,(it.over.volume!=null?it.over.volume:c.volume)*vmul)); if(this.ab&&this.ab.muted) a2.muted=true; cur.audio2=a2; setTimeout(()=>{ if(!cur.skip&&!cur.silent) a2.play().catch(()=>{}) },150) }catch(e){} } }
   texts.forEach((t,i)=>{ try{ t.animate((AB_IN_KF[c.textEnter]||AB_IN_KF.rise).map(f=>({...f,transform:"translate(-50%,-50%) "+(f.transform&&f.transform!=="none"?f.transform:"")})),{duration:600/c.speed,delay:(250+i*180)/c.speed,easing:"cubic-bezier(.2,.9,.3,1)",fill:"backwards"}) }catch(e){} });
   await r.animate(AB_IN_KF[c.enter]||AB_IN_KF.popIn,{duration:650/c.speed,easing:"cubic-bezier(.2,.9,.3,1)",fill:"backwards"}).finished.catch(()=>{});
   // لا يُقطع المقطع: يبقى الآيرت حتى تنتهي المدة المحددة وحتى ينتهي الفيديو/الصوت نفسه

@@ -2,6 +2,10 @@
 // أصوات الأحداث: واحد تلو الآخر حسب الأولوية (لا تداخل) · التشغيل اليدوي: فوقها (حتى 3 معاً) · ملف تالف/لا يحمّل ← تخطي بعد مهلة
 import { View } from "./view.js";
 import { sndQueue, sndQueuePush, sndQueueNext, sndUrl } from "./sounds.js";
+import { audCur, audOn, audVol, audSndKind } from "./audioctl.js";
+const SNDV_ALL = new Set();
+/* مفتاح التحكم تغيّر ← إيقاف الصوت الجاري من النوع المعطّل فوراً + حذف المنتظر منه */
+if (typeof window !== "undefined") window.addEventListener("b6o6-aud", () => { const A = audCur(); for (const v of SNDV_ALL) { if (!v.SQ) continue; v.SQ.q = v.SQ.q.filter(it => audOn(A, audSndKind(it.ev), "sound")); const c = v.sndCur; if (c && c.it && !audOn(A, audSndKind(c.it.ev), "sound")) c.stop(); } });
 
 const SNDV_CSS = `.sndp{position:absolute;inset:0;pointer-events:none}.sndp .sndp-card{display:none}
 body:not(.ov) .sndp .sndp-card,.sndp.sndp-show .sndp-card{display:flex;align-items:center;gap:.5em;margin:.4em;padding:.45em .8em;border-radius:12px;background:rgba(15,18,30,.75);color:#fff;font:600 14px system-ui;border:1px solid rgba(255,255,255,.15);width:max-content}
@@ -13,13 +17,15 @@ const sndvMaster = () => { const c = typeof window !== "undefined" && window.__a
 
 Object.assign(View.prototype, {
   sndMount() { sndvCss(); if (this.sndRoot && this.sndRoot.isConnected) return; this.el.innerHTML = `<div class="sndp"><div class="sndp-card">🔊 <span>مشغل الأصوات — يعمل في رابط OBS</span></div></div>`; this.sndRoot = this.el.firstElementChild;
-    this.SQ = this.SQ || sndQueue(); this.sndManual = this.sndManual || []; this.sndStat = this.sndStat || { played: 0, failed: 0, merged: 0 }; },
+    SNDV_ALL.add(this); this.SQ = this.SQ || sndQueue(); this.sndManual = this.sndManual || []; this.sndStat = this.sndStat || { played: 0, failed: 0, merged: 0 }; },
   /** رسالة من الخادم: {t:"snd", items} أو {t:"snd", stop:"cur"|"all"} */
   sndOn(m) { if (!sndvIsOv()) return; this.sndMount();
     if (m.stop) { this.sndStopAll(m.stop === "all"); return; }
     const explore = !!window.__arshExplore, cfgMax = (window.__arshSnd && +window.__arshSnd.maxQ) || 12;
+    const A = audCur();
     for (const it of m.items || []) {
       if (it.manual) { this.sndPlayNow(it); continue; }
+      if (!audOn(A, audSndKind(it.ev), "sound")) continue; // الصوت معطّل لهذا الحدث — لا بديل افتراضي
       sndQueuePush(this.SQ, it, explore ? Math.min(6, cfgMax) : cfgMax); this.sndStat.merged += it.merged || 0; }
     this.sndNext(); },
   sndNext() { if (this.sndBusy) return; const it = sndQueueNext(this.SQ); if (!it) return; this.sndBusy = true;
@@ -30,8 +36,8 @@ Object.assign(View.prototype, {
     const s = it.s || {}, url = sndUrl(s.src, window.__arshSndUrls, sndvBase()); if (!url) return Promise.resolve(false);
     return new Promise(resolve => {
       const a = new Audio(); a.preload = "auto"; a.src = url; a.playbackRate = s.rate || 1; let times = s.times || 1, done = false, iv = 0, endT = 0, guard = 0, useT = false;
-      const vol = () => Math.max(0, Math.min(1, ((s.vol ?? 100) / 100) * sndvMaster()));
-      const ctl = { done: false, stop: () => finish(true) }; if (main) this.sndCur = ctl; else this.sndManual.push(ctl);
+      const vk = it.manual || it.aud ? 1 : audVol(audCur(), audSndKind(it.ev)); const vol = () => Math.max(0, Math.min(1, ((s.vol ?? 100) / 100) * sndvMaster() * vk));
+      const ctl = { done: false, it, stop: () => finish(true) }; if (main) this.sndCur = ctl; else this.sndManual.push(ctl);
       const finish = (ok) => { if (done) return; done = ctl.done = true; clearInterval(iv); clearTimeout(endT); clearTimeout(guard); try { a.pause(); a.removeAttribute("src"); a.load(); } catch (e) {} resolve(ok !== false); };
       const fade = (from, to, sec, then) => { clearInterval(iv); if (!(sec > 0)) { a.volume = to; then && then(); return; } const t0 = performance.now(); iv = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / (sec * 1000)); a.volume = from + (to - from) * k; if (k >= 1) { clearInterval(iv); then && then(); } }, 30); };
       const once = () => {

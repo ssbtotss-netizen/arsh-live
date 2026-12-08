@@ -1,6 +1,7 @@
 // ====== غرفة البث: تربط المحركات الثلاثة دون خلطها ======
 // استقبال الأحداث → (منع التكرار) → محرك القوائم + محرك السبثون/المؤقتات → رسائل للعرض
 // نفس الكود يعمل على الخادم (الوضع الحقيقي) وفي المتصفح (وضع التجربة بدون خادم).
+import { audCtl, audGateOut, audTtsOk } from "./audioctl.js";
 import { newBattle, battleOp, battleOnEvent, battleTick } from "./battle.js";
 import { emptyData, applyEvent } from "./leaderboard.js";
 import { emptyDonations, applyDonation } from "./donations.js";
@@ -33,7 +34,8 @@ function keep(R,logs){ if(!logs.length) return; R.logs=(R.logs||[]); for(const l
 /** حدث بث (حقيقي أو تجريبي). يرجع {out: رسائل للبث للعملاء, logs: سجلات وقت للحفظ} */
 /** منع التكرار: نافذة زمنية (10 دقائق) بدل عدد ثابت — في الإكسبلور تصل آلاف الأحداث في دقيقة فكانت المعرفات القديمة تُنسى بسرعة */
 function seenPrune(S,now){ const lim=now-600000; for(const [k,t] of S){ if(S.size<=20000||t>=lim) break; S.delete(k) } if(S.size>60000){ const it=S.keys(); while(S.size>50000) S.delete(it.next().value) } }
-export function roomEvent(R,ev,now){
+export function roomEvent(R,ev,now){ return roomAudGate(R,roomEvent0(R,ev,now),ev) }
+function roomEvent0(R,ev,now){
  if(!ev||!LIVE_TYPES.has(ev.type)) return {out:[],logs:[]};
  // أحداث متأخرة من بث سابق (roomId مختلف عن الجلسة الحالية، أو من جلسة أُغلقت) لا تغيّر أرقام البث الجديد
  if(ev.lr!=null&&R.C&&R.C.live&&R.C.live.roomId&&(String(ev.lr)!==String(R.C.live.roomId)||(R.C.live.endedAt&&ev.type==="like"))) return {out:[],logs:[],stale:true};
@@ -97,6 +99,9 @@ function roomAutoMod(R,ev,now,out){ if(ev.type!=="comment"||ev.test) return; con
   if(M.auto.native&&v.action!=="hide") out.push({t:"modnative",a:{...base,act:v.action,sec:M.auto.timeoutSec}}) }
  out.push({t:"clock",C:R.C,now,logs:[],cm:1}) }
 /* ===== مكتبة الأصوات: القرار هنا (مصدر واحد) — رابط OBS يشغّل فقط ===== */
+/** مفتاح التحكم بالأصوات (من إعدادات مكتبة الأصوات) — يطبَّق على كل مخرجات الغرفة */
+function roomAudCtl(R){ const raw=R.botCfg&&R.botCfg.sounds; const c=raw&&raw.ctl; if(R.AUDraw!==c){ R.AUDraw=c; R.AUDc=c?audCtl(c):null } return R.AUDc }
+function roomAudGate(R,res,ev){ try{ const ctl=roomAudCtl(R); if(ctl&&res){ if(Array.isArray(res.out)) audGateOut(ctl,res.out,ev); else if(Array.isArray(res)) audGateOut(ctl,res,ev) } }catch(e){} return res }
 function roomSoundCfg(R){ const raw=R.botCfg&&R.botCfg.sounds; if(!raw) return null; if(R.SNDraw!==raw){ R.SNDraw=raw; R.SNDc=sndCfg(raw) } R.SND=R.SND||sndNewState(); return R.SNDc }
 function roomSoundGoals(R){ const L=R.botCtx&&R.botCtx.layout, v=R.D&&R.D.tot?R.D.tot.likes:0; return (L&&Array.isArray(L.widgets)?L.widgets:[]).filter(w=>w&&w.type==="goal"&&+w.target>0).map(w=>({id:"lk:"+w.id+":"+w.target,kind:"likes",target:+w.target,value:v})) }
 /** تغيّر المتصدّر في التكبيس أو الدعم ← حدث «rank_top» لصوت التتويج (من مكتبة الأصوات) */
@@ -172,7 +177,8 @@ export function roomBots(R,cfg,ctx){ R.botCfg=cfg||null; R.botCtx=ctx||{}; R.B=R
 
 /** V27.2 — تنفيذ اختصار على الخادم (تسلسلي داخل الغرفة: لا تعارض مع الدعم المتزامن).
    m={combo,pid,at,rep}: at بتوقيت الخادم التقديري — أمر قديم بعد انقطاع لا يُنفَّذ. */
-export function roomHotkey(R,m,now){
+export function roomHotkey(R,m,now){ return roomAudGate(R,roomHotkey0(R,m,now),null) }
+function roomHotkey0(R,m,now){
  const cfg=hkCfg(R.botCfg&&R.botCfg.hotkeys), combo=String(m.combo||"").slice(0,40), pid=String(m.pid||"").slice(0,40);
  const res=(ok,msg,x)=>({out:[{t:"hkres",ok,msg,combo,pid,at:now,...(x||{})}],logs:[]});
  if(!cfg.enabled) return res(false,"الاختصارات معطّلة مؤقتاً");
@@ -207,10 +213,10 @@ export function roomHotkey(R,m,now){
 
 /* ===== V28.1 — صوت بطوط الذكي: بناء النص وفحصه وترتيب القائمة على الخادم (الصوت يُولَّد بمفتاح الخادم ويُشغَّل في رابط بث واحد) ===== */
 function ttsTimeAr(ms){ const m=Math.round(Math.abs(ms)/60000), s=Math.round(Math.abs(ms)/1000); return m>=60?`${Math.round(m/6)/10} ساعة`:m>=1?(m===1?"دقيقة":m===2?"دقيقتين":m<=10?`${m} دقائق`:`${m} دقيقة`):`${s} ثانية` }
-function roomShieldVoice(R,logs,now,out){ const sa=R.C&&R.C.subathon, v=sa&&sa.shield&&sa.shield.voice; if(!v||!v.on) return; const hit=(logs||[]).find(l=>l.sa==="shield_on"); if(!hit) return;
+function roomShieldVoice(R,logs,now,out){ const sa=R.C&&R.C.subathon, v=sa&&sa.shield&&sa.shield.voice; if(!v||!v.on) return; { const AC=roomAudCtl(R); if(AC&&!audTtsOk(AC,"salast")) return } const hit=(logs||[]).find(l=>l.sa==="shield_on"); if(!hit) return;
  let c; try{ c=ttsCfg(R.botCfg&&R.botCfg.tts) }catch(e){ return } const text=String(v.text||"").trim().slice(0,160); if(!text) return;
  const req=ttsEnqueue(R,{src:"shv:"+sa.id+":"+hit.seq,kind:"salast",name:"",text,voice:v.g==="f"?"sa_f":"sa_m",timing:"during",prio:5},now); if(req) out.push({t:"ttsreq",it:{...req,rate:c.rate,pitch:c.pitch,vol:Math.max(0,Math.min(1,v.vol==null?.9:+v.vol)),fallback:"",duck:c.duck}}); out.push({t:"ttsq",T:ttsPub(R)}) }
-function roomTts(R,ev,logs,now,out){ try{ roomShieldVoice(R,logs,now,out) }catch(e){} let c; try{ c=ttsCfg(R.botCfg&&R.botCfg.tts) }catch(e){ return } if(!c.on) return; const T=ttsState(R), push=it=>{ const req=ttsEnqueue(R,it,now); if(req) out.push({t:"ttsreq",it:{...req,rate:c.rate,pitch:c.pitch,vol:c.vol,fallback:c.fallback,duck:c.duck}}); out.push({t:"ttsq",T:ttsPub(R)}) };
+function roomTts(R,ev,logs,now,out){ try{ roomShieldVoice(R,logs,now,out) }catch(e){} let c; try{ c=ttsCfg(R.botCfg&&R.botCfg.tts) }catch(e){ return } if(!c.on) return; const T=ttsState(R), AC=roomAudCtl(R), push=it=>{ if(AC&&!audTtsOk(AC,it.kind)) return; const req=ttsEnqueue(R,it,now); if(req) out.push({t:"ttsreq",it:{...req,rate:c.rate,pitch:c.pitch,vol:c.vol,fallback:c.fallback,duck:c.duck}}); out.push({t:"ttsq",T:ttsPub(R)}) };
  const ev2=(k,v,src,vx)=>{ const E=c.events[k]; if(!E||!E.on) return; T.lastK=T.lastK||{}; if(now-(T.lastK[k]||0)<4000) return; T.lastK[k]=now; const text=ttsFill(E.tpl,v,c); if(text) push({src,kind:k,name:v.name||"",text,voice:c.voice,timing:"during",...(vx||{})}) };
  try{
  if(ev&&ev.type==="donation"&&!ev.refund){ const usd=alConvert(+ev.amount||0,ev.currency||"USD","USD"); if(usd<c.min) return;
@@ -255,7 +261,8 @@ export function roomTtsOp(R,m,now){ const T=ttsState(R), c=ttsCfg(R.botCfg&&R.bo
   default: return {out:[],logs:[]} }
  return done() }
 /** أوامر لوحة التحكم للمؤقتات والسبثون */
-export function roomClockOp(R,m,now){
+export function roomClockOp(R,m,now){ return roomAudGate(R,roomClockOp0(R,m,now),null) }
+function roomClockOp0(R,m,now){
  if(m.target==="tts") return roomTtsOp(R,m,now);
  let logs=[];
  if(m.target==="music"){ R.C.music=R.C.music||newMusicState(); if(m.op==="lib"){ roomMusicSetLib(R,m.lib); return {out:[],logs:[]} } if(!musicOp(R.C.music,m,now,roomMusicCfg(R),roomMusicLib(R))) return {out:[],logs:[]}; return {out:[{t:"clock",C:R.C,now,logs:[],mu:m.op}],logs:[]} }
@@ -304,7 +311,8 @@ export function roomClockOp(R,m,now){
  keep(R,logs); return {out:[{t:"clock",C:R.C,now,logs}],logs};
 }
 /** نبضة كل ثانية من الخادم */
-export function roomTick(R,now){
+export function roomTick(R,now){ return roomAudGate(R,roomTick0(R,now),null) }
+function roomTick0(R,now){
  const logs=subathonTick(R.C.subathon,now); keep(R,logs); let changed=logs.length>0;
  const rep=sessionTick(R,now); if(rep) changed=true;
  const bo=[]; if(R.botCfg){ R.B=R.B||newBotState(); try{ const items=botsTick(R.botCfg,R.B,botCtx(R,now)); if(items.length) bo.push({t:"bot",items}) }catch(e){ R.B.stats.errors++ } }
