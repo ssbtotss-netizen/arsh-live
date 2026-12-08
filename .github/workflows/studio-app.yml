@@ -1,0 +1,69 @@
+# يبني مثبّت B6O6 Studio لويندوز (Electron + FFmpeg) ويختبر مسار البث الحقيقي على ويندوز قبل النشر.
+# النسخ تُنشر كـ Pre-release (لا تظهر كأحدث إصدار ولا تؤثر على رابط تحميل برنامج بطوط ستريم)،
+# وقناة التحديث الثابتة studio-channel تحتوي latest.yml للتحديث التلقائي.
+name: Studio app
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["studio/**", "tests/studio-ffmpeg.test.js", ".github/workflows/studio-app.yml"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: FFmpeg (NVENC / AMF / QuickSync / x264)
+        shell: pwsh
+        run: |
+          $u = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
+          Invoke-WebRequest $u -OutFile ff.zip
+          Expand-Archive ff.zip -DestinationPath ffx
+          $bin = Get-ChildItem ffx -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          New-Item -ItemType Directory -Force studio/ffmpeg | Out-Null
+          Copy-Item $bin.FullName studio/ffmpeg/ffmpeg.exe
+          Copy-Item (Join-Path $bin.DirectoryName "ffprobe.exe") ffprobe.exe
+          Get-ChildItem ffx -Recurse -Filter LICENSE* | Select-Object -First 1 | ForEach-Object { Copy-Item $_.FullName studio/ffmpeg/LICENSE.txt }
+          & studio/ffmpeg/ffmpeg.exe -hide_banner -encoders | Select-String "nvenc|amf|qsv|libx264"
+      - name: اختبار مسار البث الحقيقي على ويندوز (إطارات + صوت → FFmpeg → RTMP لمنصتين + تسجيل)
+        shell: pwsh
+        run: |
+          $env:PATH = "$PWD\studio\ffmpeg;$PWD;" + $env:PATH
+          node tests/studio-ffmpeg.test.js
+      - name: رقم الإصدار
+        working-directory: studio
+        shell: pwsh
+        run: npm version "0.1.${{ github.run_number }}" --no-git-tag-version
+      - run: npm install
+        working-directory: studio
+      - run: npm run dist
+        working-directory: studio
+      - name: التحقق من ملف التثبيت
+        shell: pwsh
+        run: |
+          $f = Get-Item studio/dist/B6O6-Studio-Setup.exe
+          "size: {0:N1} MB" -f ($f.Length / 1MB)
+          Get-FileHash $f -Algorithm SHA256 | Format-List
+          if ($f.Length -lt 50MB) { throw "installer too small" }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: studio-build-${{ github.run_number }}
+          name: "B6O6 Studio — Beta ${{ github.run_number }}"
+          prerelease: true
+          make_latest: false
+          files: |
+            studio/dist/B6O6-Studio-Setup.exe
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: studio-channel
+          name: "B6O6 Studio — قناة التحديث"
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          files: |
+            studio/dist/B6O6-Studio-Setup.exe
+            studio/dist/B6O6-Studio-Setup.exe.blockmap
+            studio/dist/latest.yml

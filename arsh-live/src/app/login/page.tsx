@@ -9,7 +9,7 @@ export default function Login() {
     const f = Object.fromEntries(new FormData(e.currentTarget));
     const r = await fetch("/api/auth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...f, action: mode }) });
     const d = await r.json();
-    if (d.ok) location.href = "/dashboard"; else setErr(d.error || "حدث خطأ");
+    if (d.ok) { const nx = new URLSearchParams(location.search).get("next") || ""; location.href = /^\/(studio|dashboard)[\w\-./?=&]*$/.test(nx) ? nx : "/dashboard"; } else setErr(d.error || "حدث خطأ");
   };
   return (
     <div className="min-h-screen grid place-items-center p-4" style={{ alignContent: "center" }}>

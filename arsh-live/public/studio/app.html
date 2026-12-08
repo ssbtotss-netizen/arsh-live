@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>B6O6 STUDIO — بطوط ستوديو</title>
+<link rel="icon" href="/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700;800&family=Inter:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="studio.css">
+</head>
+<body class="dark">
+<div id="boot" class="boot"><div class="logo-x"><b>B6O6</b><span>STUDIO</span></div><p data-i="loading">جاري التحميل…</p></div>
+<div id="app" hidden>
+  <header class="top">
+    <div class="brand"><b>B6O6</b><span>STUDIO</span><small id="ver"></small></div>
+    <div class="top-mid">
+      <span class="pill" id="liveTime" hidden></span>
+      <span class="pill rec" id="recTime" hidden></span>
+    </div>
+    <div class="top-end">
+      <span class="chip" id="subChip"></span>
+      <button class="ib" id="btnMode" title="وضع المبتدئين / الاحترافي"></button>
+      <button class="ib" id="btnLang" title="English / العربية">EN</button>
+      <button class="ib" id="btnUpdate" hidden>⬆</button>
+      <span class="user" id="userName"></span>
+    </div>
+  </header>
+  <div class="banner" id="webBanner" hidden></div>
+  <main class="work">
+    <section class="docks start">
+      <div class="dock" id="dockScenes"><div class="dh"><b data-i="scenes">المشاهد</b><span class="acts"><button class="ib sm" id="addScene" title="مشهد جديد">＋</button><button class="ib sm" id="readyScenes" title="مشاهد جاهزة">✦</button></span></div><ul class="list" id="scenes"></ul></div>
+      <div class="dock grow" id="dockSources"><div class="dh"><b data-i="sources">المصادر</b><span class="acts"><button class="ib sm accent" id="addSource" title="إضافة مصدر">＋</button><button class="ib sm b6" id="openLib" title="إضافات بطوط ستريم">B6</button></span></div><ul class="list" id="sources"></ul>
+        <div class="srcbar"><button class="ib sm" data-z="up" title="فوق">▲</button><button class="ib sm" data-z="down" title="تحت">▼</button><button class="ib sm" id="srcProps" title="الخصائص">⚙</button><button class="ib sm danger" id="srcDel" title="حذف">🗑</button></div></div>
+    </section>
+    <section class="center">
+      <div class="canvases" id="canvases"></div>
+      <div class="bar">
+        <div class="cvtabs" id="cvTabs"></div>
+        <div class="tr"><label data-i="transition">الانتقال</label><select id="trType"></select><input type="number" id="trMs" min="0" max="5000" step="50"><span>ms</span><button class="btn" id="btnTransition" hidden data-i="transitionNow">انتقال ⇢</button></div>
+      </div>
+      <div class="mixer" id="mixer"><div class="dh"><b data-i="mixer">مكسر الصوت</b><span class="muted small" data-i="mixerHint">كل مصدر مستقل — الإضافة تُسمع مرة وحدة مهما تكررت</span></div><div class="chans" id="chans"></div></div>
+    </section>
+    <section class="docks end">
+      <div class="dock" id="dockControls"><div class="dh"><b data-i="controls">التحكم</b></div>
+        <div class="ctl">
+          <button class="big go" id="btnStream" data-i="startStream">بدء البث</button>
+          <button class="big" id="btnRec" data-i="startRec">بدء التسجيل</button>
+          <button class="big ghost" id="btnStudio" data-i="studioMode">وضع الاستوديو</button>
+          <button class="big ghost" id="btnSettings" data-i="settings">الإعدادات</button>
+        </div>
+        <div class="outs" id="outsList"></div>
+      </div>
+      <div class="dock grow"><div class="tabs" id="rtabs"><button class="on" data-rt="sa" data-i="subathon">السابثون</button><button data-rt="chat" data-i="chat">الشات</button><button data-rt="ai" data-i="assistant">بطوط الذكي</button></div>
+        <div class="rt" id="rt_sa"></div><div class="rt" id="rt_chat" hidden></div><div class="rt" id="rt_ai" hidden></div></div>
+    </section>
+  </main>
+  <footer class="status" id="status"></footer>
+</div>
+<div id="modal" class="modal" hidden><div class="mbox" id="mbox"></div></div>
+<div id="toast" class="toast"></div>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+B6O6 Studio
+-----------
+FFmpeg (ffmpeg.exe) is distributed as a separate program inside this installer and is run as an external process.
+FFmpeg is licensed under the GNU General Public License v3 (this build includes GPL components such as x264).
+Build source: https://github.com/BtbN/FFmpeg-Builds  —  FFmpeg source code: https://ffmpeg.org/download.html
+Electron: MIT License — https://github.com/electron/electron

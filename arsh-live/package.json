@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "prisma generate && next build",
+    "build": "tsx scripts/studio-catalog.mts || echo studio-catalog-skip; prisma generate && next build",
     "start": "NODE_ENV=production tsx server.ts",
     "db:push": "prisma db push"
   },

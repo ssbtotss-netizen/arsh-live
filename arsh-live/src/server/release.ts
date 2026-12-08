@@ -35,7 +35,7 @@ export async function getAnnouncement() {
   let v: any = row?.value || {};
   if (v.base !== RELEASE_DEFAULT.id) v = {}; // إعلان إصدار سابق محفوظ لا يغطي على إعلان الإصدار الجديد
   const notes = [...RELEASE_DEFAULT.notes]; try { const { ttsConfigured } = await import("./tts"); if (ttsConfigured()) notes.push("المساعد الصوتي يعلن تفعيل الحماية بصوت رجل أو امرأة"); } catch {}
-  return { ...RELEASE_DEFAULT, notes, ...v, notes: Array.isArray(v.notes) && v.notes.length ? v.notes.map(String).slice(0, 12) : notes, updatedAt: row?.updatedAt || null };
+  return { ...RELEASE_DEFAULT, ...v, notes: Array.isArray(v.notes) && v.notes.length ? v.notes.map(String).slice(0, 12) : notes, updatedAt: row?.updatedAt || null };
 }
 export async function setAnnouncement(p: any) {
   const cur = await prisma.appConfig.findUnique({ where: { key: "release" } }).catch(() => null);
@@ -94,3 +94,16 @@ const desk = new Map<string, { v: string; at: number }>();
 export function desktopPing(userId: string, v: string) { if (/^\d+\.\d+\.\d+$/.test(v)) desk.set(userId, { v, at: Date.now() }); }
 export function desktopVersions() { const cut = Date.now() - 7 * 864e5, by: Record<string, number> = {}; let n = 0; for (const x of desk.values()) if (x.at > cut) { by[x.v] = (by[x.v] || 0) + 1; n++; } return { users: n, by, since: SERVER_START }; }
 const SERVER_START = Date.now();
+
+/* ---------------- B6O6 STUDIO: آخر نسخة تجريبية من GitHub + إتاحتها للجميع (قرار المالك) ---------------- */
+export async function studioRelease() {
+  const rel = await gh("/releases/tags/studio-channel");
+  const row = await prisma.appConfig.findUnique({ where: { key: "studio" } }).catch(() => null);
+  const pub = !!((row?.value as any)?.public);
+  if (!rel || rel.__error || !Array.isArray(rel.assets)) return { ok: false, public: pub, error: rel?.__error || "لا توجد نسخة بعد" };
+  const exe = rel.assets.find((a: any) => a.name === "B6O6-Studio-Setup.exe"), yml = rel.assets.find((a: any) => a.name === "latest.yml");
+  if (!exe) return { ok: false, public: pub, error: "ملف التثبيت غير موجود" };
+  let version = ""; if (yml) { const t = await fetch(yml.browser_download_url, { redirect: "follow" }).then(r => r.ok ? r.text() : "").catch(() => ""); version = (/^version:\s*([\d.]+)/m.exec(t) || [])[1] || ""; }
+  return { ok: true, public: pub, version, size: exe.size, date: exe.updated_at || rel.published_at, url: exe.browser_download_url, downloads: exe.download_count || 0 };
+}
+export async function setStudioPublic(on: boolean) { await prisma.appConfig.upsert({ where: { key: "studio" }, update: { value: { public: !!on } }, create: { key: "studio", value: { public: !!on } } }); }

@@ -480,3 +480,12 @@ model MusicTrack {
   createdAt DateTime @default(now())
   @@index([ownerId])
 }
+
+// ---------------- B6O6 STUDIO (برنامج البث) ----------------
+// إعدادات بطوط ستوديو لكل صانع محتوى: المشاهد والمصادر وإضافات البث والمخرجات (بدون مفاتيح البث — تبقى على الجهاز فقط)
+model StudioProfile {
+  userId    String   @id
+  data      Json
+  rev       Int      @default(0)
+  updatedAt DateTime @updatedAt
+}

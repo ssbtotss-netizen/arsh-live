@@ -1,0 +1,23 @@
+{
+  "name": "b6o6-studio",
+  "productName": "B6O6 Studio",
+  "version": "0.1.0",
+  "description": "B6O6 STUDIO — برنامج البث من بطوط ستريم: بثك بالكامل في مكان واحد",
+  "main": "main.js",
+  "author": "B6O6 Streaming",
+  "license": "UNLICENSED",
+  "scripts": { "start": "electron .", "dist": "electron-builder --win nsis --x64 --publish never" },
+  "devDependencies": { "electron": "^33.0.0", "electron-builder": "^25.1.8" },
+  "dependencies": { "electron-updater": "^6.3.9" },
+  "build": {
+    "appId": "com.b6o6.studio",
+    "productName": "B6O6 Studio",
+    "artifactName": "B6O6-Studio-Setup.${ext}",
+    "files": ["main.js", "preload.js", "preload-stage.js", "ffargs.js", "config.json", "icon.png", "LICENSES.txt"],
+    "extraResources": [{ "from": "ffmpeg", "to": "ffmpeg", "filter": ["**/*"] }],
+    "protocols": [{ "name": "B6O6 Studio", "schemes": ["b6o6studio"] }],
+    "win": { "target": "nsis", "icon": "icon.png" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "shortcutName": "بطوط ستوديو" },
+    "publish": [{ "provider": "generic", "url": "https://github.com/ssbtotss-netizen/arsh-live/releases/download/studio-channel" }]
+  }
+}

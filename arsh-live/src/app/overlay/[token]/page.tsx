@@ -2,7 +2,7 @@
 // رابط OBS / TikTok LIVE Studio: خلفية شفافة، تحديث لحظي من الخادم (أحداث + وقت السبثون/المؤقتات + تعديلات الاستوديو)
 import { Suspense, use, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
-import { CANVASES, canvasOf, topsOnEvent, TYPES, View, deliver, migrateWidget, applyEvent, emptyData, newClockState, newWidget, aboxSetDefs, emptyDonations, applyDonation, chatPush, audNotify } from "@/lib/core";
+import { CANVASES, canvasOf, topsOnEvent, TYPES, View, deliver, migrateWidget, applyEvent, emptyData, newClockState, newWidget, aboxSetDefs, emptyDonations, applyDonation, chatPush, audNotify, l7DemoAvatar } from "@/lib/core";
 
 export default function Page({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params);
@@ -11,7 +11,7 @@ export default function Page({ params }: { params: Promise<{ token: string }> })
 
 function Overlay({ token }: { token: string }) {
   const q = useSearchParams();
-  const layoutId = q.get("layout") ?? "", only = q.get("only"), acc = q.get("acc"), ds = q.get("ds"), pm = q.get("pm") || (q.get("lp") === "1" ? "perf" : "hq"), lowPerf = pm === "perf";
+  const layoutId = q.get("layout") ?? "", only = q.get("only"), pw = q.get("pw"), acc = q.get("acc"), ds = q.get("ds"), pm = q.get("pm") || (q.get("lp") === "1" ? "perf" : "hq"), lowPerf = pm === "perf";
   if (typeof document !== "undefined") document.body.classList.add("pm-" + pm); // لا يُنفذ أثناء العرض على الخادم
   const stageRef = useRef<HTMLDivElement>(null);
 
@@ -21,6 +21,10 @@ function Overlay({ token }: { token: string }) {
     // الحالة من الخادم فقط (لا LocalStorage): الدونيشن المؤكدة + إعدادات الأهداف — نفس مصدر لوحة التحكم
     // CHAT: سجل الشات في الصفحة نفسها — طبقة الشات تعيد بناء رسائلها منه عند تغيير التصميم/التخطيط (كانت تفرغ)
     const st: any = { D: emptyData(), H: [], C: newClockState(), skew: 0, SO: null, DN: emptyDonations(), DC: null, CHAT: [] };
+    // معاينة إضافة في بطوط ستوديو: إذا ما فيه تفاعلات بعد في الحساب، نعرض بيانات توضيحية حتى يبان شكل التصميم
+    const pvDemo = () => { if (!pw) return; const NM = ["نورة", "فهد", "سارة", "عبدالله", "ريم", "خالد"]; const mk = (b: number[]) => Object.fromEntries(NM.map((n, i) => ["s" + i, { k: "s" + i, name: n, av: l7DemoAvatar(i), v: b[i] }]));
+      for (const [k, b] of [["likes", [52600, 41000, 33800, 20300, 9800, 4200]], ["gifts", [13000, 7600, 5400, 2100, 900, 300]], ["comments", [320, 210, 150, 90, 40, 12]], ["shares", [40, 22, 15, 9, 4, 2]]] as any) if (!st.D[k] || !Object.keys(st.D[k]).length) st.D[k] = mk(b); };
+    pvDemo();
     const src = () => st;
     const views = new Map<string, any>();
     let L: any = null, big = 1000, fx = true, ws: WebSocket | null = null, closed = false, retry: any, n = 0, lastMsg = Date.now(), pollT: any = null;
@@ -46,7 +50,7 @@ function Overlay({ token }: { token: string }) {
       lastMsg = Date.now();
       if (m.t === "hb") return;
       if (m.t === "perf") { if (typeof m.explore === "boolean") { (window as any).__arshExplore = m.explore; document.body.classList.toggle("ov-explore", m.explore); } return; } // وضع الإكسبلور: تخفيف المؤثرات الثقيلة فقط
-      if (m.t === "snapshot") { st.D = m.D; st.H = m.H || []; st.C = m.C; if (m.DN) st.DN = m.DN; if (Array.isArray(m.CH)) st.CHAT = m.CH.slice(-60); st.skew = (m.now || Date.now()) - Date.now(); }
+      if (m.t === "snapshot") { st.D = m.D; pvDemo(); st.H = m.H || []; st.C = m.C; if (m.DN) st.DN = m.DN; if (Array.isArray(m.CH)) st.CHAT = m.CH.slice(-60); st.skew = (m.now || Date.now()) - Date.now(); }
       else if (m.t === "event") {
         try { chatPush(st.CHAT, m.ev); } catch {}
         // الإصلاح: أحداث الدونيشن كانت تُتجاهل هنا فلا يتحرك هدف الدعم في OBS/LIVE Studio
@@ -99,6 +103,8 @@ function Overlay({ token }: { token: string }) {
       if (!d.layout) return;
       L = d.layout; L.widgets.forEach(migrateWidget); big = d.settings.bigGift; fx = d.settings.fx; st.SO = d.socials; if (d.donCfg && Object.keys(d.donCfg).length) st.DC = d.donCfg;
       if (acc) L = { id: L.id, name: "acc", canvas: "acc", widgets: [newWidget("social", { id: "acc_" + acc, mode: "single", accountId: acc, design: ds || "elite", x: 0, y: 0, w: 1, h: 1 })] };
+      // بطوط ستوديو: معاينة إضافة قبل إضافتها للبث (إعدادات العنصر من الرابط — عرض فقط، لا يُحفظ شيء)
+      if (pw) { try { const wj = JSON.parse(decodeURIComponent(escape(atob(pw)))); if (wj && typeof wj === "object" && wj.type) { const w = newWidget(wj.type, { ...wj, id: String(wj.id || "pv_studio").startsWith("pv_") ? wj.id || "pv_studio" : "pv_" + wj.id, x: 0, y: 0, w: 1, h: 1, visible: true }); L = { id: "pv_studio", name: "pv", canvas: q.get("cv") || "horizontal", widgets: [w] }; } } catch (e) { } }
       layout(); connect();
     });
     // مطابقة دورية مع قاعدة البيانات كل 60 ث حتى مع WebSocket: نفس المبلغ في اللوحة وكل مصادر البث
@@ -106,7 +112,7 @@ function Overlay({ token }: { token: string }) {
     const tick = setInterval(() => { for (const v of views.values()) if (TYPES[v.w.type]?.tick) v.refresh(src()); }, 250);
     addEventListener("resize", layout);
     return () => { closed = true; clearTimeout(retry); clearInterval(tick); clearInterval(boxRe); clearInterval(sndRe); clearInterval(hb); clearInterval(recon); stopPoll(); ws?.close(); removeEventListener("resize", layout); };
-  }, [token, layoutId, only, acc, ds]);
+  }, [token, layoutId, only, pw, acc, ds]);
 
   return <div ref={stageRef} className="stage" style={{ background: "transparent" }} />;
 }

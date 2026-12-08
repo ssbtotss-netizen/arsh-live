@@ -6,3 +6,4 @@ shots/
 arsh-live/.env
 arsh-live/.env.*
 !arsh-live/.env.example
+!arsh-live/public/studio/shots/
