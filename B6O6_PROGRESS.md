@@ -536,6 +536,7 @@
 - اختبارات: unlimited-subathon 27/27 (جدول المواصفات كاملاً، كل المصادر، 200 هدية متزامنة، استعادة بدون تكرار)، unlimited-display 9/9، subtimer 37، unified-timer 10، shield/hotkeys/srules/subathon كلها ناجحة.
 
 ## V30 — B6O6 STUDIO (المرحلة 1+2، نسخة تجريبية — التحميل مخفي حتى تجربة المالك)
+- ✅ CI ويندوز ناجح: 11/11 اختبار بث حقيقي + B6O6-Studio-Setup.exe منشور كإصدار تجريبي (studio-channel)
 - القرار: Electron + FFmpeg (اختيار المستخدم) — كود مغلق، FFmpeg برنامج منفصل (GPL) داخل المثبّت مع ملف تراخيص.
 - `studio/` تطبيق Electron: الواجهة `/studio/app.html` والمسرح `/studio/stage.html` صفحات من المنصة (نفس الحساب والجلسة). المسرح يعمل Offscreen بحجم اللوحة الحقيقي، paint → آخر إطار → FFmpeg (rawvideo BGRA عبر stdin + PCM s16le 48k من المكسر عبر pipe:3) بتوقيت ثابت وإسقاط إطار عند الضغط بدل التأخير.
 - `studio/ffargs.js`: NVENC/AMF/QSV/x264 (فحص فعلي على الجهاز، auto يختار الأفضل)، مجموعات ترميز: نفس الإعدادات = ترميز واحد tee onfail=ignore، المختلفة = عملية مستقلة، تسجيل MKV/MP4 منفصل، إعادة اتصال تلقائية بتأخير متزايد، إخفاء مفاتيح البث في السجلات. مفاتيح البث محفوظة على الجهاز فقط (safeStorage) ولا تُرسل للخادم (studioStrip يحذفها لو وصلت).
