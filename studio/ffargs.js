@@ -49,11 +49,12 @@ function groupOutputs(outputs, available) {
 function buildArgs(g, o) {
   const fps = +g.fps || 30, inW = o.inW, inH = o.inH;
   const vf = []; if (g.res && (g.res.w !== inW || g.res.h !== inH)) vf.push(`scale=${g.res.w}:${g.res.h}:flags=bicubic`);
-  vf.push(`format=${ENCODERS[g.enc].pix}`);
-  const a = ["-hide_banner", "-loglevel", "warning", "-stats_period", "1", "-progress", "pipe:1", "-nostats",
+  // NVENC يستقبل BGRA مباشرة ويحوّل الألوان على كرت الشاشة: بدون تحويل على المعالج (كان يأخذ وقت كبير على 1080×1920 بـ60 إطار)
+  const gpuRgb = g.enc === "nvenc" && !vf.length; if (!gpuRgb) vf.push(`format=${ENCODERS[g.enc].pix}`);
+  const a = ["-hide_banner", "-loglevel", "warning", "-stats_period", "1", "-progress", "pipe:1", "-nostats", "-filter_threads", "4",
     "-f", "rawvideo", "-pix_fmt", o.pixIn || "bgra", "-s", `${inW}x${inH}`, "-framerate", String(o.inFps || fps), "-i", "pipe:0",
     "-f", "s16le", "-ar", "48000", "-ac", "2", "-i", o.audioIn || "pipe:3",
-    "-map", "0:v", "-map", "1:a", "-vf", vf.join(","), "-fps_mode", "cfr", "-r", String(fps),
+    "-map", "0:v", "-map", "1:a", ...(vf.length ? ["-vf", vf.join(",")] : []), "-fps_mode", "cfr", "-r", String(fps),
     ...videoArgs(g.enc, g), "-c:a", "aac", "-b:a", (o.abitrate || 160) + "k", "-ar", "48000", "-af", "aresample=async=1000"];
   const outs = g.targets.map((t) => t.file ? `[f=${t.fileFmt || "matroska"}]${t.file.replace(/[\[\]|]/g, "_")}` : `[f=flv:onfail=ignore]${rtmpTarget(t.url, t.key)}`);
   if (outs.length === 1 && g.targets[0].file) a.push("-f", g.targets[0].fileFmt || "matroska", g.targets[0].file);
