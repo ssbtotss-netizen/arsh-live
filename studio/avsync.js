@@ -1,38 +1,45 @@
-// B6O6 STUDIO — ساعة موحدة للصوت والصورة (Smart Audio Sync)
-// السبب الحقيقي لتأخر الصوت: FFmpeg يعطي الفيديو توقيتاً حسب عدد الإطارات والصوت حسب عدد العينات.
-// أي إطار يسقط (ضغط على المرمّز) أو مؤقّت ويندوز البطيء = خط زمن الفيديو يقصر عن الوقت الحقيقي، فيتقدم الفيديو
-// ويبدو الصوت متأخراً، ويزيد التأخير مع الوقت. هنا الاثنين يُكتبون من نفس الساعة (performance.now):
-// - الفيديو: عدد الإطارات المكتوبة = الوقت المنقضي × المعدل بالضبط (تكرار آخر إطار بدل الإسقاط).
-// - الصوت: طابور، ونكتب بالضبط عدد العينات المستحقة حسب نفس الساعة؛ نقص = صمت قصير، زيادة (اختلاف ساعة كرت الصوت) = تصحيح ناعم.
+// B6O6 STUDIO — محرك توقيت الصوت والصورة (V30.3: الصوت هو الساعة الأساسية، مثل OBS)
+//
+// الأسباب الحقيقية:
+//  1) الكهرباء/التقطيع: لما المرمّز يتأخر كان البرنامج يرمي قطعة صوت كاملة (100ms) بدل ما ينتظر → فجوات في الصوت.
+//     (ونسخة V30.2 التجريبية كانت تحذف عينات منفردة لتصحيح الانحراف → تشويش؛ أُوقفت قبل ما توصل للمستخدمين.)
+//  2) تأخر الصوت: FFmpeg يوقّت الفيديو بعدد الإطارات والصوت بعدد العينات؛ أي إطار يسقط يقصّر خط الفيديو فيبان الصوت متأخر ويزيد.
+//
+// الحل: الصوت يُكتب كما هو بالضبط (بت ببت) بدون حذف ولا إضافة ولا تسريع — إلا صمت فقط لو ما فيه صوت يصل أصلاً.
+// الفيديو يتبع ساعة الصوت: عدد الإطارات المكتوبة = زمن الصوت × المعدل (تكرار أو تخطي إطار — غير ملحوظ)،
+// فاختلاف ساعة كرت الصوت أو بطء الجهاز ما يتراكم أبداً، والتأخير اليدوي/التلقائي يتطبق على الفيديو مو على الصوت.
 "use strict";
 
-const RATE = 48000, CH = 2, BPS = 2 * CH; // s16le ستيريو
+const RATE = 48000, CH = 2, BPS = 2 * CH; // PCM s16le ستيريو 48kHz
 
 class Timeline {
-  /** fps: إطارات البث، delayMs: تأخير الصوت المطلوب (تعويض الكاميرا + يدوي) */
   constructor(fps, opts) { opts = opts || {}; this.fps = +fps || 30; this.period = 1000 / this.fps; this.t0 = 0; this.vSent = 0;
-    this.q = []; this.qBytes = 0; this.aWritten = 0; this.delayMs = Math.max(0, +opts.delayMs || 0); this.maxBacklog = opts.maxBacklog || this.fps * 2;
-    this.st = { vDup: 0, vSkip: 0, aPad: 0, aDrop: 0, aCorr: 0 }; this.jitterMs = opts.jitterMs == null ? 40 : opts.jitterMs; }
+    this.q = []; this.qBytes = 0; this.aRecv = 0; this.aWritten = 0; this.lastPcm = 0; this.delayMs = Math.max(0, +opts.delayMs || 0);
+    this.maxQueueMs = opts.maxQueueMs || 3000; this.silenceAfterMs = opts.silenceAfterMs || 250;
+    this.st = { vDup: 0, vSkip: 0, aSilence: 0, aOverflow: 0 }; }
   start(now) { if (!this.t0) this.t0 = now; }
-  /** كم إطار لازم ينكتب الحين (يشمل الإطارات المتأخرة) */
-  videoDue(now) { this.start(now); return Math.max(0, Math.floor((now - this.t0) / this.period) + 1 - this.vSent); }
+  /** قطعة صوت من المكسر: تُحفظ كما هي */
+  pushPCM(buf, now) { if (!buf || !buf.length) return; const b = buf.length % BPS ? buf.subarray(0, buf.length - (buf.length % BPS)) : buf; this.q.push(b); this.qBytes += b.length; this.aRecv += b.length / BPS; if (now != null) this.lastPcm = now; }
+  /** ساعة البث (ms): زمن الصوت المستلم — وإذا الصوت ما يوصل (المكسر متوقف) نكمل بساعة الجهاز ونكتب صمت */
+  clockMs(now) { this.start(now); const wall = now - this.t0, a = this.aRecv / RATE * 1000;
+    if (this.lastPcm && now - this.lastPcm < this.silenceAfterMs) return a;
+    if (wall - a > this.silenceAfterMs) { const n = Math.floor((wall - a - this.silenceAfterMs / 2) / 1000 * RATE); if (n > 0) { this.q.push(Buffer.alloc(n * BPS)); this.qBytes += n * BPS; this.aRecv += n; this.st.aSilence += n; } }
+    return this.aRecv / RATE * 1000; }
+  /** الصوت الجاهز للكتابة (يُكتب إذا المرمّز يستقبل، وإلا يبقى بالطابور — ما يُرمى) */
+  audioOut(maxBytes) { if (!this.q.length) return null; let bytes = Math.min(this.qBytes, maxBytes || this.qBytes); bytes -= bytes % BPS; if (!bytes) return null;
+    const out = Buffer.allocUnsafe(bytes); let o = 0; while (o < bytes) { const b = this.q[0], n = Math.min(b.length, bytes - o); b.copy(out, o, 0, n); o += n; if (n === b.length) this.q.shift(); else this.q[0] = b.subarray(n); }
+    this.qBytes -= bytes; this.aWritten += bytes / BPS; return out; }
+  /** المرمّز متوقف ثواني (ضغط شديد): حماية الذاكرة — نتخطى أقدم صوت ونفس المدة من الفيديو، فتبقى المزامنة */
+  overflow() { const ms = this.qBytes / BPS / RATE * 1000; if (ms <= this.maxQueueMs) return 0; const dropMs = ms - this.maxQueueMs / 2; let left = Math.floor(dropMs / 1000 * RATE) * BPS;
+    while (left > 0 && this.q.length) { const b = this.q[0]; if (b.length <= left) { this.q.shift(); this.qBytes -= b.length; left -= b.length; } else { this.q[0] = b.subarray(left); this.qBytes -= left; left = 0; } }
+    const n = Math.floor(dropMs / 1000 * RATE); this.aWritten += n; this.st.aOverflow += n; const vf = Math.round(dropMs / this.period); this.vSent += vf; this.st.vSkip += vf; return dropMs; }
+  /** كم إطار لازم ينكتب الحين حسب ساعة الصوت. التأخير D: صورة اللحظة t تاخذ توقيت t−D، فيتأخر الصوت D عن الصورة */
+  videoDue(now) { const c = this.clockMs(now) - this.delayMs; if (c < 0) return 0; return Math.floor(c / this.period) + 1 - this.vSent; }
   videoWrote(n) { this.vSent += n; }
-  /** تراكم كبير (الجهاز توقف ثواني): نقفز الخط الزمني للاثنين معاً بنفس المقدار — بدون اختلال المزامنة */
-  skip(frames) { if (frames <= 0) return; this.vSent += frames; this.st.vSkip += frames; const bytes = Math.round(frames * this.period / 1000 * RATE) * BPS; this.aWritten += bytes / BPS; this.dropHead(bytes); }
-  pushPCM(buf) { if (!buf || !buf.length) return; this.q.push(buf); this.qBytes += buf.length; }
-  dropHead(bytes) { let left = bytes - (bytes % BPS); while (left > 0 && this.q.length) { const b = this.q[0]; if (b.length <= left) { this.q.shift(); this.qBytes -= b.length; left -= b.length; } else { this.q[0] = b.subarray(left); this.qBytes -= left; left = 0; } } }
-  take(bytes) { const out = Buffer.allocUnsafe(bytes); let o = 0; while (o < bytes && this.q.length) { const b = this.q[0], n = Math.min(b.length, bytes - o); b.copy(out, o, 0, n); o += n; if (n === b.length) this.q.shift(); else this.q[0] = b.subarray(n); this.qBytes -= n; }
-    if (o < bytes) { out.fill(0, o); this.st.aPad += (bytes - o) / BPS; } return out; }
-  /** تغيير التأخير أثناء البث: الزيادة تتراكم طبيعياً، والنقص يتخطى الجزء الزائد من رأس الطابور */
-  setDelay(ms) { ms = Math.max(0, Math.min(3000, +ms || 0)); const d = ms - this.delayMs; this.delayMs = ms; if (d < 0) { const b = Math.round(-d / 1000 * RATE) * BPS; const have = Math.min(b, this.qBytes - (this.qBytes % BPS)); this.dropHead(have); } } // نتخطى المحتوى القديم ونكمل الخط الزمني بالأحدث
-  /** العينات المستحقة الحين (Buffer) أو null */
-  audioDue(now) { this.start(now); const want = Math.floor(Math.max(0, now - this.t0 - this.delayMs) / 1000 * RATE); let n = want - this.aWritten; if (n <= 0) return null;
-    // تصحيح انحراف الساعة: الطابور (بعد التأخير المطلوب) ما يتجاوز نطاق الاهتزاز — نحذف عينات منفردة متباعدة (غير مسموعة)
-    const levelMs = (this.qBytes / BPS - n) / RATE * 1000 - this.delayMs, band = this.jitterMs;
-    if (levelMs > band * 6) { const ex = Math.round((levelMs - band) / 1000 * RATE) * BPS; this.dropHead(ex); this.st.aDrop += ex / BPS; } // توقف طويل: نرجع للنطاق مرة وحدة
-    else if (levelMs > band) { const k = Math.max(1, Math.floor(n / 200)); this.dropHead(k * BPS); this.st.aCorr += k; } // انحراف بطيء: 0.5% كحد أقصى
-    const buf = this.take(n * BPS); this.aWritten += n; return buf; }
-  /** فرق الخطين الزمنيين الحالي (ms) — صفر = متزامن */
-  skewMs(now) { const v = this.vSent * this.period, a = this.aWritten / RATE * 1000 + this.delayMs; return Math.round(a - v); }
+  /** زيادة التأخير = الصورة توقف لحظة مرة وحدة، النقص = تكرار إطارات — الصوت ما يتغير أبداً */
+  setDelay(ms) { this.delayMs = Math.max(0, Math.min(3000, +ms || 0)); }
+  /** فرق الخطين في الملف (ms): الصوت المكتوب مقابل الفيديو المكتوب ناقص التأخير المقصود */
+  skewMs() { return Math.round(this.aRecv / RATE * 1000 - this.delayMs - this.vSent * this.period); }
+  queueMs() { return Math.round(this.qBytes / BPS / RATE * 1000); }
 }
 module.exports = { Timeline, RATE, CH, BPS };

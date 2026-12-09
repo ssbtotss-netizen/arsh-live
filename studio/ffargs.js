@@ -55,7 +55,7 @@ function buildArgs(g, o) {
     "-f", "rawvideo", "-pix_fmt", o.pixIn || "bgra", "-s", `${inW}x${inH}`, "-framerate", String(o.inFps || fps), "-i", "pipe:0",
     "-f", "s16le", "-ar", "48000", "-ac", "2", "-i", o.audioIn || "pipe:3",
     "-map", "0:v", "-map", "1:a", ...(vf.length ? ["-vf", vf.join(",")] : []), "-fps_mode", "cfr", "-r", String(fps),
-    ...videoArgs(g.enc, g), "-c:a", "aac", "-b:a", (o.abitrate || 160) + "k", "-ar", "48000", "-af", "aresample=async=1000"];
+    ...videoArgs(g.enc, g), "-c:a", "aac", "-profile:a", "aac_low", "-b:a", (o.abitrate || 160) + "k", "-ar", "48000", "-ac", "2"]; // الصوت يوصل 48k ستيريو جاهز ومضبوط التوقيت: بدون aresample async (كان يمط/يضغط الصوت)
   const outs = g.targets.map((t) => t.file ? `[f=${t.fileFmt || "matroska"}]${t.file.replace(/[\[\]|]/g, "_")}` : `[f=flv:onfail=ignore]${rtmpTarget(t.url, t.key)}`);
   if (outs.length === 1 && g.targets[0].file) a.push("-f", g.targets[0].fileFmt || "matroska", g.targets[0].file);
   else if (outs.length === 1) a.push("-f", "flv", "-flvflags", "no_duration_filesize", rtmpTarget(g.targets[0].url, g.targets[0].key));

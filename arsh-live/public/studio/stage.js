@@ -182,7 +182,9 @@
     await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLETS], { type: "application/javascript" })));
     AC = ctx; acOk = true; master = AC.createGain(); const ma = AC.createAnalyser(); ma.fftSize = 1024; master.connect(ma);
     pcmNode = new AudioWorkletNode(AC, "b6-tap", { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 2, channelCountMode: "explicit" });
-    master.connect(pcmNode); pcmNode.port.onmessage = (e) => bridge.send("pcm", e.data);
+    // حماية من القص (Clipping) عند جمع عدة مصادر: محدّد ناعم قبل البث بدل القص الحاد اللي يطلع صوت متكهرب
+    const safe = AC.createDynamicsCompressor(); safe.threshold.value = -1.5; safe.knee.value = 1; safe.ratio.value = 20; safe.attack.value = .003; safe.release.value = .12;
+    master.connect(safe); safe.connect(pcmNode); pcmNode.port.onmessage = (e) => bridge.send("pcm", e.data);
     chans.set("__master", { an: ma, label: "Master" });
     setInterval(meters, 100); document.addEventListener("click", () => AC.resume(), { once: true }); AC.resume().catch(() => {});
     bridge.send("audio", { ok: true, rate: AC.sampleRate });
@@ -197,22 +199,28 @@
   // مزامنة يدوية لكل مصدر: القيم السالبة تُطبَّق بتأخير باقي المصادر + تقديم الصوت كله في المحرك (minSrc)
   const minSync = () => Math.min(0, ...Object.values(S.audio || {}).map((a) => +((a && a.sync) || 0)));
   function applyChan(id) { const c = chans.get(id); if (!c || !c.vol || !acOk) return; const a = (S.audio && S.audio[id]) || {}; const t = AC.currentTime;
-    if (c.dly) c.dly.delayTime.setTargetAtTime(Math.max(0, Math.min(3, ((+a.sync || 0) - minSync()) / 1000)), t, .08);
-    c.vol.gain.setTargetAtTime(a.vol == null ? 1 : +a.vol, t, .02); c.mute.gain.setTargetAtTime(a.mute ? 0 : 1, t, .02); c.mon.gain.setTargetAtTime(a.mon ? 1 : 0, t, .02);
-    c.gate.parameters.get("on").value = a.gate && a.gate.on ? 1 : 0; c.gate.parameters.get("th").value = a.gate && a.gate.th != null ? +a.gate.th : -45;
-    const cp = a.comp || {}; if (cp.on) { c.comp.threshold.value = cp.th != null ? +cp.th : -18; c.comp.ratio.value = cp.ratio || 4; c.comp.attack.value = .006; c.comp.release.value = .06; } else { c.comp.threshold.value = 0; c.comp.ratio.value = 1; }
-    if (a.lim && a.lim.on === false) { c.lim.threshold.value = 0; c.lim.ratio.value = 1; } else { c.lim.threshold.value = a.lim && a.lim.th != null ? +a.lim.th : -1; c.lim.ratio.value = 20; } }
+    const RAW = !!(S.audioSync && S.audioSync.raw);
+    if (c.dly) c.dly.delayTime.setTargetAtTime(RAW ? 0 : Math.max(0, Math.min(3, ((+a.sync || 0) - minSync()) / 1000)), t, .08);
+    // المراقبة في السماعة مع «صوت الكمبيوتر» = الصوت يرجع يتلقط مرة ثانية (صدى/صوت معدني) — نوقف المراقبة تلقائياً بهالحالة
+    const loop = Object.values(S.sources || {}).some((x) => x.type === "desktop" && !x.off);
+    c.vol.gain.setTargetAtTime(a.vol == null ? 1 : +a.vol, t, .02); c.mute.gain.setTargetAtTime(a.mute ? 0 : 1, t, .02); c.mon.gain.setTargetAtTime(a.mon && !loop ? 1 : 0, t, .02);
+    if (a.mon && loop && !c.__loopWarned) { c.__loopWarned = 1; bridge.send("srcerr", { id, err: "أوقفنا مراقبة هذا المصدر في السماعة لأن «صوت الكمبيوتر» يلتقطها مرة ثانية (صدى). استخدم مراقبة GoXLR/كرت الصوت بدلها." }); }
+    c.gate.parameters.get("on").value = a.gate && a.gate.on && !RAW ? 1 : 0; c.gate.parameters.get("th").value = a.gate && a.gate.th != null ? +a.gate.th : -45;
+    const cp = a.comp || {}; if (cp.on && !RAW) { c.comp.threshold.value = cp.th != null ? +cp.th : -18; c.comp.ratio.value = cp.ratio || 4; c.comp.attack.value = .006; c.comp.release.value = .06; } else { c.comp.threshold.value = 0; c.comp.ratio.value = 1; }
+    if ((a.lim && a.lim.on === false) || RAW) { c.lim.threshold.value = 0; c.lim.ratio.value = 1; } else { c.lim.threshold.value = a.lim && a.lim.th != null ? +a.lim.th : -1; c.lim.ratio.value = 20; } }
   function applyMaster() { if (master && acOk) master.gain.setTargetAtTime(S.audio.master && S.audio.master.vol != null ? +S.audio.master.vol : 1, AC.currentTime, .02); }
   const globalNodes = new Map();
   async function syncGlobalAudio() {
     if (!AUDIO_HOST) return; await audioInit(); applyMaster();
     // الالتقاط (مايك/صوت الكمبيوتر) داخل البرنامج فقط — في المتصفح يفتح نافذة اختيار تحجب الصفحة
     const want = window.b6stage ? Object.values(S.sources).filter((s) => B6S.SOURCE_TYPES[s.type] && B6S.SOURCE_TYPES[s.type].global && !s.off) : [];
-    for (const src of want) { const k = src.id + "|" + JSON.stringify(src.settings || {}); const cur = globalNodes.get(src.id); if (cur && cur.k === k) { applyChan(src.id); continue; }
+    const RAWC = !!(S.audioSync && S.audioSync.raw), seen = new Set();
+    for (const src of want) { const dk = (src.type === "mic" || src.type === "desktop") ? src.type + ":" + ((src.settings || {}).deviceId || "default") : src.id; if (seen.has(dk)) { const g0 = globalNodes.get(src.id); if (g0) { try { g0.node.disconnect(); g0.ms.getTracks().forEach((t) => t.stop()); } catch (e) {} globalNodes.delete(src.id); } bridge.send("srcerr", { id: src.id, err: "نفس جهاز الصوت مضاف مرتين — تجاهلنا النسخة الثانية حتى ما يتكرر الصوت" }); continue; } seen.add(dk);
+      const k = src.id + "|" + JSON.stringify(src.settings || {}) + "|" + RAWC; const cur = globalNodes.get(src.id); if (cur && cur.k === k) { applyChan(src.id); continue; }
       if (cur) { try { cur.node.disconnect(); cur.ms.getTracks().forEach((t) => t.stop()); } catch (e) {} globalNodes.delete(src.id); }
       const s = src.settings || {}; let ms;
       try {
-        if (src.type === "mic") ms = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: s.deviceId ? { exact: s.deviceId } : undefined, noiseSuppression: !!s.ns, echoCancellation: false, autoGainControl: false, channelCount: 2 } });
+        if (src.type === "mic") ms = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: s.deviceId ? { exact: s.deviceId } : undefined, noiseSuppression: !!s.ns && !RAWC, echoCancellation: false, autoGainControl: false, channelCount: { ideal: 2 }, sampleRate: { ideal: 48000 } } });
         else { ms = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true }); ms.getVideoTracks().forEach((t) => t.stop()); }
       } catch (e) { bridge.send("srcerr", { id: src.id, err: String(e && e.message || e) }); continue; }
       const c = chan(src.id, src.name); const node = AC.createMediaStreamSource(ms); node.connect(c.input); globalNodes.set(src.id, { k, node, ms });
