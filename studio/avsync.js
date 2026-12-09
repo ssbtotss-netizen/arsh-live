@@ -26,16 +26,26 @@ class Timeline {
     if (wall - a > this.silenceAfterMs) { const n = Math.floor((wall - a - this.silenceAfterMs / 2) / 1000 * RATE); if (n > 0) { this.q.push(Buffer.alloc(n * BPS)); this.qBytes += n * BPS; this.aRecv += n; this.st.aSilence += n; } }
     return this.aRecv / RATE * 1000; }
   /** الصوت الجاهز للكتابة (يُكتب إذا المرمّز يستقبل، وإلا يبقى بالطابور — ما يُرمى) */
-  audioOut(maxBytes) { if (!this.q.length) return null; let bytes = Math.min(this.qBytes, maxBytes || this.qBytes); bytes -= bytes % BPS; if (!bytes) return null;
+  // تداخل مثل OBS: الصوت ما يسبق الصورة المكتوبة بأكثر من 200ms — لو المرمّز ما يلحق، الصوت يبقى بالطابور
+  // فنقدر نتخطى نفس المدة من الاثنين (بدل ما تتأخر الصورة ويتراكم الفرق)
+  audioOut(maxBytes) { if (!this.q.length) return null; const lim = Math.floor(((this.vSent * this.period) + this.delayMs + 200) / 1000 * RATE) - this.aWritten; if (lim <= 0) return null;
+    let bytes = Math.min(this.qBytes, maxBytes || this.qBytes, lim * BPS); bytes -= bytes % BPS; if (!bytes) return null;
     const out = Buffer.allocUnsafe(bytes); let o = 0; while (o < bytes) { const b = this.q[0], n = Math.min(b.length, bytes - o); b.copy(out, o, 0, n); o += n; if (n === b.length) this.q.shift(); else this.q[0] = b.subarray(n); }
     this.qBytes -= bytes; this.aWritten += bytes / BPS; return out; }
   /** المرمّز متوقف ثواني (ضغط شديد): حماية الذاكرة — نتخطى أقدم صوت ونفس المدة من الفيديو، فتبقى المزامنة */
   overflow() { const ms = this.qBytes / BPS / RATE * 1000; if (ms <= this.maxQueueMs) return 0; const dropMs = ms - this.maxQueueMs / 2; let left = Math.floor(dropMs / 1000 * RATE) * BPS;
     while (left > 0 && this.q.length) { const b = this.q[0]; if (b.length <= left) { this.q.shift(); this.qBytes -= b.length; left -= b.length; } else { this.q[0] = b.subarray(left); this.qBytes -= left; left = 0; } }
-    const n = Math.floor(dropMs / 1000 * RATE); this.aWritten += n; this.st.aOverflow += n; const vf = Math.round(dropMs / this.period); this.vSent += vf; this.st.vSkip += vf; return dropMs; }
+    const n = Math.floor(dropMs / 1000 * RATE); this.aWritten += n; this.st.aOverflow += n; const vf = Math.round(dropMs / this.period); this.vSent += vf; this.st.vSkip += vf; this._fadeHead(); return dropMs; }
   /** كم إطار لازم ينكتب الحين حسب ساعة الصوت. التأخير D: صورة اللحظة t تاخذ توقيت t−D، فيتأخر الصوت D عن الصورة */
   videoDue(now) { const c = this.clockMs(now) - this.delayMs; if (c < 0) return 0; return Math.floor(c / this.period) + 1 - this.vSent; }
   videoWrote(n) { this.vSent += n; }
+  /** بعد أي تخطي: دخول ناعم 10ms بدل قفزة (تكّة) */
+  _fadeHead() { if (!this.q.length) return; const n = Math.min(480, Math.floor(this.q[0].length / BPS)); const b = Buffer.from(this.q[0]); for (let i = 0; i < n; i++) for (let c = 0; c < CH; c++) { const o = i * BPS + c * 2; b.writeInt16LE(Math.round(b.readInt16LE(o) * i / n), o); } this.q[0] = b; }
+  /** المرمّز متأخر كثير (ما يلحق الوقت الحقيقي): نتخطى k إطار — بشرط نتخطى نفس المدة من الصوت اللي بالطابور،
+   *  وإلا FFmpeg (يعدّ الإطارات) يقصّر خط الصورة ويتأخر الصوت. يرجع عدد الإطارات المتخطاة فعلاً. */
+  skipVideo(k) { const bytesPer = Math.floor(this.period / 1000 * RATE) * BPS; k = Math.min(k, Math.floor(this.qBytes / bytesPer)); if (k <= 0) return 0;
+    let left = k * bytesPer; while (left > 0 && this.q.length) { const b = this.q[0]; if (b.length <= left) { this.q.shift(); this.qBytes -= b.length; left -= b.length; } else { this.q[0] = b.subarray(left); this.qBytes -= left; left = 0; } }
+    this.aWritten += k * bytesPer / BPS; this.st.aOverflow += k * bytesPer / BPS; this.vSent += k; this.st.vSkip += k; this._fadeHead(); return k; }
   /** زيادة التأخير = الصورة توقف لحظة مرة وحدة، النقص = تكرار إطارات — الصوت ما يتغير أبداً */
   setDelay(ms) { this.delayMs = Math.max(0, Math.min(3000, +ms || 0)); }
   /** فرق الخطين في الملف (ms): الصوت المكتوب مقابل الفيديو المكتوب ناقص التأخير المقصود */

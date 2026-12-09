@@ -117,7 +117,7 @@ function spawnGroup(cv, g, kind) {
       if (!t0) t0 = now - period; const target = Math.floor((now - t0) / period); let n = target - due; if (n <= 0) return; if (p.stdin.writableNeedDrain) { p.st.myDrop += n; due += n; return; } const b = img.toBitmap(); for (let i = 0; i < n; i++) { p.stdin.write(b); p.st.sent++; } due += n; return; }
     p.tl.overflow();
     if (p.audio && p.audio.writable) { while (!p.audio.writableNeedDrain) { const a = p.tl.audioOut(19200); if (!a) break; p.audio.write(a); } }
-    let n = p.tl.videoDue(now); if (n > fps * 2) { p.st.myDrop += n - 1; p.tl.st.vSkip += n - 1; p.tl.videoWrote(n - 1); n = 1; } // المرمّز متأخر ثانيتين: الصورة تقفز للحاضر، الصوت ما يتأثر
+    let n = p.tl.videoDue(now); if (n > fps / 2) { const k = p.tl.skipVideo(n - 1); p.st.myDrop += k; n -= k; } // المرمّز متأخر ثانيتين: الصورة تقفز للحاضر، الصوت ما يتأثر
     if (n > 0 && !p.stdin.writableNeedDrain) { const k = Math.min(n, 4), b = img.toBitmap(); for (let i = 0; i < k; i++) { p.stdin.write(b); p.st.sent++; } p.tl.videoWrote(k); if (k > 1) p.tl.st.vDup += k - 1; } }, Math.max(4, Math.floor(period / 3)));
   p.on("close", (code) => { clearInterval(p.timer); if (p.audio) { try { p.audio.destroy(); } catch {} } live.procs = live.procs.filter((x) => x !== p); if (live.recProc === p) live.recProc = null;
     if (kind === "stream" && live.streaming && !p.stopping) { // انقطاع: إعادة اتصال تلقائية بتأخير متزايد
