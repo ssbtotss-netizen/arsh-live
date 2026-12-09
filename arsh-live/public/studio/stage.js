@@ -31,9 +31,43 @@
       if (!s.sourceId) p = Promise.reject(new Error("no source"));
       else p = navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: "desktop", chromeMediaSourceId: s.sourceId, maxWidth: Math.min(3840, capW), maxHeight: capW >= 3840 ? 2160 : capW, maxFrameRate: Math.min(+s.fps || 60, capF) } } });
     } else p = Promise.reject(new Error("type"));
-    p = p.catch((e) => { streams.delete(key); bridge.send("srcerr", { id: src.id, err: String(e && e.message || e) }); throw e; });
+    p = p.then((ms) => { watchStream(key, ms, src); onCapOk(src); return ms; }, (e) => { streams.delete(key); onCapFail(src, e); throw e; });
     streams.set(key, p); return p;
   }
+  /* ---------------- B6O6 Smart Recovery: الكاميرا والالتقاط ----------------
+     السبب الجذري للعطل: كان البث الملتقط يُحفظ للأبد بعد أول تشغيل — لو الكاميرا انفصلت/نامت/تعطلت، يبقى البث الميت محفوظ
+     وأي إعادة إظهار أو إضافة لنفس الكاميرا تستخدمه = ما تظهر أبداً إلا بإعادة تشغيل البرنامج. الحين: البث الميت ينحذف فوراً
+     ويُعاد الالتقاط بمحاولات متدرجة ومحدودة، فقط للمصادر الظاهرة (اللي أخفيتها ما نشغّلها لين تظهرها). */
+  const REC = {}, DEAD = new Set(), BACKOFF = [1000, 2000, 4000, 8000, 15000, 30000];
+  const recNote = (id, state, ex) => { if (OUTPUT || (!window.b6stage && EDIT)) bridge.send("recover", { id, state, ...(ex || {}) }); };
+  function watchStream(key, ms, src) { for (const tr of ms.getVideoTracks()) { let mt = 0;
+      tr.addEventListener("ended", () => streamDead(key, src.id, "ended"));
+      tr.addEventListener("mute", () => { clearTimeout(mt); mt = setTimeout(() => { if (tr.muted && tr.readyState === "live" && src.type === "camera") streamDead(key, src.id, "muted"); }, 4000); });
+      tr.addEventListener("unmute", () => clearTimeout(mt)); } }
+  function streamDead(key, srcId, why) { const p = streams.get(key); if (!p) return; streams.delete(key); p.then((ms) => ms.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} })).catch(() => {});
+    const src = S.sources[srcId]; if (!src) return; DEAD.add(srcId); const r = REC[srcId] = REC[srcId] || { n: 0 }; r.why = why;
+    if (src.type !== "camera" && why === "ended" && src.settings && src.settings.sourceId) bridge.send("findsrc", { id: srcId, type: src.type, sourceId: src.settings.sourceId, name: src.settings.winName || src.name });
+    recNote(srcId, "lost", { why, type: src.type }); scheduleRecover(srcId, true); }
+  function visibleUse(srcId) { for (const [id, rec] of itemEls) if (rec.src === srcId) { const f = findItem(id); if (f && !f.L[f.i].hidden) return true; } return false; }
+  function scheduleRecover(srcId, now) { const r = REC[srcId]; if (!r || r.t) return; const src = S.sources[srcId]; if (!src) { delete REC[srcId]; DEAD.delete(srcId); return; }
+    if (!visibleUse(srcId)) { r.waitShow = 1; return; } // مخفي: ما نشغّل الكاميرا لين صانع المحتوى يظهرها
+    const lim = src.type === "camera" ? BACKOFF.length : 60; if (r.n >= lim) { if (!r.gaveUp) { r.gaveUp = 1; recNote(srcId, "fail", { type: src.type }); } return; }
+    const d = now && r.n === 0 ? 300 : src.type === "camera" ? BACKOFF[Math.min(Math.max(0, r.n - 1), BACKOFF.length - 1)] : 5000; r.n++; r.t = setTimeout(() => { r.t = 0; rebuildSrc(srcId); }, d); }
+  function rebuildSrc(srcId) { for (const [id, rec] of itemEls) if (rec.src === srcId) { rec.box.remove(); itemEls.delete(id); delete CAMF[id]; } render(); }
+  function onCapOk(src) { const r = REC[src.id]; if (!r) return; const was = r.n; clearTimeout(r.t); delete REC[src.id]; DEAD.delete(src.id); if (was || r.why) recNote(src.id, "ok", { n: was, type: src.type }); }
+  function onCapFail(src, e) { const err = String(e && (e.name || e.message) || e); if (!(REC[src.id] && REC[src.id].n > 1)) bridge.send("srcerr", { id: src.id, err: capErr(src, err) });
+    if (!CAN_CAPTURE || /^(no source|type)$/.test(String(e && e.message))) return; // مصدر غير مُعد أو واجهة الويب: ما فيه شي نستعيده
+    const r = REC[src.id] = REC[src.id] || { n: 0 }; r.why = r.why || "open"; r.err = err; DEAD.add(src.id); if (!r.t) scheduleRecover(src.id); }
+  const capErr = (src, e) => /NotReadable|TrackStart|Could not start/i.test(e) ? (src.type === "camera" ? "الكاميرا مستخدمة من برنامج ثاني أو علّقت — سكّر البرامج الثانية اللي تستخدمها (مثل Streamlabs/Zoom) وبنحاول نرجعها تلقائياً" : "تعذّر بدء الالتقاط — بنحاول مرة ثانية") : /NotFound|Overconstrained/i.test(e) ? (src.type === "camera" ? "الكاميرا غير موصولة أو تغيّر جهازها — وصّلها وبترجع تلقائياً" : "النافذة/الشاشة ما عادت موجودة — نحاول نلقاها") : /NotAllowed|Permission/i.test(e) ? "ويندوز مانع الوصول — افتح إعدادات الخصوصية في ويندوز واسمح للتطبيقات بالكاميرا" : e;
+  // توصيل جهاز (كاميرا رجعت بعد فصل السلك) = محاولة فورية لكل المصادر المتعطلة
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener("devicechange", () => { for (const id of [...DEAD]) { const r = REC[id]; if (!r) continue; r.n = 0; r.gaveUp = 0; clearTimeout(r.t); r.t = 0; scheduleRecover(id, true); } });
+  // إعادة تشغيل يدوية لمصدر (زر «إعادة تشغيل الكاميرا/المصدر») بدون إيقاف البث
+  function restartSource(srcId) { for (const [k, p] of streams) if (k.startsWith((S.sources[srcId] || {}).type + ":")) { const src = S.sources[srcId], st = src.settings || {}; if (k.indexOf(":" + (st.deviceId || st.sourceId || "") + ":") > 0) { streams.delete(k); p.then((ms) => ms.getTracks().forEach((t) => t.stop())).catch(() => {}); } }
+    const r = REC[srcId]; if (r) clearTimeout(r.t); delete REC[srcId]; DEAD.delete(srcId); rebuildSrc(srcId); }
+  // تحرير الأجهزة اللي ما عاد يستخدمها أي مصدر (مصدر محذوف = الكاميرا تنطفي فعلاً)
+  function gcStreams() { const used = new Set(); for (const [, rec] of itemEls) { const src = S.sources[rec.src]; if (src) used.add(src.type + ":" + ((src.settings || {}).deviceId || (src.settings || {}).sourceId || "") + ":"); }
+    for (const [k, p] of streams) { if (![...used].some((u) => k.startsWith(u))) { streams.delete(k); p.then((ms) => ms.getTracks().forEach((t) => t.stop())).catch(() => {}); } }
+    for (const id of Object.keys(REC)) if (!S.sources[id]) { clearTimeout(REC[id].t); delete REC[id]; DEAD.delete(id); } }
   const fileUrl = (s) => s.url || (s.path ? "b6o6file:///" + encodeURI(String(s.path).replace(/\\/g, "/")).replace(/^\/+/, "") : "");
 
   /* ---------------- عناصر المصادر ---------------- */
@@ -146,6 +180,8 @@
         if (rec.box.parentNode !== se) se.appendChild(rec.box); rec.box.style.zIndex = String(z + 1); rec.scene = sc.id;
         const el = rec.inner.firstChild; if (el) styleContent(el, src); layoutItem(rec.box, rec.inner, it, src); }); }
     for (const [id, rec] of itemEls) if (!live.has(id)) { rec.box.remove(); itemEls.delete(id); dropItemAudio(id); }
+    clearTimeout(render.gc); render.gc = setTimeout(gcStreams, 3000);
+    for (const id of [...DEAD]) { const r = REC[id]; if (r && r.waitShow && visibleUse(id)) { r.waitShow = 0; scheduleRecover(id, true); } }
     for (const [id, e] of sceneEls) if (!S.scenes.some((x) => x.id === id)) { e.remove(); sceneEls.delete(id); }
     for (const [id, e] of sceneEls) if (!transitioning) e.style.display = id === program ? "" : "none";
     syncGlobalAudio(); syncPlayback(); syncOwners(); applyFit(); if (MEAS) boundsSoon();
@@ -314,6 +350,11 @@
     $stage.style.transformOrigin = "0 0"; $stage.style.transform = k < 1 ? `scale(${k})` : ""; bridge.send("fit", { k, vw: iw, vh: ih, w: W, h: H }); }
   window.addEventListener("resize", applyFit);
 
+  // تجمّد الصورة: مصدر ظاهر وبثه «حي» لكن ما يوصل منه ولا إطار 5 ثواني متتالية
+  const STALL = {}; if (OUTPUT) setInterval(() => { for (const id in CAMF) { const rec = itemEls.get(id); if (!rec) { delete STALL[id]; continue; } const c = CAMF[id], seen = c.n2 !== c.n; c.n2 = c.n;
+      if (seen || rec.box.style.display === "none" || document.hidden) { if (STALL[id] && STALL[id].noted) recNote(rec.src, "resumed", { type: c.type }); delete STALL[id]; continue; } const st = STALL[id] = STALL[id] || { s: 0 }; st.s++;
+      if (st.s === 5) { const src = S.sources[rec.src]; if (!src) continue; if (src.type === "camera") { const k = [...streams.keys()].find((k) => k.startsWith("camera:" + ((src.settings || {}).deviceId || "") + ":")); if (k) streamDead(k, src.id, "frozen"); delete STALL[id]; }
+        else { st.noted = 1; recNote(src.id, "frozen", { type: src.type }); } } } }, 1000);
   /* ---------------- قياس الأداء الحقيقي: إطارات الرسم وتأخير معالجة الإضافات ---------------- */
   if (OUTPUT || EDIT || ROLE === "preview") { let fr = 0, lagMax = 0, lagSum = 0, lagN = 0, last = performance.now();
     const raf = () => { fr++; requestAnimationFrame(raf); }; requestAnimationFrame(raf);
@@ -335,8 +376,9 @@
     else if (t === "measure-on") setMeasure(d && d.on);
     else if (t === "synctest") syncTest(d || {});
     else if (t === "probe") requestAnimationFrame(() => requestAnimationFrame(() => bridge.send("probe", { id: d && d.id })));
+    else if (t === "restartSource") { if (d && d.id) restartSource(d.id); }
     else if (t === "reloadSource") { for (const [, rec] of itemEls) if (rec.src === d.id) { const f = rec.inner.firstChild; if (f && f.tagName === "IFRAME") f.src = f.src; } }
   });
-  window.B6Stage = { get state() { return S; }, get program() { return program; }, setProgram, render, chans, owners: () => owners, audioCtx: () => AC, get bounds() { return BND; }, get demo() { return DEMO; }, output: OUTPUT, measureAll };
+  window.B6Stage = { get state() { return S; }, get recovery() { return { rec: JSON.parse(JSON.stringify(REC, (k, v) => k === "t" ? undefined : v)), dead: [...DEAD], streams: [...streams.keys()] }; }, restartSource, get program() { return program; }, setProgram, render, chans, owners: () => owners, audioCtx: () => AC, get bounds() { return BND; }, get demo() { return DEMO; }, output: OUTPUT, measureAll };
   bridge.send("ready", { canvas: CV, role: ROLE, audio: AUDIO_HOST });
 })();

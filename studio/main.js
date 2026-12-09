@@ -203,9 +203,23 @@ function setHotkeys(list) { globalShortcut.unregisterAll(); const failed = [];
   return { ok: true, failed }; }
 
 /* ---------------- IPC ---------------- */
+/* V31.1 أمان: ملفات الجهاز (صور/فيديو المصادر) تنعرض فقط لو صانع المحتوى اختارها كمصدر، وبامتداد وسائط فقط.
+   قبلها: أي صفحة داخل البرنامج (مثل مصدر «رابط متصفح» خارجي) تقدر تقرأ أي ملف في الجهاز عبر b6o6file:// */
+const MEDIA_EXT = /\.(png|jpe?g|webp|gif|bmp|svg|avif|mp4|webm|mov|mkv|m4v|mp3|wav|ogg|m4a|aac|flac)$/i, ALLOWED = new Set();
+const normP = (p) => path.resolve(String(p || "")).replace(/\\/g, "/").toLowerCase();
+function serveLocal(req) { let p = decodeURIComponent(req.url.replace(/^b6o6file:\/+/, "")); p = /^[a-zA-Z]:/.test(p) ? p : "/" + p; const n = normP(p);
+  if (!MEDIA_EXT.test(n) || !ALLOWED.has(n)) return new Response("forbidden", { status: 403 }); return net.fetch(pathToFileURL(p).toString()); }
 function guardIpc(e) { const u = e.senderFrame && e.senderFrame.url || ""; return sameOrigin(u); }
 const handle = (ch, fn) => ipcMain.handle(ch, async (e, ...a) => { if (!guardIpc(e)) throw new Error("denied"); return fn(...a); });
 handle("studio:synctest", (o) => runSyncTest(o));
+/* V31.1 فحص صحة البرنامج — قياسات حقيقية من الجهاز (المساحة، الوصول لخوادم البث، المرمّز، الإصدار) */
+handle("studio:health", async () => { const out = { version: app.getVersion(), os: os.release(), platform: process.platform, cores: os.cpus().length, ramFreeMB: Math.round(os.freemem() / 1048576), ramTotMB: Math.round(os.totalmem() / 1048576) };
+  const r = ST.rec || {}, dir = r.dir || path.join(app.getPath("videos"), "B6O6 Studio"); try { fs.mkdirSync(dir, { recursive: true }); const st = fs.statfsSync(dir); out.disk = { dir, freeGB: +(st.bavail * st.bsize / 1073741824).toFixed(1), totGB: +(st.blocks * st.bsize / 1073741824).toFixed(1) }; } catch (e) { out.disk = { dir, error: String(e.message || e) }; }
+  const ff = ffmpegPath(); out.ffmpeg = { path: ff === "ffmpeg" ? "PATH" : "bundled", ok: ff !== "ffmpeg" || process.platform !== "win32" }; out.encoders = encoders;
+  const net = require("net"), hosts = [...new Set((ST.outputs || []).filter((o) => o.on !== false && /^rtmps?:\/\//i.test(o.url || "")).map((o) => { try { const u = new URL(o.url); return u.hostname + ":" + (u.port || (u.protocol === "rtmps:" ? 443 : 1935)); } catch { return null; } }).filter(Boolean))].slice(0, 6);
+  out.rtmp = await Promise.all(hosts.map((h) => new Promise((res) => { const [host, port] = h.split(":"), t0 = Date.now(), sk = net.connect({ host, port: +port, timeout: 5000 }); const end = (ok, err) => { try { sk.destroy(); } catch {} res({ host: h, ok, ms: ok ? Date.now() - t0 : null, err }); };
+    sk.once("connect", () => end(true)); sk.once("timeout", () => end(false, "timeout")); sk.once("error", (e) => end(false, e.code || e.message)); })));
+  out.update = updInfo; out.live = pubLive(); return out; });
 handle("studio:showfile", (f) => { if (typeof f === "string" && /B6O6-sync-test-\d+\.mkv$/.test(f)) shell.showItemInFolder(f); return true; });
 handle("studio:info", () => ({ version: app.getVersion(), encoders, encLabels: Object.fromEntries(encoders.map((k) => [k, F.ENCODERS[k].label])), platform: process.platform, gpu: gpuName, cores: os.cpus().length, memGB: Math.round(os.totalmem() / 1073741824), winBuild: winBuild(), ffmpeg: ffmpegPath() !== "ffmpeg", live: pubLive() }));
 handle("studio:config", (c) => { if (c && typeof c === "object") { if (c.canvases) ST.canvases = c.canvases; if (Array.isArray(c.outputs)) ST.outputs = c.outputs; if (c.rec) ST.rec = c.rec; if (c.audioSync && typeof c.audioSync === "object") { AS = { raw: !!c.audioSync.raw, auto: c.audioSync.auto !== false, offset: Math.max(-1000, Math.min(2000, +c.audioSync.offset || 0)), minSrc: Math.max(-2000, Math.min(0, +c.audioSync.minSrc || 0)) }; applySync(); } ST.fps = Math.max(...[30, ...(ST.outputs || []).map((o) => +o.fps || 30)]); syncStages(); } return { ok: true }; });
@@ -215,8 +229,9 @@ handle("studio:previewCfg", (c) => { applyPreviewCfg(c); return { ok: true }; })
 // منع التقاط البرنامج لنفسه: يستبعد نافذة بطوط ستوديو من التقاط الشاشة (Windows 10 2004+ يزيلها تماماً، الأقدم تظهر سوداء)
 handle("studio:protect", (on) => { if (ui && !ui.isDestroyed()) ui.setContentProtection(!!on); return { ok: true, full: process.platform === "win32" ? winBuild() >= 19041 : process.platform === "darwin" }; });
 handle("studio:sources", async () => { const own = ui && !ui.isDestroyed() ? ui.getMediaSourceId() : ""; return (await desktopCapturer.getSources({ types: ["screen", "window"], thumbnailSize: { width: 320, height: 180 }, fetchWindowIcons: true })).filter((s) => s.id !== own && !/B6O6 STUDIO/i.test(s.name)).map((s) => ({ id: s.id, name: s.name, kind: s.id.startsWith("screen") ? "screen" : "window", thumb: s.thumbnail.isEmpty() ? "" : s.thumbnail.toDataURL(), icon: s.appIcon && !s.appIcon.isEmpty() ? s.appIcon.toDataURL() : "" })); });
+handle("studio:allowFiles", (list) => { for (const f of Array.isArray(list) ? list.slice(0, 500) : []) if (typeof f === "string" && MEDIA_EXT.test(f)) ALLOWED.add(normP(f)); return ALLOWED.size; });
 handle("studio:pickFile", async (kind) => { const f = kind === "video" ? [{ name: "Video", extensions: ["mp4", "webm", "mov", "mkv", "m4v"] }] : kind === "gif" ? [{ name: "GIF", extensions: ["gif"] }] : [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg"] }];
-  const r = await dialog.showOpenDialog(ui, { properties: ["openFile"], filters: f }); return r.canceled ? null : r.filePaths[0]; });
+  const r = await dialog.showOpenDialog(ui, { properties: ["openFile"], filters: f }); if (r.canceled) return null; ALLOWED.add(normP(r.filePaths[0])); return r.filePaths[0]; });
 handle("studio:pickDir", async () => { const r = await dialog.showOpenDialog(ui, { properties: ["openDirectory", "createDirectory"] }); return r.canceled ? null : r.filePaths[0]; });
 handle("studio:keys", (op, id, key) => { if (op === "set") { keys[id] = { key: String(key || "").slice(0, 400) }; saveKeys(); return { ok: true }; } if (op === "del") { delete keys[id]; saveKeys(); return { ok: true }; } return Object.fromEntries(Object.keys(keys).map((k) => [k, !!(keys[k] && keys[k].key)])); });
 handle("studio:stream", (on) => (on ? startStream() : stopStream()));
@@ -249,9 +264,9 @@ function updater(op) {
 /* ---------------- التشغيل ---------------- */
 app.whenReady().then(async () => {
   loadKeys();
-  protocol.handle("b6o6file", (req) => { const p = decodeURIComponent(req.url.replace(/^b6o6file:\/+/, "")); return net.fetch(pathToFileURL(/^[a-zA-Z]:/.test(p) ? p : "/" + p).toString()); });
+  protocol.handle("b6o6file", serveLocal);
   const ses = session.fromPartition(PART);
-  ses.protocol.handle("b6o6file", (req) => { const p = decodeURIComponent(req.url.replace(/^b6o6file:\/+/, "")); return net.fetch(pathToFileURL(/^[a-zA-Z]:/.test(p) ? p : "/" + p).toString()); });
+  ses.protocol.handle("b6o6file", serveLocal);
   ses.setPermissionRequestHandler((wc, perm, cb) => cb(sameOrigin(wc.getURL()) && ["media", "display-capture", "fullscreen", "clipboard-sanitized-write"].includes(perm)));
   ses.setPermissionCheckHandler((wc, perm) => !!wc && sameOrigin(wc.getURL()) && ["media", "display-capture"].includes(perm));
   // صوت الكمبيوتر (Loopback) للمكسر

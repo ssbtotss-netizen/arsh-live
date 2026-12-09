@@ -109,3 +109,8 @@ body.simple .pro{display:none!important}
 .edit .safez{position:absolute;pointer-events:none;background:repeating-linear-gradient(45deg,rgba(255,70,90,.16),rgba(255,70,90,.16) 8px,rgba(255,70,90,.06) 8px,rgba(255,70,90,.06) 16px);outline:1px dashed rgba(255,90,110,.7);z-index:1}
 .edit .safez::after{content:attr(data-n);position:absolute;inset:auto 4px 4px auto;font:600 10px Alexandria,sans-serif;color:#ffb3bd;background:rgba(0,0,0,.5);padding:1px 5px;border-radius:4px}
 .sel.crop{outline:2px dashed #ffd166}.sel.crop .hdl{background:#ffd166}
+
+/* V31.1: سحب وإفلات المصادر */
+#sources{position:relative}#sources li .dg{cursor:grab;opacity:.45;padding:0 3px;font-size:13px;touch-action:none;user-select:none}#sources li:hover .dg{opacity:.9}#sources li.dragging{opacity:.45}
+.dropline{position:absolute;left:4px;right:4px;height:3px;border-radius:3px;background:var(--acc,#38e0ff);box-shadow:0 0 8px var(--acc,#38e0ff);pointer-events:none;z-index:5}
+.ctx .cxs{max-height:150px;overflow:auto}

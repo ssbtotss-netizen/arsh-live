@@ -72,7 +72,9 @@
   function renderHist() { const u = $("#btnUndo"), r = $("#btnRedo"); if (u) u.disabled = !HU.length; if (r) r.disabled = !HR.length; }
 
   /* ---------------- المسارح (البث الفعلي) ---------------- */
-  function pushStages() { cancelAnimationFrame(pushStages.r); pushStages.r = requestAnimationFrame(() => {
+  // أمان: البرنامج يعرض ملفات الجهاز فقط لو كانت مصادر اخترتها أنت (يمنع أي صفحة خارجية من قراءة ملفاتك)
+  function allowFiles() { if (!N || !N.allowFiles) return; const L = Object.values(ST.sources).map((s) => s.settings && s.settings.path).filter(Boolean), k = L.join("|"); if (k === allowFiles.k) return; allowFiles.k = k; N.allowFiles(L); }
+  function pushStages() { allowFiles(); cancelAnimationFrame(pushStages.r); pushStages.r = requestAnimationFrame(() => {
     const d = { state: clean(), overlayToken: SES && SES.overlayToken, program: ST.program };
     const pv = studio ? { state: draftState(clean()), overlayToken: d.overlayToken, program: PV || ST.program } : d;
     for (const cv of cvOn()) { stageSend(cv, "program", "state", d); stageSend(cv, "preview", "state", pv); }
@@ -96,8 +98,10 @@
     const on = PERF.exclude === "on" || (PERF.exclude === "auto" && has); if (on !== syncProtect.last) { syncProtect.last = on; N.protect(on); } }
   window.addEventListener("message", (e) => { const m = e.data; if (m && m.b6stage) onStage({ canvas: m.canvas, role: m.role, t: m.t, d: m.d, local: true }); });
   if (N) { N.on("stage", onStage); N.on("preview", onPreview); N.on("stats", (s) => { STATS = s; LIVE = s.live || LIVE; renderStatus(); renderLiveButtons(); }); N.on("live", (l) => { LIVE = l; renderLiveButtons(); renderOuts(); if (l.warn) toast(l.warn); }); N.on("hotkey", runHotkey); N.on("encoders", (e) => { ENC = e; }); N.on("update", (u) => { const b = $("#btnUpdate"); b.hidden = false; b.title = "تحديث " + u.version + (u.live ? " — بعد إيقاف البث" : ""); }); }
-  function onStage(m) { if (m.t === "meters" && m.role === "program") { METERS = m.d; paintMeters(); } else if (m.t === "ready") { pushStages(); localCfg(); if (!m.local) syncPreviewCfg(); } else if (m.t === "srcerr" && !WEB) { const s = ST.sources[m.d.id]; toast(`تعذّر تشغيل «${s ? s.name : m.d.id}»: ${m.d.err}`); }
+  function onStage(m) { if (m.t === "meters" && m.role === "program") { METERS = m.d; paintMeters(); } else if (m.t === "ready") { pushStages(); localCfg(); if (!m.local) syncPreviewCfg(); } else if (m.t === "srcerr" && !WEB) { SRCERR[m.d.id] = { err: m.d.err, at: Date.now() }; const s = ST.sources[m.d.id]; toast(`تعذّر تشغيل «${s ? s.name : m.d.id}»: ${m.d.err}`); }
     else if (m.t === "probe") onProbe(m);
+    else if (m.t === "recover" && (m.role === "program" || m.local)) onRecover(m);
+    else if (m.t === "findsrc") onFindSrc(m);
     else if (m.t === "nat" && m.canvas && (m.role === editRole() || (m.role === "preview" && offPreview()))) onNat(m.canvas, m.d || {});
     else if (m.t === "bounds" && m.canvas && (m.role === editRole() || (m.role === "preview" && offPreview()) || (m.role === "program" && !m.local && perfEff().mode === "frames" && frameSrc() === "program"))) { BNDS[m.canvas] = m.d || {}; if (!DRAG) drawSel(); }
     else if (m.t === "perf") { if (m.role === editRole() && (m.local || perfEff().mode === "frames") && m.canvas === CV && perfEff().mode === "live") PVSTAT = { fps: m.d.fps }; if (m.role === "program" && (!N || !m.local)) PGSTAT = m.d; } }
@@ -233,6 +237,8 @@
   function dupItem(id) { const it = items().find((i) => i.id === id); if (!it) return; pasteItem({ it: JSON.parse(JSON.stringify(it)), src: JSON.parse(JSON.stringify(ST.sources[it.src])) }); toast("تم التكرار"); }
   function natSize(it) { const s = ST.sources[it.src] || {}, st = s.settings || {}; if (s.type === "text") return it.nat || null; if (s.type === "plugin" || s.type === "browser") return [+st.bw || 800, +st.bh || 600]; const n = MNAT[it.id]; return n && n[0] ? n : null; }
   function itemCmd(cmd, id) { const L = items(), i = L.findIndex((x) => x.id === (id || SEL)); if (i < 0) return; const it = L[i];
+    if (cmd === "rename") { const s0 = ST.sources[it.src]; const n = s0 && prompt("اسم المصدر", s0.name); if (n && n.trim()) { s0.name = n.trim().slice(0, 60); touch(s0); renderAll(); } return; }
+    if (cmd.startsWith("toscene:")) { const sc2 = ST.scenes.find((x) => x.id === cmd.slice(8)); if (!sc2) return; const L2 = sc2.items[CV] = sc2.items[CV] || []; if (L2.some((x) => x.src === it.src)) return toast(`المصدر موجود أصلاً في «${sc2.name}»`); L2.push({ ...JSON.parse(JSON.stringify(it)), id: uid("it") }); touch(sc2); toast(`✓ نسخناه إلى «${sc2.name}» بنفس المكان والحجم`); return; }
     if (cmd === "hide") it.hidden = !it.hidden; else if (cmd === "lock") it.locked = !it.locked;
     else if (cmd === "up" || cmd === "down") { const j = cmd === "up" ? i + 1 : i - 1; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; }
     else if (cmd === "front") { L.splice(i, 1); L.push(it); } else if (cmd === "back") { L.splice(i, 1); L.unshift(it); }
@@ -248,7 +254,7 @@
     SEL = it.id; touch(scene()); renderSources(); drawSel(); }
   function showCtx(x, y, id) { const it = items().find((i) => i.id === id); if (!it) return; hideCtx(); const m = document.createElement("div"); m.className = "ctx"; m.id = "ctx";
     const b = (c, n, dis) => `<button data-cx="${c}" ${dis ? "disabled" : ""}>${n}</button>`;
-    m.innerHTML = b("props", "✏️ تعديل المصدر") + b("dup", "⧉ تكرار (Ctrl+D)") + b("copy", "⎘ نسخ (Ctrl+C)") + b("paste", "📋 لصق (Ctrl+V)", !CLIP) + "<hr>" + b("crop", CROPM === it.id ? "✂ إنهاء القص" : "✂ قص المصدر", it.locked) + b("rot90", "⟳ تدوير 90°", it.locked) + b("orig", "↺ استعادة الحجم الأصلي", it.locked) + "<hr>" + b("hide", it.hidden ? "👁 إظهار" : "🙈 إخفاء") + b("lock", it.locked ? "🔓 فك القفل" : "🔒 قفل") + "<hr>" + b("front", "⤒ للأمام كلياً") + b("up", "▲ طبقة لفوق") + b("down", "▼ طبقة لتحت") + b("back", "⤓ للخلف كلياً") + "<hr>"
+    m.innerHTML = b("props", "✏️ تعديل المصدر") + b("dup", "⧉ تكرار (Ctrl+D)") + b("copy", "⎘ نسخ (Ctrl+C)") + b("paste", "📋 لصق (Ctrl+V)", !CLIP) + "<hr>" + b("crop", CROPM === it.id ? "✂ إنهاء القص" : "✂ قص المصدر", it.locked) + b("rot90", "⟳ تدوير 90°", it.locked) + b("orig", "↺ استعادة الحجم الأصلي", it.locked) + "<hr>" + b("rename", "✎ إعادة تسمية") + (ST.scenes.length > 1 ? `<div class="cxs">${ST.scenes.filter((x) => x.id !== editScene()).slice(0, 8).map((x) => b("toscene:" + x.id, "⎘ نسخ إلى «" + esc(x.name.slice(0, 18)) + "»")).join("")}</div>` : "") + "<hr>" + b("hide", it.hidden ? "👁 إظهار" : "🙈 إخفاء") + b("lock", it.locked ? "🔓 فك القفل" : "🔒 قفل") + "<hr>" + b("front", "⤒ للأمام كلياً") + b("up", "▲ طبقة لفوق") + b("down", "▼ طبقة لتحت") + b("back", "⤓ للخلف كلياً") + "<hr>"
       + `<div class="cxg">${b("al:left", "⇤", it.locked)}${b("al:hcenter", "↔", it.locked)}${b("al:right", "⇥", it.locked)}${b("al:top", "⤒", it.locked)}${b("al:vcenter", "↕", it.locked)}${b("al:bottom", "⤓", it.locked)}</div>`
       + b("al:center", "⊕ توسيط في الشاشة", it.locked) + b("fit", "⛶ ملاءمة مع الشاشة", it.locked) + b("stretch", "⤢ ملء الشاشة", it.locked) + b("rcrop", "✂ إلغاء القص") + b("rrot", "⟲ إلغاء التدوير") + "<hr>" + b("undo", "↶ تراجع", !HU.length) + b("redo", "↷ إعادة", !HR.length) + b("del", "🗑 حذف من المشهد");
     document.body.appendChild(m); const W = innerWidth, H = innerHeight, r = m.getBoundingClientRect(); m.style.left = Math.min(x, W - r.width - 6) + "px"; m.style.top = Math.min(y, H - r.height - 6) + "px";
@@ -280,7 +286,7 @@
   /* ---------------- المصادر والطبقات ---------------- */
   const ICON = { cam: "📷", game: "🎮", screen: "🖥", window: "🗔", mic: "🎙", speaker: "🔈", image: "🖼", gif: "🎞", video: "🎬", text: "T", globe: "🌐", bg: "🌌", b6: "✦" };
   function renderSources() { const L = [...items()].reverse(); const glob = Object.values(ST.sources).filter((s) => SOURCE_TYPES[s.type] && SOURCE_TYPES[s.type].global);
-    $("#sources").innerHTML = L.map((it) => { const s = ST.sources[it.src] || {}; return `<li class="${it.id === SEL ? "on" : ""} ${it.hidden ? "hid" : ""}" data-it="${it.id}"><span class="ic">${ICON[(SOURCE_TYPES[s.type] || {}).icon] || "•"}</span><span class="nm">${esc(s.name || s.type)}</span><span class="t ${it.hidden ? "off" : ""}" data-eye="${it.id}" title="إظهار/إخفاء">👁</span><span class="t ${it.locked ? "" : "off"}" data-lock="${it.id}" title="قفل">🔒</span></li>`; }).join("")
+    $("#sources").innerHTML = L.map((it) => { const s = ST.sources[it.src] || {}; return `<li class="${it.id === SEL ? "on" : ""} ${it.hidden ? "hid" : ""}" data-it="${it.id}"><span class="dg" data-dg="${it.id}" title="اسحب لتغيير الترتيب">⠿</span><span class="ic">${ICON[(SOURCE_TYPES[s.type] || {}).icon] || "•"}</span><span class="nm">${esc(s.name || s.type)}</span><span class="t ${it.hidden ? "off" : ""}" data-eye="${it.id}" title="إظهار/إخفاء">👁</span><span class="t ${it.locked ? "" : "off"}" data-lock="${it.id}" title="قفل">🔒</span></li>`; }).join("")
       + (glob.length ? `<li class="muted small" style="cursor:default">أصوات عامة (كل المشاهد)</li>` + glob.map((s) => `<li data-glob="${s.id}"><span class="ic">${ICON[SOURCE_TYPES[s.type].icon]}</span><span class="nm">${esc(s.name)}</span><span class="t ${s.off ? "off" : ""}" data-goff="${s.id}" title="تشغيل/إيقاف">⏻</span></li>`).join("") : "")
       + (!L.length ? `<li class="muted small" style="cursor:default;white-space:normal">المشهد فاضي — اضغط ＋ لإضافة كاميرا أو شاشة أو لعبة، أو B6 لإضافات بطوط ستريم.</li>` : ""); }
   $("#sources").addEventListener("click", (e) => { const d = e.target.dataset;
@@ -289,8 +295,17 @@
     if (d.goff) { const s = ST.sources[d.goff]; s.off = !s.off; touch(s); renderSources(); renderMixer(); return; }
     const li = e.target.closest("[data-it]"); if (li) { SEL = li.dataset.it; renderSources(); drawSel(); }
     const g = e.target.closest("[data-glob]"); if (g) openProps(null, g.dataset.glob); });
+  /* سحب وإفلات ترتيب المصادر (مثل OBS): مقبض ⠿ بجانب كل مصدر + خط يوضح مكان الإفلات. فوق القائمة = قدّام في المشهد */
+  $("#sources").addEventListener("pointerdown", (e) => { const h = e.target.closest("[data-dg]"); if (!h || e.button !== 0) return; e.preventDefault(); const ul = $("#sources"), id = h.dataset.dg, li = h.closest("li"); h.setPointerCapture(e.pointerId);
+    const lis = () => [...ul.querySelectorAll("li[data-it]")]; let line = document.createElement("div"), to = -1; line.className = "dropline"; ul.appendChild(line); li.classList.add("dragging"); const ur = () => ul.getBoundingClientRect();
+    const auto = setInterval(() => { const r = ur(); if (h.__y < r.top + 18) ul.scrollTop -= 12; else if (h.__y > r.bottom - 18) ul.scrollTop += 12; }, 30);
+    h.onpointermove = (ev) => { h.__y = ev.clientY; const L = lis(); to = L.length; for (let i = 0; i < L.length; i++) { const r = L[i].getBoundingClientRect(); if (ev.clientY < r.top + r.height / 2) { to = i; break; } }
+      const ref = L[to] || L[L.length - 1], r = ref.getBoundingClientRect(), u = ur(); line.style.top = ((L[to] ? r.top : r.bottom) - u.top + ul.scrollTop - 1) + "px"; };
+    h.onpointerup = h.onpointercancel = () => { clearInterval(auto); h.onpointermove = h.onpointerup = h.onpointercancel = null; line.remove(); li.classList.remove("dragging"); if (to < 0) return;
+      const vis = [...items()].reverse(), from = vis.findIndex((x) => x.id === id); if (from < 0) return; let dst = to > from ? to - 1 : to; if (dst === from) return;
+      const [it] = vis.splice(from, 1); vis.splice(dst, 0, it); const L = items(); L.splice(0, L.length, ...vis.reverse()); SEL = id; touch(scene()); renderSources(); drawSel(); }; });
   $("#sources").addEventListener("dblclick", (e) => { const li = e.target.closest("[data-it]"); if (li) openProps(li.dataset.it); });
-  $$("[data-z]").forEach((b) => b.onclick = () => { const L = items(), i = L.findIndex((x) => x.id === SEL); if (i < 0) return; const j = b.dataset.z === "up" ? i + 1 : i - 1; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; touch(scene()); renderSources(); });
+  $$("[data-z]").forEach((b) => b.onclick = () => { const L = items(), i = L.findIndex((x) => x.id === SEL); if (i < 0) return; if (b.dataset.z === "top" || b.dataset.z === "bottom") { itemCmd(b.dataset.z === "top" ? "front" : "back", SEL); return; } const j = b.dataset.z === "up" ? i + 1 : i - 1; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; touch(scene()); renderSources(); });
   $("#srcProps").onclick = () => SEL && openProps(SEL); $("#srcDel").onclick = () => delItem();
   function delItem() { if (!SEL) return; const sc = scene(), it = items().find((i) => i.id === SEL); if (!it) return; sc.items[CV] = items().filter((i) => i.id !== SEL);
     const used = ST.scenes.some((s) => ["h", "v"].some((k) => (s.items[k] || []).some((i) => i.src === it.src) || (DR && DR[s.id] && (DR[s.id][k] || []).some((i) => i.src === it.src)))); if (!used) { const s = ST.sources[it.src]; delete ST.sources[it.src]; if (s && s.type === "plugin" && !s.settings.lid) ST.plugins.widgets = ST.plugins.widgets.filter((w) => w.id !== s.settings.wid); }
@@ -336,8 +351,23 @@
     modal(`<div class="mh"><h3>${kind === "display" ? "اختر الشاشة" : kind === "game" ? "اختر نافذة اللعبة" : "اختر النافذة"}</h3><button class="ib" data-close>✕</button></div>${kind === "game" ? `<p class="muted small">شغّل اللعبة بوضع Borderless أو Windowed. وضع ملء الشاشة الحصري قد يظهر أسود.</p>` : ""}
      <div class="thumbs">${L.map((s) => `<div class="thumb" data-cap="${esc(s.id)}" data-nm="${esc(s.name)}"><img src="${s.thumb}"><div>${s.icon ? `<img src="${s.icon}" style="width:14px;height:14px;display:inline;vertical-align:-2px;aspect-ratio:auto"> ` : ""}${esc(s.name)}</div></div>`).join("") || `<p class="muted">ما فيه نوافذ</p>`}</div>`);
     $("#mbox").onclick = (e) => { const c = e.target.closest("[data-cap]"); if (!c) return; closeModal(); $("#mbox").onclick = null;
-      if (editSrc) { editSrc.settings.sourceId = c.dataset.cap; editSrc.name = c.dataset.nm.slice(0, 40); touch(editSrc); renderAll(); return; }
-      addSource(kind, c.dataset.nm.slice(0, 40), { sourceId: c.dataset.cap, fps: 60 }, null, { full: kind !== "window" }); }; }
+      if (editSrc) { editSrc.settings.sourceId = c.dataset.cap; editSrc.settings.winName = c.dataset.nm.slice(0, 120); editSrc.name = c.dataset.nm.slice(0, 40); touch(editSrc); renderAll(); return; }
+      addSource(kind, c.dataset.nm.slice(0, 40), { sourceId: c.dataset.cap, winName: c.dataset.nm.slice(0, 120), fps: 60 }, null, { full: kind !== "window" }); }; }
+  /* ---------------- B6O6 Smart Recovery (الواجهة): تنبيهات لصانع المحتوى فقط + إيجاد النافذة من جديد ---------------- */
+  function restartSrc(id) { stageAll("restartSource", { id }); stageLocal("restartSource", { id }); }
+  const RECN = {}; function onRecover(m) { const d = m.d || {}, s = ST.sources[d.id]; if (!s) return; const k = d.id + d.state, now = Date.now(); if (RECN[k] && now - RECN[k] < 8000) return; RECN[k] = now; const cam = d.type === "camera", nm = `«${s.name}»`;
+    if (d.state === "lost") toast(cam ? `يا عسل، الكاميرا ${nm} فقدت الاتصال. جاري محاولة استعادتها دون إيقاف بثك.` : `التقاط ${nm} توقف — نحاول نرجعه بدون إيقاف البث.`);
+    else if (d.state === "ok") toast(`✓ رجع ${nm} يشتغل${d.n ? ` (بعد ${d.n} محاولة)` : ""}.`);
+    else if (d.state === "fail") toast(cam ? `ما قدرنا نرجّع الكاميرا ${nm} تلقائياً. تأكد إنها موصولة وما يستخدمها برنامج ثاني، ثم اضغط «إعادة تشغيل الكاميرا» من خصائصها. بنحاول مرة ثانية أول ما توصل أي جهاز.` : `ما لقينا ${nm} — افتح اللعبة/النافذة واضغط «إعادة تشغيل الالتقاط» أو اختر نافذة أخرى.`);
+    else if (d.state === "frozen") toast(`صورة ${nm} واقفة — غالباً اللعبة/النافذة مصغّرة. ترجع أول ما تفتحها.`);
+    else if (d.state === "resumed") toast(`✓ صورة ${nm} رجعت تتحرك.`); }
+  const FINDING = {}; async function onFindSrc(m) { const d = m.d || {}, s = ST.sources[d.id]; if (!s || !N || FINDING[d.id] && Date.now() - FINDING[d.id] < 4000) return; FINDING[d.id] = Date.now();
+    const list = await N.sources().catch(() => []), want = String((s.settings || {}).winName || s.name || "").trim(), cur = (s.settings || {}).sourceId;
+    if (list.some((x) => x.id === cur)) return; // نفس النافذة موجودة — الاستعادة العادية تكفي
+    const kind = s.type === "display" ? "screen" : "window", L = list.filter((x) => x.kind === kind); let hit = L.find((x) => x.name === want);
+    if (!hit && kind === "window") { const app = want.split(/ [-–|] /).pop(); hit = L.find((x) => x.name.split(/ [-–|] /).pop() === app && app.length > 2); }
+    if (!hit && kind === "screen") { const i = /^screen:(\d+)/.exec(cur || ""); hit = L[i ? Math.min(+i[1], L.length - 1) : 0]; }
+    if (hit && hit.id !== cur) { s.settings.sourceId = hit.id; touch(s); pushStages(); toast(`✓ لقينا ${s.type === "display" ? "الشاشة" : "النافذة"} «${hit.name.slice(0, 40)}» من جديد`); } }
 
   /* ---------------- خصائص المصدر + التحويل ---------------- */
   function openProps(itemId, srcId) { const it = itemId ? items().find((i) => i.id === itemId) : null, s = ST.sources[srcId || (it && it.src)]; if (!s) return; const st = s.settings || (s.settings = {});
@@ -379,6 +409,7 @@
       ${it ? cb("__hide", "إخفاء الشات من البث", it.hidden, "data-ucb") : ""}`; }
     if (s.type === "plugin") body += `<p class="muted small">إضافة من بطوط ستريم: البيانات حية من حسابك. ${st.lid ? "مرتبطة بعنصر في تخطيطك — أي تعديل في المنصة يظهر هنا تلقائياً." : "تقدر تغيّر التصميم من مكتبة الإضافات."}</p><button class="btn" data-reload="${s.id}">تحديث الإضافة</button> <button class="btn" data-libfor="${s.id}">تغيير التصميم</button>`;
     if (["display", "window", "game"].includes(s.type) && N) body += `<button class="btn" data-recap="${s.id}">اختيار ${s.type === "display" ? "شاشة" : "نافذة"} أخرى</button>`;
+    if (["camera", "display", "window", "game"].includes(s.type) && N) body += ` <button class="btn" data-restart="${s.id}" title="يعيد الاتصال بالجهاز بدون إيقاف البث أو إغلاق البرنامج">🔄 إعادة تشغيل ${s.type === "camera" ? "الكاميرا" : "الالتقاط"}</button>${s.type === "game" ? `<p class="muted small">لو صورة اللعبة سوداء: شغّل اللعبة بوضع Borderless أو Windowed (وضع ملء الشاشة الحصري في بعض الألعاب يمنع التقاط النافذة). البديل المدعوم: «التقاط الشاشة» للشاشة اللي عليها اللعبة. لو صغّرت اللعبة تتوقف صورتها وترجع أول ما ترجع للعبة.</p>` : ""}`;
     if (it) body += `<h4 style="margin:14px 0 6px">التحويل</h4><div class="grid4">${f("@x", "X", it.x, "number")}${f("@y", "Y", it.y, "number")}${f("@w", "العرض", it.w, "number")}${f("@h", "الارتفاع", it.h, "number")}</div><div class="grid4">${f("@rot", "تدوير°", it.rot, "number")}${f("@opacity", "الشفافية", it.opacity, "number", 'step=".05" min="0" max="1"')}<div class="fld"><label>الملاءمة</label><select class="inp" data-pi="fit">${[["fill", "تمديد"], ["contain", "احتواء"], ["cover", "تغطية"]].map(([k, n]) => `<option value="${k}" ${it.fit === k ? "selected" : ""}>${n}</option>`).join("")}</select></div></div>
       <div class="grid4">${["l", "t", "r", "b"].map((k) => f("@crop." + k, "قص " + { l: "يسار", t: "أعلى", r: "يمين", b: "أسفل" }[k] + " %", Math.round(it.crop[k] * 100), "number", 'min="0" max="90"')).join("")}</div>
       <div class="row" style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-tx="full">ملء الشاشة</button><button class="btn" data-tx="fit">احتواء</button><button class="btn" data-tx="center">توسيط</button><button class="btn" data-tx="reset">إلغاء القص والتدوير</button></div><p class="muted small">في المعاينة: اسحب للتحريك، الزوايا للتحجيم (Shift حر)، الدائرة للتدوير، Alt مع الحواف للقص، والأسهم للتحريك الدقيق.</p>`;
@@ -391,7 +422,7 @@
       else if (k) st[k] = el.type === "number" ? +el.value : el.value; else if (pc) st[pc] = el.checked; else if (pi) { it[pi] = el.value; touch(scene()); }
       touch(s); renderSources(); renderMixer(); };
     box.oninput = onIn; box.onchange = onIn;
-    box.onclick = (e) => { const d = e.target.dataset; if (d.reload) stageAll("reloadSource", { id: d.reload }); if (d.libfor) openLib(d.libfor); if (d.recap) pickCapture(s.type, s);
+    box.onclick = (e) => { const d = e.target.dataset; if (d.reload) stageAll("reloadSource", { id: d.reload }); if (d.restart) { restartSrc(d.restart); toast("🔄 جاري إعادة التشغيل — البث مستمر"); } if (d.libfor) openLib(d.libfor); if (d.recap) pickCapture(s.type, s);
       if (d.tx && it) { const c = ST.canvases[CV]; if (d.tx === "full") Object.assign(it, { x: 0, y: 0, w: c.w, h: c.h }); if (d.tx === "fit") Object.assign(it, fitRect(it.w, it.h, c.w, c.h, "contain")); if (d.tx === "center") { it.x = Math.round((c.w - it.w) / 2); it.y = Math.round((c.h - it.h) / 2); } if (d.tx === "reset") { it.rot = 0; it.crop = { l: 0, t: 0, r: 0, b: 0 }; } touch(scene()); drawSel(); openProps(itemId, srcId); } }; }
   // إعدادات الشات تُحفظ في حسابك ثم تُعاد تحميل الإضافة في المعاينة والبث معاً
   function ucChanged(srcId) { dirty = true; clearTimeout(ucChanged.t); ucChanged.t = setTimeout(async () => { await save(); stageAll("reloadSource", { id: srcId }); }, 500); }
@@ -510,7 +541,7 @@
   /* ---------------- الإعدادات ---------------- */
   $("#btnSettings").onclick = () => openSettings("out");
   async function openSettings(tab) { if (N) KEYS = await N.keys("list"); const encOpts = ["auto", ...ENC].map((k) => `<option value="${k}">${k === "auto" ? "تلقائي (الأفضل في جهازك)" : { nvenc: "NVIDIA NVENC", amf: "AMD AMF", qsv: "Intel Quick Sync", x264: "x264 (المعالج)" }[k]}</option>`).join("");
-    const tabs = [["out", "منصات البث"], ["rec", "التسجيل"], ["cv", "اللوحات (طولي/عرضي)"], ["perf", "الأداء والمعاينة"], ["hk", "الاختصارات"], ["obs", "الانتقال من OBS"]];
+    const tabs = [["out", "منصات البث"], ["rec", "التسجيل"], ["cv", "اللوحات (طولي/عرضي)"], ["perf", "الأداء والمعاينة"], ["hk", "الاختصارات"], ["obs", "الانتقال من OBS"], ["health", "فحص صحة البرنامج"]];
     modal(`<div class="mh"><h3>الإعدادات</h3><button class="ib" data-close>✕</button></div><div class="tabs" style="margin-bottom:12px">${tabs.map(([k, n]) => `<button data-st="${k}" class="${k === tab ? "on" : ""}">${n}</button>`).join("")}</div><div id="sbody"></div>`);
     $(".tabs", $("#mbox")).onclick = (e) => { const b = e.target.closest("[data-st]"); if (b) openSettings(b.dataset.st); };
     const B = $("#sbody");
@@ -530,7 +561,8 @@
       $("#copyLayout").onclick = () => { const sc = scene(), H = ST.canvases.h, V = ST.canvases.v; sc.items.v = (sc.items.h || []).map((i) => { const full = i.w >= H.w * .95 && i.h >= H.h * .95, k = V.w / H.w; return full ? { ...i, id: uid("it"), x: 0, y: 0, w: V.w, h: V.h } : { ...i, id: uid("it"), x: Math.round(i.x * k), y: Math.round(i.y * V.h / H.h), w: Math.round(i.w * k), h: Math.round(i.h * k) }; }); ST.canvases.v.on = true; touch(sc); renderAll(); toast("تم — عدّل الترتيب الطولي بحرية"); }; }
     if (tab === "perf") renderPerf(B);
     if (tab === "hk") renderHotkeys(B);
-    if (tab === "obs") obsImport(B); }
+    if (tab === "obs") obsImport(B);
+    if (tab === "health") renderHealth(B); }
 
   /* ---------------- إعدادات الأداء والمعاينة ---------------- */
   function renderPerf(B) { const P = perfEff(), o = (v, n, cur) => `<option value="${v}" ${String(cur) === String(v) ? "selected" : ""}>${n}</option>`;
@@ -711,8 +743,61 @@
     HC = hsnap(); $("#boot").hidden = true; $("#app").hidden = false; applyLang(); renderAll(); pushStages(); renderHist(); connectHub(); renderSA(); renderStatus(); setInterval(pull, 20000);
     if (first) { dirty = true; save(); setTimeout(() => $("#readyScenes").click(), 600); }
   }
+  /* ---------------- V31.1 فحص صحة البرنامج: نتائج حقيقية فقط، وإصلاح آمن بموافقتك ---------------- */
+  const SRCERR = {};
+  async function renderHealth(B) { B.innerHTML = `<p class="muted small">يفحص جهازك وبرنامجك ومصادرك فعلياً الحين. ما يغيّر أي إعداد بدون ما تضغط «إصلاح».</p><button class="btn gold" id="hcRun" style="width:100%">🩺 بدء الفحص الشامل</button><div id="hcOut"></div>`; $("#hcRun").onclick = () => runHealth(B); }
+  async function runHealth(B) { const out = $("#hcOut"); out.innerHTML = `<p class="muted">جاري الفحص…</p>`; const R = [], FIX = {}; let fx = 0;
+    const row = (st, name, val, note, fix) => { const id = fix ? "f" + fx++ : null; if (fix) FIX[id] = fix; R.push(`<tr class="${{ ok: "g", warn: "w", bad: "e", off: "w", na: "" }[st]}"><td>${name}</td><td><b>${{ ok: "✓ سليم", warn: "⚠ يحتاج مراجعة", bad: "✕ مشكلة", off: "○ غير متصل", na: "— غير قابل للفحص حالياً" }[st]}</b></td><td class="small">${val || ""}${note ? `<div class="muted">${note}</div>` : ""}</td><td>${id ? `<button class="btn sm" data-hfix="${id}">إصلاح</button>` : ""}</td></tr>`); };
+    const H = N && N.health ? await N.health().catch(() => null) : null, devs = navigator.mediaDevices ? await navigator.mediaDevices.enumerateDevices().catch(() => []) : [], S = STATS, PG = PGSTAT || {};
+    // الإصدار والتحديث
+    if (!N) row("na", "إصدار البرنامج", "واجهة الويب", "الفحص الكامل داخل برنامج B6O6 Studio"); else row(H && H.update ? "warn" : "ok", "إصدار البرنامج", "v" + ((H && H.version) || $("#ver").textContent.replace(/^v/, "")), H && H.update ? `تحديث ${esc(H.update.version)} جاهز — ينثبت لما تقفل البرنامج (ما يوقف بثك)` : !H ? "⚠ إصدارك قديم وما يدعم الفحص الكامل — حدّث البرنامج" : "");
+    // الكاميرات
+    const cams = Object.values(ST.sources).filter((s) => s.type === "camera"), camDevs = devs.filter((d) => d.kind === "videoinput");
+    if (!cams.length) row("na", "📷 الكاميرا", "ما فيه كاميرا مضافة");
+    for (const c of cams) { const st = c.settings || {}, dev = camDevs.find((d) => d.deviceId === st.deviceId) || (!st.deviceId && camDevs[0]), cf = (PG.cams || []).find((x) => x.name === c.name && x.type === "camera"), err = SRCERR[c.id];
+      if (!dev) row("bad", "📷 " + esc(c.name), "الجهاز غير موصول", camDevs.length ? `الأجهزة الموجودة: ${camDevs.map((d) => esc(d.label || "كاميرا")).join("، ")} — اختر جهاز من خصائص المصدر` : "وصّل الكاميرا أو تأكد إن ويندوز يسمح للتطبيقات بالكاميرا", () => openProps(null, c.id));
+      else if (cf && cf.fps > 0) row(cf.fps < 20 ? "warn" : "ok", "📷 " + esc(c.name), `${cf.fps} إطار/ث — ${esc(dev.label || "")}`, cf.fps < 20 ? "إطارات قليلة: إضاءة ضعيفة أو منفذ USB بطيء" : "");
+      else if (err && Date.now() - err.at < 120000) row("bad", "📷 " + esc(c.name), esc(err.err), "", () => restartSrc(c.id));
+      else if (!N) row("na", "📷 " + esc(c.name), "موجودة — قياس الإطارات داخل البرنامج فقط");
+      else row(PG.cams ? "warn" : "na", "📷 " + esc(c.name), PG.cams ? "ما وصل منها إطارات في البث — مخفية أو متوقفة" : "ما وصل قياس من محرك البث بعد", "", PG.cams ? () => restartSrc(c.id) : null); }
+    // الميكروفون وأجهزة الصوت
+    const mics = Object.values(ST.sources).filter((s) => s.type === "mic"), ain = devs.filter((d) => d.kind === "audioinput");
+    if (!mics.length) row("warn", "🎙 الميكروفون", "ما فيه مايك في المكسر", "أضفه من ＋ ← ميكروفون");
+    for (const m of mics) { const dev = ain.find((d) => d.deviceId === (m.settings || {}).deviceId) || (!(m.settings || {}).deviceId && ain[0]), mt = METERS[m.id], a = ST.audio[m.id] || {};
+      if (!dev) row("bad", "🎙 " + esc(m.name), "الجهاز غير موصول", "وصّله أو اختر جهاز ثاني", () => openProps(null, m.id));
+      else if (m.off || a.mute) row("warn", "🎙 " + esc(m.name), m.off ? "موقوف" : "مكتوم في المكسر");
+      else if (!mt) row(N ? "warn" : "na", "🎙 " + esc(m.name), "ما وصل مستوى الصوت بعد");
+      else if (mt.peak < -60) row("warn", "🎙 " + esc(m.name), `ساكت (${Math.round(mt.peak)} dB)`, "تكلّم الحين وأعد الفحص — لو بقى ساكت: الجهاز الخطأ أو مكتوم في ويندوز/GoXLR");
+      else if (mt.peak > -1) row("warn", "🎙 " + esc(m.name), `يوصل للحد (${Math.round(mt.peak)} dB)`, "نزّل المستوى — يسبب تشويش");
+      else row("ok", "🎙 " + esc(m.name), `${Math.round(mt.peak)} dB — ${esc(dev.label || "")}`); }
+    row(ain.length ? "ok" : "bad", "🔈 أجهزة الصوت", `${ain.length} إدخال · ${devs.filter((d) => d.kind === "audiooutput").length} إخراج`, devs.length && !devs.some((d) => d.label) ? "ويندوز ما أعطى أسماء الأجهزة — راجع صلاحيات الخصوصية" : "");
+    // صلاحيات ويندوز
+    const denied = Object.values(SRCERR).some((e) => /ويندوز مانع|NotAllowed|Permission/i.test(e.err)); row(!N ? "na" : denied ? "bad" : devs.some((d) => d.label) ? "ok" : "warn", "🔐 صلاحيات ويندوز (الكاميرا/المايك)", denied ? "ويندوز مانع الوصول" : devs.some((d) => d.label) ? "مسموح" : "غير مؤكد", denied ? "إعدادات ويندوز ← الخصوصية ← الكاميرا/الميكروفون ← اسمح لتطبيقات سطح المكتب" : "");
+    // مصادر الالتقاط
+    const caps = Object.values(ST.sources).filter((s) => ["display", "window", "game"].includes(s.type)), list = caps.length && N ? await N.sources().catch(() => []) : [];
+    for (const c of caps) { const ok = list.some((x) => x.id === (c.settings || {}).sourceId), cf = (PG.cams || []).find((x) => x.name === c.name && x.type !== "camera");
+      if (!N) row("na", "🖥 " + esc(c.name), "داخل البرنامج فقط"); else if (!ok) row("bad", "🖥 " + esc(c.name), c.type === "display" ? "الشاشة ما عادت موجودة" : "النافذة/اللعبة مقفلة أو تغيّرت", "افتح اللعبة ثم اضغط إصلاح — نلقاها بالاسم", () => onFindSrc({ d: { id: c.id } }));
+      else row(cf && cf.fps === 0 ? "warn" : "ok", "🖥 " + esc(c.name), cf ? cf.fps + " إطار/ث" : "موجودة", cf && cf.fps === 0 ? "الصورة واقفة — غالباً مصغّرة" : "", () => restartSrc(c.id)); }
+    // محرك البث وكرت الشاشة والمعالج
+    if (!N) row("na", "⚙ محرك البث", "داخل البرنامج فقط"); else { const best = ENC.find((k) => k !== "x264"); row(H && H.ffmpeg && !H.ffmpeg.ok ? "bad" : "ok", "⚙ محرك البث (FFmpeg)", (H && H.ffmpeg ? (H.ffmpeg.path === "bundled" ? "مدمج" : "من النظام") : "") + " · المرمّزات: " + ENC.join("، "), best ? "" : "ما فيه ترميز بكرت الشاشة — البث على المعالج");
+      for (const o of (S && S.outs) || []) if (o.kind === "stream") row(o.speed && o.speed < .95 ? "bad" : (o.drop / (o.frames || 1)) > .02 ? "warn" : "ok", `📡 البث ${o.cv === "v" ? "الطولي" : "العرضي"} (الحين)`, `${o.fps || 0} إطار/ث · ${o.kbps || 0} kbps · ${o.speed ? o.speed.toFixed(2) + "x" : ""}`, o.speed && o.speed < .95 ? "الجهاز أو الاتصال ما يلحق — خفّض الإطارات/الدقة/Bitrate" : "");
+      row(!S ? "na" : S.gpuPct > 90 ? "warn" : "ok", "🎮 كرت الشاشة", S ? `${esc(S.gpu || "")} · ${S.gpuPct != null ? S.gpuPct + "%" : "غير متاح"}` : "");
+      row(!S ? "na" : S.cpu > 85 ? "warn" : "ok", "🧠 المعالج والرام", S ? `المعالج ${S.cpu}% · الرام ${Math.round(S.ramUsed / 1024)} / ${Math.round(S.ramTot / 1024)} GB · البرنامج ${Math.round((S.appRam || 0) / 1024)} GB` : "");
+      if (S && S.mainLag != null) row(S.mainLag > 100 ? "warn" : "ok", "⏱ استجابة البرنامج", S.mainLag + " ms"); }
+    // الاتصال والخدمات
+    const t0 = performance.now(), api0 = await api("/api/studio/session").then((r) => ({ ok: r.ok, ms: Math.round(performance.now() - t0) })).catch(() => ({ ok: false }));
+    row(!navigator.onLine ? "off" : api0.ok ? (api0.ms > 1500 ? "warn" : "ok") : "bad", "🌐 الاتصال بالإنترنت وخادم بطوط ستريم", api0.ok ? api0.ms + " ms" : "تعذّر الوصول للخادم", api0.ms > 1500 ? "الاتصال بطيء" : "");
+    if (H) for (const r of H.rtmp || []) row(r.ok ? (r.ms > 400 ? "warn" : "ok") : "bad", "📡 خادم البث " + esc(r.host), r.ok ? r.ms + " ms" : "تعذّر الاتصال (" + esc(r.err || "") + ")", r.ok ? "" : "الإنترنت أو جدار الحماية يمنع منفذ البث");
+    else if (N) row("na", "📡 خوادم البث", "حدّث البرنامج لفحصها");
+    if (!ST.outputs.length) row("warn", "📡 منصات البث", "ما أضفت منصة", "الإعدادات ← منصات البث"); else for (const o of ST.outputs) if (N && !KEYS[o.id] && o.on !== false) row("warn", "🔑 " + esc(o.name), "بدون مفتاح بث");
+    row(WS && WS.readyState === 1 ? "ok" : "off", "🔗 خدمة التفاعلات والسابثون (حسابك)", WS && WS.readyState === 1 ? "متصلة" : "غير متصلة", WS && WS.readyState === 1 ? "" : "تنعاد تلقائياً — أو اضغط إصلاح", WS && WS.readyState === 1 ? null : () => { try { WS && WS.close(); } catch (e) {} connectHub(); });
+    row(SES && SES.sub && SES.sub.full ? "ok" : "warn", "👤 الحساب والاشتراك", SES ? esc(SES.sub.label || "") : "");
+    // المساحة
+    if (H && H.disk) row(H.disk.error ? "na" : H.disk.freeGB < 5 ? "bad" : H.disk.freeGB < 20 ? "warn" : "ok", "💾 المساحة (مجلد التسجيل)", H.disk.error ? esc(H.disk.error) : `${H.disk.freeGB} GB فاضية من ${H.disk.totGB}`, H.disk.freeGB < 20 ? "ساعة تسجيل 1080p60 تاخذ قرابة 5 GB" : ""); else row("na", "💾 المساحة", N ? "حدّث البرنامج لفحصها" : "داخل البرنامج فقط");
+    out.innerHTML = `<table class="qtab hc">${R.join("")}</table><p class="muted small">آخر فحص: ${new Date().toLocaleTimeString("ar-SA")}</p>`;
+    out.onclick = (e) => { const f = e.target.dataset.hfix; if (f && FIX[f]) { FIX[f](); toast("تم — أعد الفحص بعد ثواني"); } }; }
   window.B6Studio = { get state() { return ST; }, set state(v) { ST = normState(v); dirty = true; renderAll(); pushStages(); }, addSource, openLib, openSettings, save, renderAll, selectScene, get sel() { return SEL; }, set sel(v) { SEL = v; renderAll(); }, get rev() { return REV; },
-    undo, redo, itemCmd, setDemo, openQuality, openSync, addChat, dupItem, copyItem, pasteItem, openProps, get demo() { return DEMO; }, setPaused, openTests, runTest, get perf() { return perfEff(); }, set perfCfg(v) { PERF = { ...PERF, ...v }; savePerf(); renderCanvases(); syncPreviewCfg(); }, get bounds() { return BNDS; }, vis: (id) => { const it = items().find((i) => i.id === id); return it ? vis(it) : null; },
+    undo, redo, itemCmd, runHealth: () => { openSettings("health"); setTimeout(() => $("#hcRun").click(), 50); }, restartSrc, setDemo, openQuality, openSync, addChat, dupItem, copyItem, pasteItem, openProps, get demo() { return DEMO; }, setPaused, openTests, runTest, get perf() { return perfEff(); }, set perfCfg(v) { PERF = { ...PERF, ...v }; savePerf(); renderCanvases(); syncPreviewCfg(); }, get bounds() { return BNDS; }, vis: (id) => { const it = items().find((i) => i.id === id); return it ? vis(it) : null; },
     get studio() { return studio; }, get drafts() { return DR; }, items: () => items(), get hist() { return { undo: HU.length, redo: HR.length }; },
     dragTick: (dx) => { const it = items().find((i) => i.id === SEL) || items()[items().length - 1]; if (!it) return; it.x += dx; if (perfEff().mode === "legacy") { const d = { state: clean(), overlayToken: SES && SES.overlayToken, program: ST.program }; for (const cv of cvOn()) stageSend(cv, "program", "state", d); } else liveXf(it); drawSel(); },
     probe, metrics: () => ({ uiFps: UIFPS, pv: PVSTAT, pg: PGSTAT, stats: STATS, live: LIVE, mode: perfEff().mode }) };
