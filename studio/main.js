@@ -176,7 +176,7 @@ setInterval(() => { if (!ui) return; const outs = live.procs.map((p) => { const 
 let SYNCT = null;
 function analyzeSync(file, fps) { return new Promise((res) => {
   const a = ["-hide_banner", "-nostats", "-i", file, "-vf", "scale=32:32,showinfo", "-af", "asetnsamples=n=480:p=0,astats=metadata=1:reset=1,ametadata=mode=print:key=lavfi.astats.Overall.RMS_level", "-f", "null", "-"];
-  const p = spawn(ffmpegPath(), a, { windowsHide: true }); let err = ""; p.stderr.on("data", (d) => { err += d; }); p.on("error", () => res(null));
+  const p = spawn(ffmpegPath(), a, { windowsHide: true }); let err = ""; p.stderr.on("data", (d) => { err += d; }); p.on("error", () => res(null)); setTimeout(() => { try { p.kill(); } catch {} }, 90000);
   p.on("close", () => { const flashes = [], beeps = []; let prevY = 0, prevA = -99, lastT = null;
     for (const line of err.split(/\r?\n/)) {
       let m = /showinfo.*pts_time:([\d.]+).*mean:\[(\d+)/.exec(line); if (m) { const t = +m[1], y = +m[2]; if (y > 170 && prevY < 120) flashes.push(t * 1000); prevY = y; continue; }
@@ -189,7 +189,7 @@ async function runSyncTest(opt) { opt = opt || {}; if (live.streaming) return { 
   const n = Math.max(3, Math.min(60, +opt.n || 6)), every = Math.max(800, Math.min(5000, +opt.every || 1000)), fps = Math.min(60, +ST.fps || 30);
   const file = path.join(os.tmpdir(), `B6O6-sync-test-${Date.now()}.mkv`); SYNCT = {};
   const prev = SYNC_LEGACY; SYNC_LEGACY = !!opt.legacy; const g = { enc: F.pickEncoder("auto", encoders), bitrate: 8000, fps, targets: [{ file, fileFmt: "matroska" }] }; const p = spawnGroup(cv, g, "sync"); SYNC_LEGACY = prev; live.procs.push(p);
-  const closed = new Promise((r) => p.on("close", r)); const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const applied = syncDelay();
+  const closed = Promise.race([new Promise((r) => p.on("close", r)), new Promise((r) => setTimeout(r, 15000))]); const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const applied = syncDelay();
   await sleep(1800); try { w.webContents.send("b6", "synctest", { n, every }); } catch {} await sleep(n * every + 1200);
   p.stopping = true; try { p.stdin.end(); if (p.audio) p.audio.end(); } catch {} setTimeout(() => { try { p.kill(); } catch {} }, 6000); await closed;
   const r = await analyzeSync(file, fps); SYNCT = null; if (!r || !r.offsets.length) return { ok: false, error: "ما قدرنا نقيس — ما انلقط الوميض أو النغمة في الملف", file, raw: r };
@@ -274,6 +274,7 @@ if (SELFTEST) app.whenReady().then(() => setTimeout(() => runSelftest().catch((e
 async function runSelftest() {
   fs.mkdirSync(SELFTEST, { recursive: true }); const out = { at: new Date().toISOString(), version: app.getVersion(), os: os.release(), cpus: os.cpus().length, cpuModel: (os.cpus()[0] || {}).model, gpu: "", phases: [] };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const js = (c) => ui.webContents.executeJavaScript(c, true);
+  const step = (m) => { try { fs.appendFileSync(path.join(SELFTEST, "progress.txt"), new Date().toISOString() + " " + m + "\n"); } catch {} }; step("start");
   for (let i = 0; i < 120; i++) { try { if (await js("!!(window.B6Studio && !document.querySelector('#app').hidden)")) break; } catch {} await sleep(500); }
   await sleep(2500);
   const scr = (await desktopCapturer.getSources({ types: ["screen"] }).catch(() => []))[0];
@@ -291,11 +292,11 @@ async function runSelftest() {
   await sleep(6000);
   out.gpu = gpuName; out.encoders = encoders;
   const shot = async (name) => { try { const img = await ui.webContents.capturePage(); fs.writeFileSync(path.join(SELFTEST, name + ".png"), img.toPNG()); } catch (e) { out["shotErr_" + name] = String(e.message || e); } };
-  await shot("01-open-before-stream");
+  await shot("01-open-before-stream"); step("scene ready");
   const rec = await js("B6Studio.metrics().live"); startRec(); await sleep(2500);
   await js("B6Studio.setDemo(false); true");
   for (const [name, cfg] of [["legacy-v30", { legacy: true, profile: "high", paused: false }], ["new-live", { legacy: false, profile: "high", paused: false }], ["new-low", { legacy: false, profile: "low", paused: false }], ["paused", { legacy: false, profile: "high", paused: true }]]) {
-    await js(`B6Studio.perfCfg = ${JSON.stringify(cfg)}; true`); await sleep(3500);
+    step("phase " + name); await js(`B6Studio.perfCfg = ${JSON.stringify(cfg)}; true`); await sleep(3500);
     const ph = { name, samples: [], probes: [] }; let dir = 1; const t0 = Date.now(); let lastProbe = 0;
     const drag = setInterval(() => { js(`B6Studio.dragTick(${dir * 6})`).catch(() => {}); dir = -dir; }, 33);
     while (Date.now() - t0 < 12000) { await sleep(250);
@@ -309,7 +310,8 @@ async function runSelftest() {
   // مزامنة الصوت والصورة: نفس الجهاز ونفس الضغط (تسجيل شغّال بالخلفية) — مسار V30 القديم مقابل الساعة الموحدة، 20 وميض على 30 ثانية
   await js("B6Studio.perfCfg = { legacy: false, profile: 'high', paused: false }; true"); await sleep(2000);
   const strip = (r) => r ? { ok: r.ok, error: r.error, engine: r.engine, median: r.median, first: r.first, last: r.last, offsets: r.offsets, applied: r.applied, flashes: r.flashes, beeps: r.beeps, resMs: r.resMs } : null;
-  out.sync = { legacy: strip(await runSyncTest({ n: 20, every: 1500, legacy: true }).catch((e) => ({ ok: false, error: String(e) }))), unified: strip(await runSyncTest({ n: 20, every: 1500 }).catch((e) => ({ ok: false, error: String(e) }))) };
+  step("sync legacy"); const sl = strip(await runSyncTest({ n: 20, every: 1500, legacy: true }).catch((e) => ({ ok: false, error: String(e) }))); step("sync unified " + JSON.stringify(sl));
+  const su = strip(await runSyncTest({ n: 20, every: 1500 }).catch((e) => ({ ok: false, error: String(e) }))); step("sync done " + JSON.stringify(su)); out.sync = { legacy: sl, unified: su };
   const rp = live.procs.find((p) => p.kind === "rec"); out.recording = rp ? { frames: rp.st.frame, fps: rp.st.fps, speed: rp.st.speed, ffmpegDrop: rp.st.drop || 0, appDrop: rp.st.myDrop, sent: rp.st.sent, file: live.recFile } : null;
   await js("B6Studio.perfCfg = { legacy: false, profile: 'high', paused: false }; B6Studio.setDemo(true); true"); await sleep(4000); await shot("02-preview-demo-data");
   await js("B6Studio.openTests(); true"); await sleep(600); await js("B6Studio.runTest('likes'); B6Studio.runTest('chat'); true"); await sleep(2500); await shot("03-plugin-tests");

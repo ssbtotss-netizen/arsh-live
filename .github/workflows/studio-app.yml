@@ -58,7 +58,8 @@ jobs:
           Start-Sleep 3
           $env:B6O6_SELFTEST = "$PWD\selftest"; $env:B6O6_URL = "http://127.0.0.1:8790"
           $p = Start-Process "studio\dist\win-unpacked\B6O6 Studio.exe" -PassThru
-          if (-not $p.WaitForExit(540000)) { $p.Kill(); throw "selftest timeout" }
+          if (-not $p.WaitForExit(540000)) { $p.Kill(); if (Test-Path selftest\progress.txt) { Get-Content selftest\progress.txt }; throw "selftest timeout" }
+          if (Test-Path selftest\progress.txt) { Get-Content selftest\progress.txt }
           Stop-Process $srv -ErrorAction SilentlyContinue
           Get-ChildItem selftest | Format-Table Name, Length
           if (Test-Path selftest\selftest-error.txt) { Get-Content selftest\selftest-error.txt; throw "selftest error" }
