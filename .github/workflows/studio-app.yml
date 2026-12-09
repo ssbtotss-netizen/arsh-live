@@ -40,6 +40,7 @@ jobs:
         run: npm version "0.1.${{ github.run_number }}" --no-git-tag-version
       - run: npm install
         working-directory: studio
+      - run: node tests/studio-package.test.js
       - run: npm run dist
         working-directory: studio
       - name: التحقق من ملف التثبيت
