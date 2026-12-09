@@ -196,8 +196,6 @@ async function runSyncTest(opt) { opt = opt || {}; if (live.streaming) return { 
   p.stopping = true; try { p.stdin.end(); if (p.audio) p.audio.end(); } catch {} setTimeout(() => { try { p.kill(); } catch {} }, 6000); await closed;
   const r = await analyzeSync(file, fps); SYNCT = null; if (!r || !r.offsets.length) return { ok: false, error: "ما قدرنا نقيس — ما انلقط الوميض أو النغمة في الملف", file, raw: r };
   return { ok: true, file, applied, engine: r.median - applied, ...r }; }
-handle("studio:synctest", (o) => runSyncTest(o));
-handle("studio:showfile", (f) => { if (typeof f === "string" && /B6O6-sync-test-\d+\.mkv$/.test(f)) shell.showItemInFolder(f); return true; });
 
 /* ---------------- الاختصارات العامة ---------------- */
 function setHotkeys(list) { globalShortcut.unregisterAll(); const failed = [];
@@ -207,6 +205,8 @@ function setHotkeys(list) { globalShortcut.unregisterAll(); const failed = [];
 /* ---------------- IPC ---------------- */
 function guardIpc(e) { const u = e.senderFrame && e.senderFrame.url || ""; return sameOrigin(u); }
 const handle = (ch, fn) => ipcMain.handle(ch, async (e, ...a) => { if (!guardIpc(e)) throw new Error("denied"); return fn(...a); });
+handle("studio:synctest", (o) => runSyncTest(o));
+handle("studio:showfile", (f) => { if (typeof f === "string" && /B6O6-sync-test-\d+\.mkv$/.test(f)) shell.showItemInFolder(f); return true; });
 handle("studio:info", () => ({ version: app.getVersion(), encoders, encLabels: Object.fromEntries(encoders.map((k) => [k, F.ENCODERS[k].label])), platform: process.platform, gpu: gpuName, cores: os.cpus().length, memGB: Math.round(os.totalmem() / 1073741824), winBuild: winBuild(), ffmpeg: ffmpegPath() !== "ffmpeg", live: pubLive() }));
 handle("studio:config", (c) => { if (c && typeof c === "object") { if (c.canvases) ST.canvases = c.canvases; if (Array.isArray(c.outputs)) ST.outputs = c.outputs; if (c.rec) ST.rec = c.rec; if (c.audioSync && typeof c.audioSync === "object") { AS = { raw: !!c.audioSync.raw, auto: c.audioSync.auto !== false, offset: Math.max(-1000, Math.min(2000, +c.audioSync.offset || 0)), minSrc: Math.max(-2000, Math.min(0, +c.audioSync.minSrc || 0)) }; applySync(); } ST.fps = Math.max(...[30, ...(ST.outputs || []).map((o) => +o.fps || 30)]); syncStages(); } return { ok: true }; });
 handle("studio:stage", (cv, role, t, d) => { const w = role === "preview" ? previews[cv] : stages[cv]; if (w && !w.isDestroyed()) w.webContents.send("b6", t, d); return true; });
