@@ -42,10 +42,14 @@
   const recNote = (id, state, ex) => { if (OUTPUT || (!window.b6stage && EDIT)) bridge.send("recover", { id, state, ...(ex || {}) }); };
   function watchStream(key, ms, src) { for (const tr of ms.getVideoTracks()) { let mt = 0;
       tr.addEventListener("ended", () => streamDead(key, src.id, "ended"));
-      tr.addEventListener("mute", () => { clearTimeout(mt); mt = setTimeout(() => { if (tr.muted && tr.readyState === "live" && src.type === "camera") streamDead(key, src.id, "muted"); }, 4000); });
+      tr.addEventListener("mute", () => { clearTimeout(mt); mt = setTimeout(() => { if (tr.muted && tr.readyState === "live" && src.type === "camera" && autoOk(src.id)) streamDead(key, src.id, "muted"); }, 6000); });
       tr.addEventListener("unmute", () => clearTimeout(mt)); } }
-  function streamDead(key, srcId, why) { const p = streams.get(key); if (!p) return; streams.delete(key); p.then((ms) => ms.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} })).catch(() => {});
-    const src = S.sources[srcId]; if (!src) return; DEAD.add(srcId); const r = REC[srcId] = REC[srcId] || { n: 0 }; r.why = why;
+  // سجل الانقطاعات + حماية من الحلقة: 3 استعادات تلقائية خلال 10 دقائق = نوقف الاستعادة بسبب «تجمد/صمت»
+  // (نكمل فقط لو الجهاز فعلاً انفصل) وننبه صانع المحتوى بدل ما نفصل ونشغل باستمرار
+  const CLOG = {}; const logDrop = (id, why) => { const L = CLOG[id] = CLOG[id] || []; L.push({ at: Date.now(), why }); if (L.length > 20) L.shift(); };
+  function autoOk(id) { const L = (CLOG[id] || []).filter((x) => Date.now() - x.at < 600000 && (x.why === "frozen" || x.why === "muted")); if (L.length < 3) return true; const r = REC[id] = REC[id] || { n: 0 }; if (!r.loopNoted) { r.loopNoted = 1; recNote(id, "unstable", { type: (S.sources[id] || {}).type }); } return false; }
+  function streamDead(key, srcId, why) { const p = streams.get(key); if (!p) return; streams.delete(key); logDrop(srcId, why); p.then((ms) => ms.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} })).catch(() => {});
+    const src = S.sources[srcId]; if (!src) return; DEAD.add(srcId); const r = REC[srcId] = REC[srcId] || { n: 0 }; r.why = why; camFb();
     if (src.type !== "camera" && why === "ended" && src.settings && src.settings.sourceId) bridge.send("findsrc", { id: srcId, type: src.type, sourceId: src.settings.sourceId, name: src.settings.winName || src.name });
     recNote(srcId, "lost", { why, type: src.type }); scheduleRecover(srcId, true); }
   function visibleUse(srcId) { for (const [id, rec] of itemEls) if (rec.src === srcId) { const f = findItem(id); if (f && !f.L[f.i].hidden) return true; } return false; }
@@ -53,19 +57,23 @@
     if (!visibleUse(srcId)) { r.waitShow = 1; return; } // مخفي: ما نشغّل الكاميرا لين صانع المحتوى يظهرها
     const lim = src.type === "camera" ? BACKOFF.length : 60; if (r.n >= lim) { if (!r.gaveUp) { r.gaveUp = 1; recNote(srcId, "fail", { type: src.type }); } return; }
     const d = now && r.n === 0 ? 300 : src.type === "camera" ? BACKOFF[Math.min(Math.max(0, r.n - 1), BACKOFF.length - 1)] : 5000; r.n++; r.t = setTimeout(() => { r.t = 0; rebuildSrc(srcId); }, d); }
+  // صورة بديلة (اختيارية) مكان الكاميرا وقت الانقطاع — بدل الشاشة السوداء
+  function camFb() { for (const [, rec] of itemEls) { const src = S.sources[rec.src]; if (!src || src.type !== "camera") continue; const fb = (src.settings || {}).fbPath, on = !!fb && DEAD.has(src.id); let o = rec.inner.querySelector(":scope > .camfb");
+      if (!on) { if (o) o.remove(); continue; } if (!o) { o = document.createElement("img"); o.className = "camfb"; o.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:4"; rec.inner.appendChild(o); } const u = fileUrl({ path: fb }); if (o.getAttribute("src") !== u) o.src = u; } }
   function rebuildSrc(srcId) { for (const [id, rec] of itemEls) if (rec.src === srcId) { rec.box.remove(); itemEls.delete(id); delete CAMF[id]; } render(); }
-  function onCapOk(src) { const r = REC[src.id]; if (!r) return; const was = r.n; clearTimeout(r.t); delete REC[src.id]; DEAD.delete(src.id); if (was || r.why) recNote(src.id, "ok", { n: was, type: src.type }); }
+  function onCapOk(src) { const r = REC[src.id]; if (!r) return; const was = r.n; clearTimeout(r.t); delete REC[src.id]; DEAD.delete(src.id); camFb(); if (was || r.why) recNote(src.id, "ok", { n: was, type: src.type }); }
   function onCapFail(src, e) { const err = String(e && (e.name || e.message) || e); if (!(REC[src.id] && REC[src.id].n > 1)) bridge.send("srcerr", { id: src.id, err: capErr(src, err) });
     if (!CAN_CAPTURE || /^(no source|type)$/.test(String(e && e.message))) return; // مصدر غير مُعد أو واجهة الويب: ما فيه شي نستعيده
-    const r = REC[src.id] = REC[src.id] || { n: 0 }; r.why = r.why || "open"; r.err = err; DEAD.add(src.id); if (!r.t) scheduleRecover(src.id); }
+    const r = REC[src.id] = REC[src.id] || { n: 0 }; r.why = r.why || "open"; r.err = err; DEAD.add(src.id); camFb(); if (!r.t) scheduleRecover(src.id); }
   const capErr = (src, e) => /NotReadable|TrackStart|Could not start/i.test(e) ? (src.type === "camera" ? "الكاميرا مستخدمة من برنامج ثاني أو علّقت — سكّر البرامج الثانية اللي تستخدمها (مثل Streamlabs/Zoom) وبنحاول نرجعها تلقائياً" : "تعذّر بدء الالتقاط — بنحاول مرة ثانية") : /NotFound|Overconstrained/i.test(e) ? (src.type === "camera" ? "الكاميرا غير موصولة أو تغيّر جهازها — وصّلها وبترجع تلقائياً" : "النافذة/الشاشة ما عادت موجودة — نحاول نلقاها") : /NotAllowed|Permission/i.test(e) ? "ويندوز مانع الوصول — افتح إعدادات الخصوصية في ويندوز واسمح للتطبيقات بالكاميرا" : e;
   // توصيل جهاز (كاميرا رجعت بعد فصل السلك) = محاولة فورية لكل المصادر المتعطلة
   if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener("devicechange", () => { for (const id of [...DEAD]) { const r = REC[id]; if (!r) continue; r.n = 0; r.gaveUp = 0; clearTimeout(r.t); r.t = 0; scheduleRecover(id, true); } });
   // إعادة تشغيل يدوية لمصدر (زر «إعادة تشغيل الكاميرا/المصدر») بدون إيقاف البث
   function restartSource(srcId) { for (const [k, p] of streams) if (k.startsWith((S.sources[srcId] || {}).type + ":")) { const src = S.sources[srcId], st = src.settings || {}; if (k.indexOf(":" + (st.deviceId || st.sourceId || "") + ":") > 0) { streams.delete(k); p.then((ms) => ms.getTracks().forEach((t) => t.stop())).catch(() => {}); } }
-    const r = REC[srcId]; if (r) clearTimeout(r.t); delete REC[srcId]; DEAD.delete(srcId); rebuildSrc(srcId); }
+    const r = REC[srcId]; if (r) clearTimeout(r.t); delete REC[srcId]; DEAD.delete(srcId); logDrop(srcId, "manual"); CLOG[srcId] = (CLOG[srcId] || []).filter((x) => x.why === "manual"); rebuildSrc(srcId); }
   // تحرير الأجهزة اللي ما عاد يستخدمها أي مصدر (مصدر محذوف = الكاميرا تنطفي فعلاً)
-  function gcStreams() { const used = new Set(); for (const [, rec] of itemEls) { const src = S.sources[rec.src]; if (src) used.add(src.type + ":" + ((src.settings || {}).deviceId || (src.settings || {}).sourceId || "") + ":"); }
+  // الكاميرا تبقى شغالة طول ما هي مضافة في أي مشهد (التنقل بين المشاهد ما يعيد تشغيلها) — تنطفي فقط لو انحذفت من كل المشاهد
+  function gcStreams() { const used = new Set(); for (const sc of S.scenes || []) for (const k in sc.items || {}) for (const it of sc.items[k] || []) { const src = S.sources[it.src]; if (src) used.add(src.type + ":" + ((src.settings || {}).deviceId || (src.settings || {}).sourceId || "") + ":"); }
     for (const [k, p] of streams) { if (![...used].some((u) => k.startsWith(u))) { streams.delete(k); p.then((ms) => ms.getTracks().forEach((t) => t.stop())).catch(() => {}); } }
     for (const id of Object.keys(REC)) if (!S.sources[id]) { clearTimeout(REC[id].t); delete REC[id]; DEAD.delete(id); } }
   const fileUrl = (s) => s.url || (s.path ? "b6o6file:///" + encodeURI(String(s.path).replace(/\\/g, "/")).replace(/^\/+/, "") : "");
@@ -131,7 +139,7 @@
     } else el = placeholder(src);
     if (el.tagName === "VIDEO") el.addEventListener("loadedmetadata", () => { if (el.videoWidth) natSet(it.id, [el.videoWidth, el.videoHeight]); });
     // معدل إطارات الكاميرا/الالتقاط الفعلي (لفحص جودة البث)
-    if (el.tagName === "VIDEO" && (t === "camera" || t === "display" || t === "window" || t === "game") && el.requestVideoFrameCallback) { const id = it.id; CAMF[id] = { n: 0, type: t, name: src.name }; const f = (_n, md) => { if (!CAMF[id]) return; CAMF[id].n++; if (md && md.captureTime && md.expectedDisplayTime) { const L = CAMF[id].lat || (CAMF[id].lat = []); L.push(md.expectedDisplayTime - md.captureTime); if (L.length > 90) L.shift(); } el.requestVideoFrameCallback(f); }; el.requestVideoFrameCallback(f); }
+    if (el.tagName === "VIDEO" && (t === "camera" || t === "display" || t === "window" || t === "game") && el.requestVideoFrameCallback) { const id = it.id; CAMF[id] = { n: 0, tot: 0, type: t, name: src.name }; const f = (_n, md) => { if (!CAMF[id]) return; CAMF[id].n++; CAMF[id].tot++; if (md && md.captureTime && md.expectedDisplayTime) { const L = CAMF[id].lat || (CAMF[id].lat = []); L.push(md.expectedDisplayTime - md.captureTime); if (L.length > 90) L.shift(); } el.requestVideoFrameCallback(f); }; el.requestVideoFrameCallback(f); }
     if (el.tagName === "IMG") el.addEventListener("load", () => { if (el.naturalWidth) natSet(it.id, [el.naturalWidth, el.naturalHeight]); });
     if (el.tagName === "VIDEO" && s.fx && s.fx.chroma && s.fx.chroma.on) { const c = chromaCanvas(el); if (c) { $hidden.appendChild(el); c.__set(s.fx.chroma); return c; } }
     return el;
@@ -180,7 +188,7 @@
         if (rec.box.parentNode !== se) se.appendChild(rec.box); rec.box.style.zIndex = String(z + 1); rec.scene = sc.id;
         const el = rec.inner.firstChild; if (el) styleContent(el, src); layoutItem(rec.box, rec.inner, it, src); }); }
     for (const [id, rec] of itemEls) if (!live.has(id)) { rec.box.remove(); itemEls.delete(id); dropItemAudio(id); }
-    clearTimeout(render.gc); render.gc = setTimeout(gcStreams, 3000);
+    clearTimeout(render.gc); render.gc = setTimeout(gcStreams, 3000); if (DEAD.size) camFb();
     for (const id of [...DEAD]) { const r = REC[id]; if (r && r.waitShow && visibleUse(id)) { r.waitShow = 0; scheduleRecover(id, true); } }
     for (const [id, e] of sceneEls) if (!S.scenes.some((x) => x.id === id)) { e.remove(); sceneEls.delete(id); }
     for (const [id, e] of sceneEls) if (!transitioning) e.style.display = id === program ? "" : "none";
@@ -350,16 +358,25 @@
     $stage.style.transformOrigin = "0 0"; $stage.style.transform = k < 1 ? `scale(${k})` : ""; bridge.send("fit", { k, vw: iw, vh: ih, w: W, h: H }); }
   window.addEventListener("resize", applyFit);
 
-  // تجمّد الصورة: مصدر ظاهر وبثه «حي» لكن ما يوصل منه ولا إطار 5 ثواني متتالية
-  const STALL = {}; if (OUTPUT) setInterval(() => { for (const id in CAMF) { const rec = itemEls.get(id); if (!rec) { delete STALL[id]; continue; } const c = CAMF[id], seen = c.n2 !== c.n; c.n2 = c.n;
-      if (seen || rec.box.style.display === "none" || document.hidden) { if (STALL[id] && STALL[id].noted) recNote(rec.src, "resumed", { type: c.type }); delete STALL[id]; continue; } const st = STALL[id] = STALL[id] || { s: 0 }; st.s++;
-      if (st.s === 5) { const src = S.sources[rec.src]; if (!src) continue; if (src.type === "camera") { const k = [...streams.keys()].find((k) => k.startsWith("camera:" + ((src.settings || {}).deviceId || "") + ":")); if (k) streamDead(k, src.id, "frozen"); delete STALL[id]; }
+  // تجمّد الصورة: مصدر ظاهر وبثه «حي» لكن ما وصل منه ولا إطار 8 ثواني متتالية.
+  // V31.2: كان يقارن عدّاد الإطارات اللي يتصفّر كل ثانية (لقياس الأداء) — مع كاميرا ثابتة 30fps يطلع نفس الرقم كل ثانية
+  // فيحسبها «متجمدة» ويعيد تشغيلها كل ~5 ثواني (الفصل والرجوع المتكرر). الحين عدّاد إجمالي ما يتصفّر أبداً.
+  const STALL = {}; if (OUTPUT) setInterval(() => { for (const id in CAMF) { const rec = itemEls.get(id); if (!rec) { delete STALL[id]; continue; } const c = CAMF[id], seen = c.seenTot !== c.tot; c.seenTot = c.tot;
+      const v = rec.inner.firstChild, tr = v && v.srcObject && v.srcObject.getVideoTracks && v.srcObject.getVideoTracks()[0], waiting = !tr || tr.readyState !== "live" || !v.videoWidth;
+      if (seen || waiting || rec.box.style.display === "none" || document.hidden) { if (STALL[id] && STALL[id].noted) recNote(rec.src, "resumed", { type: c.type }); delete STALL[id]; continue; } const st = STALL[id] = STALL[id] || { s: 0 }; st.s++;
+      if (st.s === 8) { const src = S.sources[rec.src]; if (!src) continue; if (src.type === "camera") { const k = [...streams.keys()].find((k) => k.startsWith("camera:" + ((src.settings || {}).deviceId || "") + ":")); if (k && autoOk(src.id)) streamDead(k, src.id, "frozen"); else if (!st.noted) { st.noted = 1; recNote(src.id, "frozen", { type: src.type }); } if (st.noted) continue; delete STALL[id]; }
         else { st.noted = 1; recNote(src.id, "frozen", { type: src.type }); } } } }, 1000);
+  // حالة كل كاميرا (الدقة والإطارات الفعلية، المدعوم من الجهاز، سجل الانقطاعات) — لخصائص المصدر وفحص الصحة
+  if (OUTPUT) setInterval(() => { const out = {}; for (const src of Object.values(S.sources || {})) { if (src.type !== "camera") continue; let tr = null, fps = null;
+      let used = false; for (const [id, rec] of itemEls) if (rec.src === src.id) { used = true; const v = rec.inner.firstChild; tr = tr || (v && v.srcObject && v.srcObject.getVideoTracks && v.srcObject.getVideoTracks()[0]); if (CAMF[id]) fps = CAMF[id].fpsLast; } if (!used && !DEAD.has(src.id)) continue;
+      let set = null, cap = null; try { if (tr) { const g = tr.getSettings(); set = { w: g.width, h: g.height, fps: g.frameRate ? Math.round(g.frameRate) : null, label: tr.label }; const c = tr.getCapabilities ? tr.getCapabilities() : null; if (c) cap = { w: c.width && c.width.max, h: c.height && c.height.max, fps: c.frameRate && Math.round(c.frameRate.max) }; } } catch (e) {}
+      out[src.id] = { state: DEAD.has(src.id) ? (REC[src.id] && REC[src.id].gaveUp ? "lost" : REC[src.id] && REC[src.id].waitShow ? "hidden-lost" : "recovering") : tr && tr.readyState === "live" ? (tr.muted ? "nosignal" : "live") : "off", set, cap, fps, log: (CLOG[src.id] || []).slice(-5), err: REC[src.id] && REC[src.id].err || null }; }
+    if (Object.keys(out).length) bridge.send("camstat", out); }, 2000);
   /* ---------------- قياس الأداء الحقيقي: إطارات الرسم وتأخير معالجة الإضافات ---------------- */
   if (OUTPUT || EDIT || ROLE === "preview") { let fr = 0, lagMax = 0, lagSum = 0, lagN = 0, last = performance.now();
     const raf = () => { fr++; requestAnimationFrame(raf); }; requestAnimationFrame(raf);
     setInterval(() => { const now = performance.now(), lag = Math.max(0, now - last - 50); last = now; lagSum += lag; lagN++; if (lag > lagMax) lagMax = lag; }, 50);
-    setInterval(() => { const cams = []; for (const id in CAMF) { if (!itemEls.has(id)) { delete CAMF[id]; continue; } cams.push({ id, type: CAMF[id].type, name: CAMF[id].name, fps: CAMF[id].n }); CAMF[id].n = 0; }
+    setInterval(() => { const cams = []; for (const id in CAMF) { if (!itemEls.has(id)) { delete CAMF[id]; continue; } cams.push({ id, type: CAMF[id].type, name: CAMF[id].name, fps: CAMF[id].n }); CAMF[id].fpsLast = CAMF[id].n; CAMF[id].n = 0; }
       bridge.send("perf", { fps: fr, lagMax: Math.round(lagMax), lagAvg: Math.round(lagSum / Math.max(1, lagN)), items: itemEls.size, cams }); fr = 0; lagMax = 0; lagSum = 0; lagN = 0; }, 1000); }
 
   bridge.on((t, d) => {

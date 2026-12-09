@@ -31,13 +31,13 @@ const B = process.env.STV || 'http://127.0.0.1:8799';
   ok(await p.evaluate(() => __gum) === g2 && await live() === 0, 'hidden camera that failed is NOT reopened (privacy) — camera light stays off');
   await send(st(false)); await p.waitForTimeout(2500); ok(await vidOk(), 'showing it again brings the camera back');
   // 4) إخفاء/إظهار + إيقاف/تشغيل 50 مرة: بدون جلسات مكررة أو تسرب
-  for (let i = 0; i < 50; i++) { await send(st(i % 2 === 0)); await p.waitForTimeout(60); } await send(st(false)); await p.waitForTimeout(1500);
-  ok(await vidOk() && await live() === 1, `50× hide/show: camera works, ${await live()} capture session`);
-  for (let i = 0; i < 50; i++) { await p.evaluate(() => __deliver('restartSource', { id: 'cam' })); await p.waitForTimeout(80); } await p.waitForTimeout(2500);
-  ok(await vidOk() && await live() === 1, `50× «إعادة تشغيل الكاميرا»: works, ${await live()} capture session (old ones released)`);
+  for (let i = 0; i < 100; i++) { await send(st(i % 2 === 0)); await p.waitForTimeout(60); } await send(st(false)); await p.waitForTimeout(1500);
+  ok(await vidOk() && await live() === 1, `100× hide/show: camera works, ${await live()} capture session`);
+  for (let i = 0; i < 100; i++) { await p.evaluate(() => __deliver('restartSource', { id: 'cam' })); await p.waitForTimeout(80); } await p.waitForTimeout(2500);
+  ok(await vidOk() && await live() === 1, `100× «إعادة تشغيل الكاميرا»: works, ${await live()} capture session (old ones released)`);
   // 5) تجمّد الصورة (البث حي لكن ما يوصل إطارات) → استعادة
-  const ok0 = await notes('ok'); await p.evaluate(() => { const v = document.querySelector('.item[data-id="ic"] video'); v.pause(); }); await p.waitForTimeout(8000);
-  ok(await notes('ok') > ok0 && await vidOk(), 'frozen camera (no frames 5 s) detected and recovered');
+  const ok0 = await notes('ok'); await p.evaluate(() => { const v = document.querySelector('.item[data-id="ic"] video'); v.pause(); }); await p.waitForTimeout(11500);
+  ok(await notes('ok') > ok0 && await vidOk(), 'frozen camera (no frames 8 s) detected and recovered');
   // 6) فصل السلك وفشل كل المحاولات → تنبيه + ترجع لحالها أول ما ينوصل جهاز (devicechange)
   await p.evaluate(() => { window.__failNext = 99; const t = document.querySelector('.item[data-id="ic"] video').srcObject.getVideoTracks()[0]; t.stop(); t.dispatchEvent(new Event('ended')); });
   await p.waitForTimeout(1000); const gA = await p.evaluate(() => __gum); await p.waitForTimeout(3000); const gB = await p.evaluate(() => __gum);

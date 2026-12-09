@@ -73,7 +73,7 @@
 
   /* ---------------- المسارح (البث الفعلي) ---------------- */
   // أمان: البرنامج يعرض ملفات الجهاز فقط لو كانت مصادر اخترتها أنت (يمنع أي صفحة خارجية من قراءة ملفاتك)
-  function allowFiles() { if (!N || !N.allowFiles) return; const L = Object.values(ST.sources).map((s) => s.settings && s.settings.path).filter(Boolean), k = L.join("|"); if (k === allowFiles.k) return; allowFiles.k = k; N.allowFiles(L); }
+  function allowFiles() { if (!N || !N.allowFiles) return; const L = Object.values(ST.sources).flatMap((s) => [s.settings && s.settings.path, s.settings && s.settings.fbPath]).filter(Boolean), k = L.join("|"); if (k === allowFiles.k) return; allowFiles.k = k; N.allowFiles(L); }
   function pushStages() { allowFiles(); cancelAnimationFrame(pushStages.r); pushStages.r = requestAnimationFrame(() => {
     const d = { state: clean(), overlayToken: SES && SES.overlayToken, program: ST.program };
     const pv = studio ? { state: draftState(clean()), overlayToken: d.overlayToken, program: PV || ST.program } : d;
@@ -102,6 +102,7 @@
     else if (m.t === "probe") onProbe(m);
     else if (m.t === "recover" && (m.role === "program" || m.local)) onRecover(m);
     else if (m.t === "findsrc") onFindSrc(m);
+    else if (m.t === "camstat" && (m.role === "program" || m.local)) { Object.assign(CAMSTAT, m.d); paintCamStat(); }
     else if (m.t === "nat" && m.canvas && (m.role === editRole() || (m.role === "preview" && offPreview()))) onNat(m.canvas, m.d || {});
     else if (m.t === "bounds" && m.canvas && (m.role === editRole() || (m.role === "preview" && offPreview()) || (m.role === "program" && !m.local && perfEff().mode === "frames" && frameSrc() === "program"))) { BNDS[m.canvas] = m.d || {}; if (!DRAG) drawSel(); }
     else if (m.t === "perf") { if (m.role === editRole() && (m.local || perfEff().mode === "frames") && m.canvas === CV && perfEff().mode === "live") PVSTAT = { fps: m.d.fps }; if (m.role === "program" && (!N || !m.local)) PGSTAT = m.d; } }
@@ -339,7 +340,9 @@
     if (k === "image" || k === "gif" || k === "video") { let p = N ? await N.pickFile(k) : null; const s = p ? { path: p } : (() => { const u = prompt("رابط الملف (https://…)"); return u ? { url: u } : null; })(); if (!s) return; closeModal();
       const sz = await mediaSize(k, s); addSource(k, (p || s.url).split(/[\\/]/).pop().slice(0, 40), { ...s, loop: true }, sz); return; } });
   function mediaSize(k, s) { const url = s.url || ("b6o6file:///" + encodeURI(String(s.path).replace(/\\/g, "/"))); return new Promise((r) => { const e = document.createElement(k === "video" ? "video" : "img"); const done = () => r(k === "video" ? [e.videoWidth || 1280, e.videoHeight || 720] : [e.naturalWidth || 800, e.naturalHeight || 600]); e.onload = done; e.onloadedmetadata = done; e.onerror = () => r([800, 600]); e.src = url; setTimeout(() => r([800, 600]), 3000); }); }
-  async function pickCamera(edit) { let devs = []; try { const ms = await navigator.mediaDevices.getUserMedia({ video: true }); ms.getTracks().forEach((t) => t.stop()); devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput"); } catch (e) { return toast("ما قدرنا نوصل للكاميرا — تأكد من صلاحية الكاميرا في ويندوز"); }
+  async function pickCamera(edit) { let devs = []; try { devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+      // نطلب الإذن فقط لو ما عندنا أسماء الأجهزة — فتح الكاميرا هنا وقت البث ممكن يربك جهاز شغّال
+      if (!devs.length || !devs.some((d) => d.label)) { const ms = await navigator.mediaDevices.getUserMedia({ video: true }); ms.getTracks().forEach((t) => t.stop()); devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput"); } } catch (e) { return toast("ما قدرنا نوصل للكاميرا — تأكد من صلاحية الكاميرا في ويندوز"); }
     modal(`<div class="mh"><h3>الكاميرا</h3><button class="ib" data-close>✕</button></div><div class="fld"><label>الجهاز</label><select class="inp" id="camDev">${devs.map((d) => `<option value="${esc(d.deviceId)}">${esc(d.label || "كاميرا")}</option>`).join("")}</select></div>
      <div class="grid2"><div class="fld"><label>الدقة</label><select class="inp" id="camRes"><option>1920x1080</option><option>1280x720</option><option>3840x2160</option></select></div><div class="fld"><label>الإطارات</label><select class="inp" id="camFps"><option>30</option><option>60</option></select></div></div>
      <label class="small"><input type="checkbox" id="camMir"> عكس الصورة (مرآة)</label><p></p><button class="btn pri" id="camOk">إضافة</button>`, "sm");
@@ -355,12 +358,26 @@
       addSource(kind, c.dataset.nm.slice(0, 40), { sourceId: c.dataset.cap, winName: c.dataset.nm.slice(0, 120), fps: 60 }, null, { full: kind !== "window" }); }; }
   /* ---------------- B6O6 Smart Recovery (الواجهة): تنبيهات لصانع المحتوى فقط + إيجاد النافذة من جديد ---------------- */
   function restartSrc(id) { stageAll("restartSource", { id }); stageLocal("restartSource", { id }); }
+  /* V31.2: حالة الكاميرا الفعلية من محرك البث */
+  let CAMSTAT = {}; const CAMWHY = { ended: "الجهاز فصل (سلك/USB/نوم/التعريف)", muted: "الجهاز وقف يرسل صورة", frozen: "الصورة تجمّدت", manual: "إعادة تشغيل يدوية", open: "تعذّر فتح الجهاز" };
+  function paintCamStat() { const el = $("#camStat"); if (!el) return; const c = CAMSTAT[el.dataset.cs]; if (!c) { el.innerHTML = `<span class="muted">${N ? "ننتظر قياس محرك البث…" : "حالة الكاميرا الفعلية تظهر داخل برنامج B6O6 Studio"}</span>`; return; }
+    const S2 = { live: ["g", "✓ متصلة"], nosignal: ["w", "⚠ متصلة بدون صورة"], recovering: ["w", "↻ جاري الاستعادة"], lost: ["e", "✕ غير متصلة"], "hidden-lost": ["w", "مخفية — تنعاد لما تظهرها"], off: ["", "مخفية/غير مستخدمة في المشهد الحالي"] }[c.state] || ["", c.state];
+    const capW = c.cap && c.cap.w, capF = c.cap && c.cap.fps; for (const o of $$('#mbox [data-ps="res"] option')) { const w = +o.value.split("x")[0]; o.textContent = o.value + (capW && w > capW ? " ⚠ غير مدعومة" : ""); } for (const o of $$('#mbox [data-ps="fps"] option')) o.textContent = o.value + (capF && +o.value > capF ? " ⚠ غير مدعومة" : "");
+    const last = (c.log || []).filter((x) => x.why !== "manual").pop();
+    el.innerHTML = `<table class="qtab"><tr class="${S2[0]}"><td>الحالة</td><td><b>${S2[1]}</b></td></tr>${c.set ? `<tr><td>الفعلي</td><td>${c.set.w}×${c.set.h} @ ${c.set.fps || "—"} · وصل للبث ${c.fps != null ? c.fps + " إطار/ث" : "—"}</td></tr>` : ""}${c.cap ? `<tr><td>أقصى ما يدعمه الجهاز</td><td>${c.cap.w || "—"}×${c.cap.h || "—"} @ ${c.cap.fps || "—"}</td></tr>` : ""}<tr><td>آخر انقطاع</td><td>${last ? `${CAMWHY[last.why] || last.why} — ${new Date(last.at).toLocaleTimeString("ar-SA")}` : "ما فيه انقطاعات"}${c.err ? `<div class="muted">${esc(c.err)}</div>` : ""}</td></tr></table>`; }
+  async function fillCamDevs(st) { const el = $("#camDevSel"); if (!el || !navigator.mediaDevices) return; let L = (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter((d) => d.kind === "videoinput");
+    el.innerHTML = L.map((d) => `<option value="${esc(d.deviceId)}" ${d.deviceId === st.deviceId ? "selected" : ""}>${esc(d.label || "كاميرا")}</option>`).join("") + (st.deviceId && !L.some((d) => d.deviceId === st.deviceId) ? `<option value="${esc(st.deviceId)}" selected>⚠ الجهاز المحفوظ غير موصول</option>` : ""); }
+  async function camReconnect(id) { const s = ST.sources[id]; if (!s) return; const st = s.settings || (s.settings = {}), L = (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter((d) => d.kind === "videoinput");
+    if (st.deviceId && !L.some((d) => d.deviceId === st.deviceId)) { const lab = (CAMSTAT[id] && CAMSTAT[id].set && CAMSTAT[id].set.label) || s.name, hit = L.find((d) => d.label && (d.label === lab || d.label.startsWith(String(lab).slice(0, 12)))); // ويندوز أحياناً يغيّر معرّف الجهاز بعد إعادة التوصيل بمنفذ ثاني
+      if (hit) { st.deviceId = hit.deviceId; touch(s); toast(`✓ لقينا الكاميرا «${hit.label}» على منفذ جديد`); return; } return toast("الكاميرا مو موصولة — وصّلها وانتظر ثواني (ترجع تلقائياً)"); }
+    restartSrc(id); toast("🔌 جاري إعادة الاتصال بالكاميرا — البث مستمر"); }
   const RECN = {}; function onRecover(m) { const d = m.d || {}, s = ST.sources[d.id]; if (!s) return; const k = d.id + d.state, now = Date.now(); if (RECN[k] && now - RECN[k] < 8000) return; RECN[k] = now; const cam = d.type === "camera", nm = `«${s.name}»`;
     if (d.state === "lost") toast(cam ? `يا عسل، الكاميرا ${nm} فقدت الاتصال. جاري محاولة استعادتها دون إيقاف بثك.` : `التقاط ${nm} توقف — نحاول نرجعه بدون إيقاف البث.`);
     else if (d.state === "ok") toast(`✓ رجع ${nm} يشتغل${d.n ? ` (بعد ${d.n} محاولة)` : ""}.`);
     else if (d.state === "fail") toast(cam ? `ما قدرنا نرجّع الكاميرا ${nm} تلقائياً. تأكد إنها موصولة وما يستخدمها برنامج ثاني، ثم اضغط «إعادة تشغيل الكاميرا» من خصائصها. بنحاول مرة ثانية أول ما توصل أي جهاز.` : `ما لقينا ${nm} — افتح اللعبة/النافذة واضغط «إعادة تشغيل الالتقاط» أو اختر نافذة أخرى.`);
     else if (d.state === "frozen") toast(`صورة ${nm} واقفة — غالباً اللعبة/النافذة مصغّرة. ترجع أول ما تفتحها.`);
-    else if (d.state === "resumed") toast(`✓ صورة ${nm} رجعت تتحرك.`); }
+    else if (d.state === "resumed") toast(`✓ صورة ${nm} رجعت تتحرك.`);
+    else if (d.state === "unstable") toast(`⚠ الكاميرا ${nm} تنقطع بشكل متكرر — وقفنا إعادة تشغيلها التلقائي حتى ما ندخل في حلقة. غالباً السبب سلك/منفذ USB أو توفير الطاقة في ويندوز أو برنامج ثاني يستخدمها. اضغط «إعادة تشغيل الكاميرا» من خصائصها بعد ما تتأكد.`); }
   const FINDING = {}; async function onFindSrc(m) { const d = m.d || {}, s = ST.sources[d.id]; if (!s || !N || FINDING[d.id] && Date.now() - FINDING[d.id] < 4000) return; FINDING[d.id] = Date.now();
     const list = await N.sources().catch(() => []), want = String((s.settings || {}).winName || s.name || "").trim(), cur = (s.settings || {}).sourceId;
     if (list.some((x) => x.id === cur)) return; // نفس النافذة موجودة — الاستعادة العادية تكفي
@@ -391,7 +408,11 @@
     if (s.type === "browser") body += f("url", "الرابط", st.url) + `<div class="grid2">${f("bw", "عرض الصفحة", st.bw || 1280, "number")}${f("bh", "ارتفاع الصفحة", st.bh || 720, "number")}</div>`;
     if (s.type === "bg") body += `<div class="fld"><label>النمط</label><select class="inp" data-ps="preset">${Object.entries(BG_PRESETS).map(([k, v]) => `<option value="${k}" ${st.preset === k ? "selected" : ""}>${v.ar}</option>`).join("")}</select></div>${f("speed", "سرعة الحركة (ث)", st.speed || 12, "number")}`;
     if (s.type === "video") body += `<label class="small"><input type="checkbox" data-pc="loop" ${st.loop !== false ? "checked" : ""}> تكرار</label>`;
-    if (s.type === "camera") body += `<label class="small"><input type="checkbox" data-pc="mirror" ${st.mirror ? "checked" : ""}> عكس الصورة (مرآة)</label>`;
+    if (s.type === "camera") body += `<label class="small"><input type="checkbox" data-pc="mirror" ${st.mirror ? "checked" : ""}> عكس الصورة (مرآة)</label>
+      <h4>📷 الكاميرا</h4><div id="camStat" data-cs="${s.id}" class="small"></div>
+      <div class="grid3"><div class="fld"><label>الجهاز</label><select class="inp" data-ps="deviceId" id="camDevSel"><option value="${esc(st.deviceId || "")}">…</option></select></div>${sel("res", "الدقة", st.res || "1920x1080", ["3840x2160", "2560x1440", "1920x1080", "1280x720", "960x540", "640x360"].map((r) => [r, r]))}${sel("fps", "الإطارات", st.fps || 30, [24, 25, 30, 50, 60].map((r) => [r, r]))}</div>
+      <p class="muted small">تغيير الجهاز أو الدقة أو الإطارات يعيد تشغيل الكاميرا مرة وحدة. اللي ما يدعمه جهازك فعلياً يتعلّم عليه ⚠. صيغة الفيديو (MJPEG/YUY2/NV12) يختارها تعريف الكاميرا تلقائياً ولا يسمح محرك الالتقاط باختيارها يدوياً.</p>
+      <div class="grid3"><button class="btn" data-camrefresh="1">🔄 تحديث قائمة الكاميرات</button><button class="btn" data-camrecon="${s.id}">🔌 إعادة الاتصال بالجهاز</button><button class="btn" data-camfb="${s.id}">🖼 ${st.fbPath ? "تغيير" : "اختيار"} صورة بديلة وقت الانقطاع</button></div>${st.fbPath ? `<p class="small">الصورة البديلة: ${esc(st.fbPath.split(/[\\/]/).pop())} <button class="ib sm" data-camfbx="${s.id}" title="إزالة">✕</button></p>` : `<p class="muted small">اختياري: بدل الشاشة السوداء لو انقطعت الكاميرا، تنعرض الصورة لين ترجع. ما تأثر على اللعبة أو الصوت أو بقية المصادر.</p>`}`;
     if (["camera", "display", "window", "game", "image", "gif", "video"].includes(s.type)) { const fx = st.fx || {}, ck = fx.chroma || {};
       body += `<h4>الصورة</h4><div class="grid3">${rg("bright", "السطوع", fx.bright ?? 1, 0, 2, .05, "data-fx")}${rg("contrast", "التباين", fx.contrast ?? 1, 0, 2, .05, "data-fx")}${rg("sat", "تشبع الألوان", fx.sat ?? 1, 0, 2, .05, "data-fx")}</div>
       <div class="grid3">${rg("sharp", "الحدة", fx.sharp || 0, 0, 5, 1, "data-fx")}${cb("flipH", "عكس أفقي", fx.flipH, "data-fxb")}${cb("flipV", "عكس رأسي", fx.flipV, "data-fxb")}</div>
@@ -414,6 +435,7 @@
       <div class="grid4">${["l", "t", "r", "b"].map((k) => f("@crop." + k, "قص " + { l: "يسار", t: "أعلى", r: "يمين", b: "أسفل" }[k] + " %", Math.round(it.crop[k] * 100), "number", 'min="0" max="90"')).join("")}</div>
       <div class="row" style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-tx="full">ملء الشاشة</button><button class="btn" data-tx="fit">احتواء</button><button class="btn" data-tx="center">توسيط</button><button class="btn" data-tx="reset">إلغاء القص والتدوير</button></div><p class="muted small">في المعاينة: اسحب للتحريك، الزوايا للتحجيم (Shift حر)، الدائرة للتدوير، Alt مع الحواف للقص، والأسهم للتحريك الدقيق.</p>`;
     modal(`<div class="mh"><h3>${ICON[(SOURCE_TYPES[s.type] || {}).icon] || ""} خصائص ${esc(s.name)}</h3><button class="ib" data-close>✕</button></div>${body}`, "sm");
+    if (s.type === "camera") setTimeout(() => { fillCamDevs(st); paintCamStat(); }, 0);
     const box = $("#mbox"), onIn = (e) => { const el = e.target, k = el.dataset.ps, pc = el.dataset.pc, pi = el.dataset.pi, d = el.dataset; if (el.type === "range") { const rv = el.parentElement.querySelector(".rv"); if (rv) rv.textContent = el.value; }
       if (d.fx || d.fxb || d.ck) { const fx = st.fx || (st.fx = {}); if (d.fx) { fx[d.fx] = el.type === "range" || el.type === "number" ? +el.value : el.value; if (d.fx === "shape" && it && (el.value === "circle" || el.value === "square")) { const m = Math.min(it.w, it.h); it.w = it.h = m; it.fit = "cover"; touch(scene()); drawSel(); } }
         else if (d.fxb) fx[d.fxb] = el.checked; else { const c = fx.chroma || (fx.chroma = {}); c[d.ck] = el.type === "checkbox" ? el.checked : el.type === "range" ? +el.value : el.value; } touch(s); return; }
@@ -422,7 +444,11 @@
       else if (k) st[k] = el.type === "number" ? +el.value : el.value; else if (pc) st[pc] = el.checked; else if (pi) { it[pi] = el.value; touch(scene()); }
       touch(s); renderSources(); renderMixer(); };
     box.oninput = onIn; box.onchange = onIn;
-    box.onclick = (e) => { const d = e.target.dataset; if (d.reload) stageAll("reloadSource", { id: d.reload }); if (d.restart) { restartSrc(d.restart); toast("🔄 جاري إعادة التشغيل — البث مستمر"); } if (d.libfor) openLib(d.libfor); if (d.recap) pickCapture(s.type, s);
+    box.onclick = (e) => { const d = e.target.dataset; if (d.reload) stageAll("reloadSource", { id: d.reload }); if (d.restart) { restartSrc(d.restart); toast("🔄 جاري إعادة التشغيل — البث مستمر"); }
+      if (d.camrefresh) { fillCamDevs(st); toast("تم تحديث قائمة الكاميرات"); }
+      if (d.camrecon) camReconnect(d.camrecon);
+      if (d.camfb && N) N.pickFile("image").then((f) => { if (f) { st.fbPath = f; touch(s); openProps(SEL, s.id); } });
+      if (d.camfbx) { delete st.fbPath; touch(s); openProps(SEL, s.id); } if (d.libfor) openLib(d.libfor); if (d.recap) pickCapture(s.type, s);
       if (d.tx && it) { const c = ST.canvases[CV]; if (d.tx === "full") Object.assign(it, { x: 0, y: 0, w: c.w, h: c.h }); if (d.tx === "fit") Object.assign(it, fitRect(it.w, it.h, c.w, c.h, "contain")); if (d.tx === "center") { it.x = Math.round((c.w - it.w) / 2); it.y = Math.round((c.h - it.h) / 2); } if (d.tx === "reset") { it.rot = 0; it.crop = { l: 0, t: 0, r: 0, b: 0 }; } touch(scene()); drawSel(); openProps(itemId, srcId); } }; }
   // إعدادات الشات تُحفظ في حسابك ثم تُعاد تحميل الإضافة في المعاينة والبث معاً
   function ucChanged(srcId) { dirty = true; clearTimeout(ucChanged.t); ucChanged.t = setTimeout(async () => { await save(); stageAll("reloadSource", { id: srcId }); }, 500); }
