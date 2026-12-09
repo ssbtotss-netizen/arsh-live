@@ -13,7 +13,14 @@ html,body{margin:0;padding:0;background:#000;overflow:hidden}
 @keyframes b6bg{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
 .ph{width:100%;height:100%;display:grid;place-items:center;background:repeating-linear-gradient(45deg,#111827,#111827 14px,#0b1220 14px,#0b1220 28px);color:#64748b;font:600 28px Alexandria,Tajawal,sans-serif}
 #hidden{position:absolute;left:-99999px;top:0;width:10px;height:10px;overflow:hidden}
+.txt2{position:absolute;left:0;top:0;transform-origin:0 0;white-space:pre-wrap;overflow-wrap:break-word;box-sizing:border-box;unicode-bidi:plaintext;direction:auto}
+.txt2>span{display:inline;-webkit-box-decoration-break:clone;box-decoration-break:clone;paint-order:stroke fill}
+.bd{position:absolute;inset:0;pointer-events:none;z-index:2;box-sizing:border-box}
+@keyframes b6pulse{0%,100%{scale:1}50%{scale:1.07}}
+@keyframes b6float{0%,100%{translate:0 0}50%{translate:0 -6%}}
+@keyframes b6typeR{0%{clip-path:inset(0 0 0 100%)}85%,100%{clip-path:inset(0 0 0 0)}}
+@keyframes b6typeL{0%{clip-path:inset(0 100% 0 0)}85%,100%{clip-path:inset(0 0 0 0)}}
 </style>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;800;900&family=Tajawal:wght@500;800&display=swap" rel="stylesheet">
-</head><body><div id="stage"></div><div id="hidden"></div>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;800;900&family=Tajawal:wght@500;800&family=Cairo:wght@600;900&family=Almarai:wght@700;800&family=Noto+Kufi+Arabic:wght@600;900&family=Reem+Kufi:wght@600&family=Amiri:wght@700&family=Lalezar&family=Changa:wght@600;800&family=El+Messiri:wght@700&family=Lemonada:wght@600&family=Rubik:wght@600;900&display=swap" rel="stylesheet">
+</head><body><svg width="0" height="0" style="position:absolute"><defs><filter id="b6sharp1"><feConvolveMatrix order="3" preserveAlpha="true" kernelMatrix="0 -0.25 0 -0.25 2 -0.25 0 -0.25 0"/></filter><filter id="b6sharp2"><feConvolveMatrix order="3" preserveAlpha="true" kernelMatrix="0 -0.5 0 -0.5 3 -0.5 0 -0.5 0"/></filter><filter id="b6sharp3"><feConvolveMatrix order="3" preserveAlpha="true" kernelMatrix="0 -0.75 0 -0.75 4 -0.75 0 -0.75 0"/></filter><filter id="b6sharp4"><feConvolveMatrix order="3" preserveAlpha="true" kernelMatrix="0 -1 0 -1 5 -1 0 -1 0"/></filter><filter id="b6sharp5"><feConvolveMatrix order="3" preserveAlpha="true" kernelMatrix="0 -1.25 0 -1.25 6 -1.25 0 -1.25 0"/></filter></defs></svg><div id="stage"></div><div id="hidden"></div>
 <script src="core.js"></script><script src="demo.js"></script><script src="stage.js"></script></body></html>

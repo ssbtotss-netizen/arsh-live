@@ -37,7 +37,9 @@ function createUI() {
     webPreferences: { partition: PART, preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: true, backgroundThrottling: false } });
   Menu.setApplicationMenu(null);
   ui.loadURL(BASE + "/studio/app.html");
-  ui.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: "deny" }; });
+  // شات صانع المحتوى في نافذة مستقلة (نفس الحساب) — أي رابط آخر يفتح في المتصفح
+  ui.webContents.setWindowOpenHandler(({ url }) => { if (sameOrigin(url) && /[?&]b6pop=1/.test(url)) return { action: "allow", overrideBrowserWindowOptions: { width: 420, height: 720, minWidth: 260, minHeight: 300, autoHideMenuBar: true, backgroundColor: "#070b14", title: "شات بطوط ستوديو", webPreferences: { partition: PART, contextIsolation: true, sandbox: true } } };
+    shell.openExternal(url); return { action: "deny" }; });
   ui.webContents.on("will-navigate", (e, u) => { if (!sameOrigin(u)) { e.preventDefault(); shell.openExternal(u); } });
   ui.on("close", (e) => { if ((live.streaming || live.recording) && !app.isQuitting) { const r = dialog.showMessageBoxSync(ui, { type: "warning", buttons: ["إيقاف البث والخروج", "رجوع"], defaultId: 1, cancelId: 1, message: "البث أو التسجيل شغّال الحين", detail: "الخروج يوقف البث والتسجيل." }); if (r !== 0) { e.preventDefault(); return; } stopAll(); } });
   ui.on("closed", () => { ui = null; for (const k of Object.keys(stages)) closeStage(k); for (const k of Object.keys(previews)) closePreview(k); app.quit(); });
@@ -149,7 +151,9 @@ function sampleGpu() { if (process.platform !== "win32") return; const p = spawn
   setTimeout(() => { try { p.kill(); } catch {} }, 5000); }
 setInterval(sampleGpu, 4000);
 setInterval(() => { if (!ui) return; const outs = live.procs.map((p) => { const el = (Date.now() - p.st.at) / 1000; const kbps = p.st.bytes && el > 1 ? Math.round((p.st.bytes * 8 / 1000) / el) : p.st.kbps || 0;
-    return { kind: p.kind, cv: p.cv, enc: F.ENCODERS[p.g.enc].label, fps: p.st.fps || 0, speed: p.st.speed || 0, kbps, drop: (p.st.drop || 0) + p.st.myDrop, frames: p.st.frame || 0, ok: (p.st.speed || 0) > .92 }; });
+    // معدل الإرسال الآني (آخر ثانية) بدل المتوسط من البداية — لفحص جودة البث
+    const nowB = p.st.bytes || 0, kNow = p.__lb != null ? Math.max(0, Math.round((nowB - p.__lb) * 8 / 1000)) : kbps; p.__lb = nowB;
+    return { kind: p.kind, cv: p.cv, enc: F.ENCODERS[p.g.enc].label, encKey: p.g.enc, hw: p.g.enc !== "x264", fps: p.st.fps || 0, tFps: +p.g.fps || +ST.fps || 30, speed: p.st.speed || 0, kbps, kbpsNow: kNow, tKbps: +p.g.bitrate || 0, dup: p.st.dup || 0, drop: (p.st.drop || 0) + p.st.myDrop, ffDrop: p.st.drop || 0, appDrop: p.st.myDrop || 0, frames: p.st.frame || 0, ok: (p.st.speed || 0) > .92, retry: live.retry, upSec: Math.round(el), targets: p.kind === "stream" ? (p.g.targets || []).map((t) => t.platform || t.name || "") : [] }; });
   const m = app.getAppMetrics(); const appCpu = Math.round(m.reduce((a, x) => a + (x.cpu ? x.cpu.percentCPUUsage : 0), 0));
   mainLagPub = { max: Math.round(mainLag.max), avg: Math.round(mainLag.sum / Math.max(1, mainLag.n)) }; mainLag = { max: 0, sum: 0, n: 0 };
   toUI("stats", { mainLag: mainLagPub, gpuPct, cpu: cpuPct(), appCpu, ramUsed: Math.round((os.totalmem() - os.freemem()) / 1048576), ramTot: Math.round(os.totalmem() / 1048576), appRam: Math.round(m.reduce((a, x) => a + (x.memory ? x.memory.workingSetSize : 0), 0) / 1024), gpu: gpuName, outs, live: pubLive() }); }, 1000);
@@ -240,7 +244,8 @@ async function runSelftest() {
     S.addSource('plugin', 'أعلى المكبسين', { lid: 'l_main', wid: 'w_likes', bw: 520, bh: 620 }, [520, 620]); at(40, 260);
     S.addSource('plugin', 'أعلى الداعمين', { lid: 'l_main', wid: 'w_gifts', bw: 520, bh: 620 }, [520, 620]); at(1360, 260);
     S.addSource('plugin', 'مؤقت السابثون', { lid: 'l_main', wid: 'w_timer', bw: 1000, bh: 230 }, [900, 207]); at(510, 30);
-    S.addSource('text', 'عنوان', { text: 'B6O6 STUDIO', size: 80, color: '#fff' }, [800, 120]); at(560, 920);
+    S.addSource('plugin', 'شات المشاهدين', { lid: 'l_main', wid: 'w_chat', bw: 520, bh: 760 }, [380, 555]); at(1500, 480);
+    S.addSource('text', 'عنوان', { text: 'ارحبوا مليون', size: 80, color: '#ffd166', stroke: '#000000', strokeW: 4, glow: true }, [800, 120]); at(560, 920);
     S.state.outputs = []; S.state.rec = { format: 'mkv', canvas: 'h', enc: 'auto', bitrate: 6000, fps: 30, dir: ${JSON.stringify(SELFTEST)} }; S.state = S.state; await S.save(); return true; })()`);
   await sleep(6000);
   out.gpu = gpuName; out.encoders = encoders;

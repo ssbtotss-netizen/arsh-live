@@ -27,10 +27,11 @@
     const feed = (e) => h.feed({ t: "event", ev: e });
     if (empty(D.likes)) [52600, 41000, 33800, 20300, 9800].forEach((n, i) => feed(ev.like(i, n)));
     if (empty(D.gifts)) [[13000, "Universe"], [7600, "Lion"], [5400, "Rose"], [2100, "Galaxy"], [900, "Perfume"]].forEach(([v, g], i) => feed(ev.gift(i, v, g)));
-    if (empty(D.comments) && !(st.CHAT && st.CHAT.length)) CHAT.forEach((t, i) => feed(ev.comment(i, t)));
     if (empty(D.shares)) [0, 1, 2].forEach((i) => feed(ev.share(i)));
     if (!(D.recentFollows && D.recentFollows.length)) [3, 4].forEach((i) => feed(ev.follow(i)));
     if (!(st.DN && st.DN.list && st.DN.list.length)) [[25, "استمر يا أسطورة"], [10, ""], [50, "أحلى بث 🔥"]].forEach(([a, m], i) => feed(ev.donation(i, a, m)));
+    // الشات آخر شيء حتى تظهر رسائل الشات نفسها في أعلى القائمة
+    if (empty(D.comments) && !(st.CHAT || []).some((m) => m && m.kind === "msg")) CHAT.forEach((t, i) => feed(ev.comment(i, t)));
     saDemo(h); h.redraw(); }
   /** بعد كل رسالة حقيقية من الخادم: لقطة جديدة تمسح القوائم الفارغة ← نعيد التعبئة؛ المؤقت التجريبي يبقى ما دام الحقيقي غير نشط */
   function after(h, m) { if (!h.__demo || !m) return; if (m.t === "snapshot") { setTimeout(() => fill(h), 0); return; } if (m.t === "clock" && saDemo(h)) h.redraw(); }

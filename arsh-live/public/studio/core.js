@@ -36,7 +36,8 @@
   function normItem(it, cv) { it = it || {}; const W = cv.w, H = cv.h;
     return { id: it.id || uid("it"), src: String(it.src || ""), x: +it.x || 0, y: +it.y || 0, w: Math.max(4, +it.w || W / 2), h: Math.max(4, +it.h || H / 2), rot: +it.rot || 0,
       crop: { l: clamp(+((it.crop || {}).l) || 0, 0, .9), t: clamp(+((it.crop || {}).t) || 0, 0, .9), r: clamp(+((it.crop || {}).r) || 0, 0, .9), b: clamp(+((it.crop || {}).b) || 0, 0, .9) },
-      hidden: !!it.hidden, locked: !!it.locked, opacity: it.opacity == null ? 1 : clamp(+it.opacity, 0, 1), fit: it.fit || "fill" }; }
+      hidden: !!it.hidden, locked: !!it.locked, opacity: it.opacity == null ? 1 : clamp(+it.opacity, 0, 1), fit: it.fit || "fill",
+      ...(Array.isArray(it.nat) && it.nat.length === 2 && it.nat.every((v) => +v > 0) ? { nat: [+it.nat[0], +it.nat[1]] } : {}) }; }
   function normState(s) { const d = defaultState(); s = s && typeof s === "object" ? s : {};
     const o = { ...d, ...s, canvases: { h: { ...d.canvases.h, ...((s.canvases || {}).h || {}) }, v: { ...d.canvases.v, ...((s.canvases || {}).v || {}) } }, sources: { ...(s.sources || {}) }, transition: { ...d.transition, ...(s.transition || {}) }, audio: { ...d.audio, ...(s.audio || {}) }, plugins: { ...d.plugins, ...(s.plugins || {}) } };
     for (const k of ["h", "v"]) { const c = o.canvases[k]; c.w = clamp(Math.round(+c.w || CANVAS_PRESETS[k].w), 160, 7680); c.h = clamp(Math.round(+c.h || CANVAS_PRESETS[k].h), 160, 7680); }

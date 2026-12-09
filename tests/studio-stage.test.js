@@ -18,7 +18,7 @@ const B = 'http://127.0.0.1:8799';
   const geo = await p.evaluate(() => { const r = id => document.querySelector(`.item[data-id="${id}"]`).getBoundingClientRect(); return { i2: r('i2'), i3: r('i3'), s2: getComputedStyle(document.querySelector('.scene[data-id="s2"]')).display } });
   ok(Math.round(geo.i2.width) === 960 && Math.round(geo.i2.left) === 100, 'item placed at exact canvas pixels');
   ok(geo.s2 === 'none', 'only the program scene is visible');
-  ok(await p.evaluate(() => document.querySelector('.item[data-id="i3"] .txt').textContent === 'بطوط ستوديو'), 'text source');
+  ok(await p.evaluate(() => document.querySelector('.item[data-id="i3"] .txt2').textContent === 'بطوط ستوديو'), 'text source');
   ok(await p.evaluate(() => { const v = document.querySelector('.item[data-id="i2"] video'); return v && !v.paused }), 'video plays in program scene');
   ok(await p.evaluate(() => parseFloat(document.querySelector('.item[data-id="i2"] .inner').style.left) < 0), 'crop applied');
   await p.waitForTimeout(800);

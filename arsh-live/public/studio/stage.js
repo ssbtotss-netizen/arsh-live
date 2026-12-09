@@ -37,7 +37,50 @@
   const fileUrl = (s) => s.url || (s.path ? "b6o6file:///" + encodeURI(String(s.path).replace(/\\/g, "/")).replace(/^\/+/, "") : "");
 
   /* ---------------- عناصر المصادر ---------------- */
-  function sig(src) { const s = src.settings || {}; return src.type + "|" + JSON.stringify(src.type === "text" ? {} : { u: s.url, p: s.path, d: s.deviceId, i: s.sourceId, r: s.res, w: s.bw, h: s.bh, wid: s.wid, lid: s.lid, pw: s.pw, bg: s.preset }); }
+  function sig(src) { const s = src.settings || {}; return src.type + "|" + JSON.stringify(src.type === "text" ? {} : { u: s.url, p: s.path, d: s.deviceId, i: s.sourceId, r: s.res, w: s.bw, h: s.bh, wid: s.wid, lid: s.lid, pw: s.pw, bg: s.preset, ck: !!(s.fx && s.fx.chroma && s.fx.chroma.on) }); }
+  const VIS = { camera: 1, display: 1, window: 1, game: 1, image: 1, gif: 1, video: 1 };
+  /* ---------------- مفتاح الكروما (الخلفية الخضراء) بكرت الشاشة WebGL ---------------- */
+  function chromaCanvas(video) { const cv = document.createElement("canvas"); cv.className = "media"; const gl = cv.getContext("webgl", { premultipliedAlpha: true, alpha: true, preserveDrawingBuffer: true });
+    if (!gl) return null; const sh = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); return o; };
+    const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, "attribute vec2 p;varying vec2 u;void main(){u=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0,1);}"));
+    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, "precision mediump float;varying vec2 u;uniform sampler2D t;uniform vec3 k;uniform float sim,smo,spill;vec2 cc(vec3 c){return vec2(-.168736*c.r-.331264*c.g+.5*c.b,.5*c.r-.418688*c.g-.081312*c.b);}void main(){vec4 c=texture2D(t,u);float d=distance(cc(c.rgb),cc(k));float a=smoothstep(sim,sim+smo,d);float s=pow(clamp(1.-smoothstep(sim,sim+spill,d),0.,1.),1.5);float l=dot(c.rgb,vec3(.2126,.7152,.0722));vec3 o=mix(c.rgb,vec3(l),s);gl_FragColor=vec4(o*a,a);}"));
+    gl.linkProgram(pr); gl.useProgram(pr); const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    const tx = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tx); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    const U = (n) => gl.getUniformLocation(pr, n); let cfg = { color: "#00ff00", sim: .4, smooth: .08, spill: .1 };
+    const hex = (h) => { const m = /^#?([0-9a-f]{6})$/i.exec(h || "") || [0, "00ff00"]; const n = parseInt(m[1], 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
+    let alive = true; const draw = () => { if (!alive) return; if (!cv.isConnected && cv.__used) { alive = false; return; } if (video.videoWidth) { cv.__used = 1; if (cv.width !== video.videoWidth) { cv.width = video.videoWidth; cv.height = video.videoHeight; gl.viewport(0, 0, cv.width, cv.height); }
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video); const k = hex(cfg.color); gl.uniform3f(U("k"), k[0], k[1], k[2]); gl.uniform1f(U("sim"), cfg.sim * .35); gl.uniform1f(U("smo"), Math.max(.001, cfg.smooth * .35)); gl.uniform1f(U("spill"), cfg.spill * .5); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+      if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(draw); else requestAnimationFrame(draw); };
+    video.addEventListener("loadeddata", draw, { once: true }); if (video.readyState >= 2) draw();
+    cv.__set = (c) => { cfg = { ...cfg, ...(c || {}) }; }; cv.__video = video; return cv; }
+  /* ---------------- النص: حجم طبيعي + تحجيم (سحب الزاوية يكبّر الخط نفسه) ---------------- */
+  const AR = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
+  const hexA = (h, a) => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ""); if (!m) return h; const n = parseInt(m[1], 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+  function textStyle(el, s) { const t = el.firstChild, ar = AR.test(s.text || ""), sz = +s.size || 64, pad = s.bgPad == null ? 16 : +s.bgPad;
+    if (t.textContent !== (s.text || "")) t.textContent = s.text || "";
+    const sh = []; if (s.shadow) sh.push(`${s.shX ?? 0}px ${s.shY ?? 4}px ${s.shBlur ?? 18}px ${s.shColor || "rgba(0,0,0,.6)"}`); if (s.glow) { const g = +s.glowSize || 14, c = s.glowColor || "#38e0ff"; sh.push(`0 0 ${g}px ${c}`, `0 0 ${g * 2}px ${c}`); }
+    const grad = s.grad && s.color2, sp = +s.spacing || 0;
+    Object.assign(el.style, { width: s.wrap ? (+s.wrap) + "px" : "max-content", fontFamily: (s.font ? `"${s.font}", ` : "") + "Alexandria, Tajawal, sans-serif", fontSize: sz + "px", fontWeight: s.weight || 800, fontStyle: s.italic ? "italic" : "normal",
+      textAlign: s.align || "center", lineHeight: s.lh || 1.25, background: s.bgOn ? hexA(s.bgColor || "#000000", s.bgOpacity == null ? .6 : +s.bgOpacity) : s.bg || "transparent", padding: s.bgOn ? `${pad}px ${pad * 1.4}px` : "0 .15em", borderRadius: s.bgOn ? (+s.bgRadius || 0) + "px" : "0" });
+    Object.assign(t.style, { color: grad ? "transparent" : s.color || "#fff", backgroundImage: grad ? `linear-gradient(${+s.gradAngle || 90}deg, ${s.color || "#fff"}, ${s.color2})` : "", WebkitBackgroundClip: grad ? "text" : "", backgroundClip: grad ? "text" : "",
+      WebkitTextStroke: (() => { const sw = s.strokeW == null ? 2 : +s.strokeW, on = s.strokeOn === true || (s.strokeOn == null && !!s.stroke); return on && sw > 0 ? `${sw}px ${s.stroke || "#000000"}` : ""; })(), textShadow: sh.join(","),
+      letterSpacing: sp && !ar ? sp + "px" : "", wordSpacing: sp && ar ? sp * 2 + "px" : "" }); // العربي: مسافة بين الكلمات حتى لا تتقطع الحروف
+    const an = s.anim || "none", spd = Math.max(.2, +s.animSpeed || 1), rp = s.animRepeat !== false, key = [an, spd, rp, s.text].join("|");
+    if (el.dataset.ak === key) return; el.dataset.ak = key; el.dataset.anim = an; t.style.animation = ""; el.style.animation = ""; (el.getAnimations ? el.getAnimations() : []).forEach((a) => a.cancel());
+    if (an === "pulse") el.style.animation = `b6pulse ${1.6 / spd}s ease-in-out ${rp ? "infinite" : "1"}`;
+    if (an === "float") el.style.animation = `b6float ${2.4 / spd}s ease-in-out ${rp ? "infinite" : "1"}`;
+    if (an === "type") { const n = Math.max(1, [...(s.text || "")].length); t.style.animation = `${ar ? "b6typeR" : "b6typeL"} ${(n * .09 + 1.2) / spd}s steps(${n}) ${rp ? "infinite" : "1"} both`; }
+    el.__mq = an === "marquee"; el.__ar = ar; el.__spd = spd; el.__rp = rp; el.__mqw = 0; }
+  const NAT = {}; let natT = 0;
+  function textFit(rec, it) { const el = rec.inner.firstChild; if (!el || !el.classList.contains("txt2") || !el.offsetWidth) return; const W0 = el.offsetWidth, H0 = el.offsetHeight || 1;
+    const c = it.crop, iw = it.w / Math.max(.1, 1 - c.l - c.r), ih = it.h / Math.max(.1, 1 - c.t - c.b);
+    el.style.transform = `scale(${iw / W0},${ih / H0})`;
+    if (el.__mq && Math.abs(el.__mqw - iw) > 1) { el.__mqw = iw; (el.getAnimations ? el.getAnimations() : []).forEach((a) => a.cancel());
+      el.animate(el.__ar ? [{ translate: `${-iw}px 0` }, { translate: `${iw}px 0` }] : [{ translate: `${iw}px 0` }, { translate: `${-iw}px 0` }], { duration: 9000 / el.__spd, iterations: el.__rp ? Infinity : 1 }); }
+    const p = NAT[it.id]; if (!p || Math.abs(p[0] - W0) > .5 || Math.abs(p[1] - H0) > .5) natSet(it.id, [Math.round(W0 * 10) / 10, Math.round(H0 * 10) / 10]); }
+  function natSet(id, v) { NAT[id] = v; if (MEAS && !natT) natT = setTimeout(() => { natT = 0; bridge.send("nat", { ...NAT }); }, 60); }
+  if (document.fonts) { const re = () => { for (const [id, rec] of itemEls) { const f = findItem(id); if (f) textFit(rec, f.L[f.i]); } }; document.fonts.addEventListener("loadingdone", re); document.fonts.ready.then(re); }
   function makeContent(src, it) {
     const s = src.settings || {}, t = src.type; let el;
     if (t === "camera" || t === "display" || t === "window" || t === "game") {
@@ -45,33 +88,42 @@
       streamFor(src).then((ms) => { el.srcObject = ms; el.play().catch(() => {}); }).catch(() => { el.replaceWith(placeholder(src)); });
     } else if (t === "image" || t === "gif") { el = document.createElement("img"); el.className = "media"; el.src = fileUrl(s); el.draggable = false; }
     else if (t === "video") { el = document.createElement("video"); el.className = "media"; el.crossOrigin = "anonymous"; el.loop = s.loop !== false; el.playsInline = true; el.muted = !AUDIO_HOST; el.src = fileUrl(s); }
-    else if (t === "text") { el = document.createElement("div"); el.className = "txt"; }
+    else if (t === "text") { el = document.createElement("div"); el.className = "txt2"; el.appendChild(document.createElement("span")); }
     else if (t === "bg") { el = document.createElement("div"); el.className = "bgfx"; }
     else if (t === "browser" || t === "plugin") {
       el = document.createElement("iframe"); el.className = "frame"; el.setAttribute("allow", "autoplay"); el.setAttribute("scrolling", "no");
       el.src = src.type === "plugin" ? pluginUrl(src) : s.url || "about:blank";
       el.addEventListener("load", () => { hookFrame(el, src, it); frameReady(el, it.id); });
     } else el = placeholder(src);
+    if (el.tagName === "VIDEO") el.addEventListener("loadedmetadata", () => { if (el.videoWidth) natSet(it.id, [el.videoWidth, el.videoHeight]); });
+    // معدل إطارات الكاميرا/الالتقاط الفعلي (لفحص جودة البث)
+    if (el.tagName === "VIDEO" && (t === "camera" || t === "display" || t === "window" || t === "game") && el.requestVideoFrameCallback) { const id = it.id; CAMF[id] = { n: 0, type: t, name: src.name }; const f = () => { if (!CAMF[id]) return; CAMF[id].n++; el.requestVideoFrameCallback(f); }; el.requestVideoFrameCallback(f); }
+    if (el.tagName === "IMG") el.addEventListener("load", () => { if (el.naturalWidth) natSet(it.id, [el.naturalWidth, el.naturalHeight]); });
+    if (el.tagName === "VIDEO" && s.fx && s.fx.chroma && s.fx.chroma.on) { const c = chromaCanvas(el); if (c) { $hidden.appendChild(el); c.__set(s.fx.chroma); return c; } }
     return el;
   }
+  const CAMF = {};
   function placeholder(src) { const d = document.createElement("div"); d.className = "ph"; d.textContent = (B6S.SOURCE_TYPES[src.type] || {}).ar || src.type; return d; }
   function pluginUrl(src) { const s = src.settings || {}; const tok = S.overlayToken || Q.get("tok") || "";
     const base = location.origin + "/overlay/" + encodeURIComponent(tok);
     return s.lid ? `${base}?layout=${encodeURIComponent(s.lid)}&only=${encodeURIComponent(s.wid)}&studio=1` : `${base}?layout=studio&only=${encodeURIComponent(s.wid)}&studio=1`; }
   function styleContent(el, src) { const s = src.settings || {};
-    if (src.type === "text") { el.textContent = s.text || ""; Object.assign(el.style, { fontFamily: s.font || "Alexandria, Tajawal, sans-serif", fontSize: (s.size || 64) + "px", fontWeight: s.weight || 800, color: s.color || "#fff", textAlign: s.align || "center",
-      background: s.bg ? s.bg : "transparent", WebkitTextStroke: s.stroke ? `${s.strokeW || 2}px ${s.stroke}` : "", textShadow: s.shadow ? "0 4px 18px rgba(0,0,0,.6)" : "", direction: "auto", lineHeight: 1.25 }); }
+    if (src.type === "text" && el.classList.contains("txt2")) textStyle(el, s);
+    if (VIS[src.type]) { const fx = s.fx || {}; const f = []; if (fx.bright != null && +fx.bright !== 1) f.push(`brightness(${+fx.bright})`); if (fx.contrast != null && +fx.contrast !== 1) f.push(`contrast(${+fx.contrast})`); if (fx.sat != null && +fx.sat !== 1) f.push(`saturate(${+fx.sat})`); if (+fx.sharp > 0) f.push(`url(#b6sharp${Math.min(5, Math.round(+fx.sharp))})`);
+      el.style.filter = f.join(" "); const mx = (src.type === "camera" && !!s.mirror) !== !!fx.flipH; el.style.transform = mx || fx.flipV ? `scale(${mx ? -1 : 1},${fx.flipV ? -1 : 1})` : ""; if (el.__set && fx.chroma) el.__set(fx.chroma); }
     if (src.type === "bg") { const P = B6S.BG_PRESETS[s.preset] || B6S.BG_PRESETS.aurora; el.style.backgroundImage = s.css || P.css; el.style.animationDuration = (s.speed || 12) + "s"; }
-    if (src.type === "camera") el.style.transform = s.mirror ? "scaleX(-1)" : "";
     if (src.type === "browser" || src.type === "plugin") { const bw = +s.bw || 800, bh = +s.bh || 600; el.style.width = bw + "px"; el.style.height = bh + "px"; el.dataset.bw = bw; el.dataset.bh = bh; }
   }
   function layoutItem(box, inner, it, src) {
     Object.assign(box.style, { left: it.x + "px", top: it.y + "px", width: it.w + "px", height: it.h + "px", transform: it.rot ? `rotate(${it.rot}deg)` : "", opacity: it.opacity, display: it.hidden ? "none" : "" });
+    if (src && VIS[src.type]) { const fx = (src.settings || {}).fx || {}; box.style.borderRadius = fx.shape === "circle" ? "50%" : fx.shape === "round" ? (+fx.radius || 24) + "px" : ""; let bd = box.querySelector(":scope > .bd");
+      if (+fx.borderW > 0) { if (!bd) { bd = document.createElement("div"); bd.className = "bd"; box.appendChild(bd); } Object.assign(bd.style, { border: `${+fx.borderW}px solid ${fx.borderColor || "#ffffff"}`, borderRadius: box.style.borderRadius }); } else if (bd) bd.remove(); }
     const c = it.crop, iw = it.w / Math.max(.1, 1 - c.l - c.r), ih = it.h / Math.max(.1, 1 - c.t - c.b);
     Object.assign(inner.style, { left: -c.l * iw + "px", top: -c.t * ih + "px", width: iw + "px", height: ih + "px" });
     const el = inner.firstChild; if (!el) return;
     if (el.tagName === "IFRAME") { const bw = +el.dataset.bw || iw, bh = +el.dataset.bh || ih; el.style.transform = `scale(${iw / bw},${ih / bh})`; el.style.transformOrigin = "0 0"; }
     else if (el.classList.contains("media")) el.style.objectFit = it.fit === "contain" ? "contain" : it.fit === "cover" ? "cover" : "fill";
+    else if (el.classList.contains("txt2")) textFit({ inner }, it);
   }
 
   /* ---------------- المشاهد ---------------- */
@@ -246,7 +298,8 @@
   if (OUTPUT || EDIT || ROLE === "preview") { let fr = 0, lagMax = 0, lagSum = 0, lagN = 0, last = performance.now();
     const raf = () => { fr++; requestAnimationFrame(raf); }; requestAnimationFrame(raf);
     setInterval(() => { const now = performance.now(), lag = Math.max(0, now - last - 50); last = now; lagSum += lag; lagN++; if (lag > lagMax) lagMax = lag; }, 50);
-    setInterval(() => { bridge.send("perf", { fps: fr, lagMax: Math.round(lagMax), lagAvg: Math.round(lagSum / Math.max(1, lagN)), items: itemEls.size }); fr = 0; lagMax = 0; lagSum = 0; lagN = 0; }, 1000); }
+    setInterval(() => { const cams = []; for (const id in CAMF) { if (!itemEls.has(id)) { delete CAMF[id]; continue; } cams.push({ id, type: CAMF[id].type, name: CAMF[id].name, fps: CAMF[id].n }); CAMF[id].n = 0; }
+      bridge.send("perf", { fps: fr, lagMax: Math.round(lagMax), lagAvg: Math.round(lagSum / Math.max(1, lagN)), items: itemEls.size, cams }); fr = 0; lagMax = 0; lagSum = 0; lagN = 0; }, 1000); }
 
   bridge.on((t, d) => {
     if (t === "state") { S = B6S.normState(d.state); S.overlayToken = d.overlayToken || S.overlayToken; if (program == null || !S.scenes.some((x) => x.id === program)) program = d.program || S.program; render(); }

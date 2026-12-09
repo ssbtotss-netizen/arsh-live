@@ -34,7 +34,7 @@ const B = process.env.STUDIO_URL || 'http://127.0.0.1:8790';
   ok(await p.evaluate(id => getComputedStyle(document.querySelector('iframe.stagefr').contentDocument.querySelector(`.item[data-id="${id}"]`)).display === 'none', sel), 'hidden item hidden on stage');
   // مكتبة الإضافات: من تخطيطاتك + إضافة جديدة بتصميم
   await p.click('#openLib'); await p.waitForTimeout(600);
-  ok(await p.locator('[data-addmine]').count() === 2, 'library: the creator\'s existing dashboard widgets listed with live previews');
+  ok(await p.locator("[data-addmine]").count() === 6, 'library: the creator\'s existing dashboard widgets listed with live previews');
   await p.click('[data-lt="subathon"]'); await p.waitForTimeout(800);
   const nD = await p.locator('[data-addp="subathon"]').count(); ok(nD >= 50, 'subathon designs with real previews: ' + nD);
   ok(await p.evaluate(() => [...document.querySelectorAll('#dgrid iframe')].filter(f => f.src).length > 0), 'previews load lazily');

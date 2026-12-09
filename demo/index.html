@@ -12540,10 +12540,11 @@ const ucSample=()=>{ const t=Date.now(); return [
 
 Object.assign(View.prototype,{
  applyChat(w,W,Hh){ ensureUcCSS(); const e=this.el, ed=this.opts.editor;
-  e.className=`wd ucw ucd-${w.design||"glass"} uc-${w.dir==="top"?"top":"bottom"} ucm-${w.mode||"all"}${w.animOn===false?" uc-still":""}${w.showAv===false?" uc-noav":""}${w.showLogo===false?" uc-nologo":""}${w.ucFit===false?" uc-full":" uc-fit"}${w.showName===false?" uc-noname":""}${w.ucMsgBg===false?" uc-nobg":""}${w.ucFrame===false?" uc-noframe":""}${w.ucFade===false?"":" uc-fadeedge"}${ed?(" "+(w.locked?"locked":"")+(w.visible?"":" hid")+(this.opts.sel===w.id?" sel":"")):""}`;
+  e.className=`wd ucw ucd-${w.design||"glass"} uc-${w.dir==="top"?"top":"bottom"} ucm-${w.mode||"all"}${w.animOn===false?" uc-still":""}${w.showAv===false?" uc-noav":""}${w.showLogo===false?" uc-nologo":""}${w.ucFit===false?" uc-full":" uc-fit"}${w.showName===false?" uc-noname":""}${w.ucMsgBg===false?" uc-nobg":""}${w.ucFrame===false?" uc-noframe":""}${w.ucFade===false?"":" uc-fadeedge"}${+w.avSize>0?" uc-avs":""}${w.gap!=null&&w.gap!==""?" uc-gap":""}${ed?(" "+(w.locked?"locked":"")+(w.visible?"":" hid")+(this.opts.sel===w.id?" sel":"")):""}`;
   const st=e.style; st.setProperty("--ufs",Math.max(10,Math.min(W*.045,Hh*.05))*(w.fontScale||1)+"px"); st.setProperty("--ubg",String(w.bgOpacity??.55)); if(w.font) st.setProperty("--uff",`"${w.font}"`); else st.removeProperty("--uff");
   for(const [k,v] of [["--pcTT",w.ucPcTT],["--pcYT",w.ucPcYT],["--pcKC",w.ucPcKC],["--pcTW",w.ucPcTW]]){ if(v) st.setProperty(k,v); else st.removeProperty(k) } // ألوان كل منصة
   st.setProperty("--uspd",String(Math.max(.25,Math.min(3,+w.ucSpeed||1))));
+  if(+w.avSize>0) st.setProperty("--uavk",String(Math.max(.6,Math.min(4,+w.avSize)))); else st.removeProperty("--uavk"); if(w.gap!=null&&w.gap!=="") st.setProperty("--ugap",Math.max(0,Math.min(60,+w.gap||0))+"px"); else st.removeProperty("--ugap"); // بطوط ستوديو: حجم الصور والمسافة بين الرسائل
   if(w.nameColor) st.setProperty("--unc",w.nameColor); else st.removeProperty("--unc"); if(w.textColor) st.setProperty("--utc",w.textColor); else st.removeProperty("--utc"); if(w.accent) st.setProperty("--uac",w.accent); else st.removeProperty("--uac");
   const sig=["uc",w.mode,w.design,w.dir,w.banned,w.dedupe,w.showEvents,w.importantWords,(w.eventKinds||[]).join()].join("|");
   if(sig!==this.sig){ this.sig=sig; this.ucF=chatFilter(w); if(!this.ucBuf){ const src=this.opts.data?this.opts.data():null; this.ucBuf=(src&&(src.CHAT||src.CH)||[]).slice(-100) }
@@ -12723,7 +12724,8 @@ body.ov-dock .ucw .uc-t{color:#e8ecf6!important;text-shadow:none!important}body.
 .ucd-ice .uc-m{background:linear-gradient(135deg,rgba(224,242,254,calc(var(--ubg)*.45)),rgba(56,189,248,calc(var(--ubg)*.25)));border:1px solid #e0f2fe;border-radius:calc(var(--ufs)*.35);backdrop-filter:blur(6px)}.ucd-ice .uc-n{color:var(--unc,#e0f2fe)}
 .ucd-ribbon .uc-m{background:rgba(0,0,0,var(--ubg));border-radius:calc(var(--ufs)*.3);padding-top:calc(var(--ufs)*.2)}.ucd-ribbon .uc-n{display:inline-block;background:var(--pc);color:var(--unc,#fff);padding:0 .5em;clip-path:polygon(0 0,100% 0,92% 50%,100% 100%,0 100%)}
 .ucd-duck .uc-m{background:linear-gradient(135deg,rgba(255,255,255,calc(var(--ubg)*1.4)),rgba(226,232,240,calc(var(--ubg)*1.4)));border:calc(var(--ufs)*.08) solid #2f7bff;border-radius:calc(var(--ufs)*.9)}.ucd-duck .uc-m::after{content:"✦";position:absolute;right:calc(var(--ufs)*.3);bottom:calc(var(--ufs)*-.2);font-size:calc(var(--ufs)*.9)}.ucd-duck .uc-t{color:var(--utc,#111827)}.ucd-duck .uc-n{color:var(--unc,#c2410c)}
-`;
+
+.ucw.ucw.uc-avs .uc-av{width:calc(var(--ufs)*var(--uavk,2))!important;height:calc(var(--ufs)*var(--uavk,2))!important}.ucw.ucw.uc-gap .uc-list{gap:var(--ugap)!important}`;
 
 /* ---- engine/musicview.js ---- */
 // ====== ودجت «الأغنية الحالية» (شفاف 100%) ======

@@ -21,9 +21,11 @@
   /* ---------------- المزامنة مع الحساب (المنصة ↔ البرنامج) ---------------- */
   function touch(o) { if (o) o.u = Date.now(); dirty = true; clearTimeout(touch.t); touch.t = setTimeout(save, 700); pushStages(); histMark(); }
   const clean = () => { const c = JSON.parse(JSON.stringify(ST)); delete c.overlayToken; return c; };
-  async function save() { if (saving) { touch.t = setTimeout(save, 400); return; } if (!dirty) return; saving = true; dirty = false;
+  // نسخة احتياطية محلية لكل تعديل: لو انقطع الاتصال أو انقفل البرنامج قبل الحفظ، يرجع الترتيب نفسه عند الفتح
+  const backup = (pending) => { try { localStorage.setItem("b6s_backup", JSON.stringify({ at: Date.now(), rev: REV, pending: !!pending, data: clean() })); } catch (e) {} };
+  async function save() { if (saving) { touch.t = setTimeout(save, 400); return; } if (!dirty) return; saving = true; dirty = false; backup(true);
     try { const r = await api("/api/studio/profile", { method: "PUT", body: JSON.stringify({ data: clean(), rev: REV }) }); const j = await r.json().catch(() => ({}));
-      if (r.ok) REV = j.rev; else if (r.status === 409 && j.current) { ST = merge(ST, normState(j.current.data)); REV = j.current.rev; dirty = true; setTimeout(save, 50); toast("تمت مزامنة تعديلات من جهاز آخر"); renderAll(); }
+      if (r.ok) { REV = j.rev; if (!dirty) backup(false); } else if (r.status === 409 && j.current) { ST = merge(ST, normState(j.current.data)); REV = j.current.rev; dirty = true; setTimeout(save, 50); toast("تمت مزامنة تعديلات من جهاز آخر"); renderAll(); }
       else { dirty = true; if (r.status === 401) showLogin(); } } catch (e) { dirty = true; setTimeout(save, 4000); } saving = false; }
   /** دمج التعارض: لكل مشهد/مصدر الأحدث يفوز (u)، والعناصر الموجودة في نسخة واحدة تبقى */
   function merge(L, R) { const o = { ...R }; const by = (a, b) => ((a && a.u) || 0) >= ((b && b.u) || 0) ? a : b;
@@ -94,8 +96,18 @@
   if (N) { N.on("stage", onStage); N.on("preview", onPreview); N.on("stats", (s) => { STATS = s; LIVE = s.live || LIVE; renderStatus(); renderLiveButtons(); }); N.on("live", (l) => { LIVE = l; renderLiveButtons(); renderOuts(); if (l.warn) toast(l.warn); }); N.on("hotkey", runHotkey); N.on("encoders", (e) => { ENC = e; }); N.on("update", (u) => { const b = $("#btnUpdate"); b.hidden = false; b.title = "تحديث " + u.version + (u.live ? " — بعد إيقاف البث" : ""); }); }
   function onStage(m) { if (m.t === "meters" && m.role === "program") { METERS = m.d; paintMeters(); } else if (m.t === "ready") { pushStages(); localCfg(); if (!m.local) syncPreviewCfg(); } else if (m.t === "srcerr" && !WEB) { const s = ST.sources[m.d.id]; toast(`تعذّر تشغيل «${s ? s.name : m.d.id}»: ${m.d.err}`); }
     else if (m.t === "probe") onProbe(m);
+    else if (m.t === "nat" && m.canvas && (m.role === editRole() || (m.role === "preview" && offPreview()))) onNat(m.canvas, m.d || {});
     else if (m.t === "bounds" && m.canvas && (m.role === editRole() || (m.role === "preview" && offPreview()) || (m.role === "program" && !m.local && perfEff().mode === "frames" && frameSrc() === "program"))) { BNDS[m.canvas] = m.d || {}; if (!DRAG) drawSel(); }
     else if (m.t === "perf") { if (m.role === editRole() && (m.local || perfEff().mode === "frames") && m.canvas === CV && perfEff().mode === "live") PVSTAT = { fps: m.d.fps }; if (m.role === "program" && (!N || !m.local)) PGSTAT = m.d; } }
+  /** الحجم الطبيعي من المسرح: النص يتحجّم كصورة (تكبير الزاوية = تكبير الخط)، والوسائط لـ«استعادة الحجم الأصلي» */
+  const MNAT = {};
+  function onNat(cv, d) { let ch = false; Object.assign(MNAT, d);
+    for (const sc of ST.scenes) { const L = (studio && DR && DR[sc.id] ? DR[sc.id][cv] : sc.items[cv]) || []; for (const it of L) { const n = d[it.id], src = ST.sources[it.src]; if (!n || !src || src.type !== "text" || (DRAG && it.id === SEL)) continue;
+      const cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+      if (!it.nat) { it.w = Math.round(n[0]); it.h = Math.round(n[1]); }
+      else if (Math.abs(it.nat[0] - n[0]) > .5 || Math.abs(it.nat[1] - n[1]) > .5) { it.w = Math.max(4, Math.round(n[0] * it.w / it.nat[0])); it.h = Math.max(4, Math.round(n[1] * it.h / it.nat[1])); } else continue;
+      it.x = Math.round(cx - it.w / 2); it.y = Math.round(cy - it.h / 2); it.nat = [n[0], n[1]]; ch = true; } }
+    if (ch) { dirty = true; clearTimeout(touch.t); touch.t = setTimeout(save, 700); pushStages(); drawSel(); } }
   const pvBusy = {}, pvCount = {}; setInterval(() => { const md = perfEff().mode; if (perfEff().paused) PVSTAT = { fps: 0 }; else if (md === "frames") PVSTAT = { fps: pvCount[CV + frameSrc()] || 0 }; else if (md === "legacy") PVSTAT = { fps: pvCount[CV + "program"] || 0 }; for (const k in pvCount) pvCount[k] = 0; if (WEB) renderStatus(); }, 1000);
   async function onPreview(p) { const key = p.canvas + p.role; const c = $(`canvas[data-cv="${p.canvas}"][data-src="${p.role}"]${p.tiny ? ".diag" : ":not(.diag)"}`); if (!c || pvBusy[key + p.tiny]) return; pvBusy[key + p.tiny] = 1; pvCount[key] = (pvCount[key] || 0) + (p.tiny ? 0 : 1);
     try { const bm = await createImageBitmap(new Blob([p.jpg], { type: "image/jpeg" })); const x = c.getContext("2d"); if (c.width !== bm.width || c.height !== bm.height) { c.width = bm.width; c.height = bm.height; } x.drawImage(bm, 0, 0); bm.close && bm.close(); } catch (e) {} pvBusy[key + p.tiny] = 0;
@@ -136,14 +148,16 @@
   function hitTest(px, py, k) { const tol = 3 / k, L = items(), cur = L.find((i) => i.id === SEL && !i.hidden); if (cur && inItem(cur, px, py, tol)) return cur; return [...L].reverse().find((i) => !i.hidden && inItem(i, px, py, tol)) || null; }
   function drawSel() { $$(".edit").forEach((ed) => { ed.innerHTML = ""; if (ed.dataset.cv !== CV) return; const k = kOf(CV);
       for (const g of GUIDES) { const e = document.createElement("i"); e.className = "guide " + g.a; if (g.a === "v") e.style.left = g.p * k + "px"; else e.style.top = g.p * k + "px"; ed.appendChild(e); }
+      if (PERF.safe && CV === "v") { const c = ST.canvases.v, z = [[0, 0, 1, .075, "شريط تيك توك العلوي"], [.86, .42, .14, .4, "أزرار الإعجاب والمشاركة"], [0, .74, .86, .26, "تعليقات المشاهدين واسم الحساب"]];
+        for (const [x, y, w, hh, n] of z) { const e = document.createElement("i"); e.className = "safez"; Object.assign(e.style, { left: x * c.w * k + "px", top: y * c.h * k + "px", width: w * c.w * k + "px", height: hh * c.h * k + "px" }); e.title = n; e.dataset.n = n; ed.appendChild(e); } }
       const it = items().find((i) => i.id === SEL); if (!it) return; const r = vis(it), cx = it.x + it.w / 2, cy = it.y + it.h / 2;
-      const s = document.createElement("div"); s.className = "sel" + (it.locked ? " lock" : ""); s.dataset.id = it.id;
+      const s = document.createElement("div"); s.className = "sel" + (it.locked ? " lock" : "") + (CROPM === it.id ? " crop" : ""); s.dataset.id = it.id;
       Object.assign(s.style, { left: r.x * k + "px", top: r.y * k + "px", width: r.w * k + "px", height: r.h * k + "px", transformOrigin: `${(cx - r.x) * k}px ${(cy - r.y) * k}px`, transform: it.rot ? `rotate(${it.rot}deg)` : "" });
       if (!it.locked) { for (const [hx, hy] of [[0, 0], [.5, 0], [1, 0], [1, .5], [1, 1], [.5, 1], [0, 1], [0, .5]]) { const h = document.createElement("i"); h.className = "hdl"; h.dataset.h = hx + "," + hy; h.style.left = hx * 100 + "%"; h.style.top = hy * 100 + "%"; h.style.cursor = (hx === .5 ? "ns" : hy === .5 ? "ew" : hx === hy ? "nwse" : "nesw") + "-resize"; s.appendChild(h); }
         const ro = document.createElement("i"); ro.className = "hdl rot"; ro.dataset.h = "rot"; ro.style.left = "50%"; ro.style.top = "-22px"; ro.style.cursor = "grab"; s.appendChild(ro); }
       ed.appendChild(s); }); }
   // تحديث مباشر أثناء السحب: رسالة صغيرة للعنصر وحده (بدل إرسال وإعادة بناء المشهد كاملاً مع كل حركة ماوس)
-  const XQ = new Map(); let DRAG = false;
+  const XQ = new Map(); let DRAG = false, CROPM = null;
   function liveXf(it) { XQ.set(it.id, it); if (liveXf.r) return; liveXf.r = requestAnimationFrame(() => { liveXf.r = 0; const L = [...XQ.values()].map((i) => ({ id: i.id, x: i.x, y: i.y, w: i.w, h: i.h, rot: i.rot, crop: { ...i.crop }, hidden: i.hidden, opacity: i.opacity, fit: i.fit })); XQ.clear(); stageSend(CV, editRole(), "xf", L); if (!studio && offPreview()) N.stage(CV, "preview", "xf", L); }); }
   function snapSet(skip) { const c = ST.canvases[CV], xs = [0, c.w / 2, c.w], ys = [0, c.h / 2, c.h]; for (const o of items()) { if (o.id === skip || o.hidden || o.rot) continue; const r = vis(o); xs.push(r.x, r.x + r.w / 2, r.x + r.w); ys.push(r.y, r.y + r.h / 2, r.y + r.h); } return { xs, ys }; }
   function snapBest(cands, edges, th) { let b = null; for (const e of edges) for (const v of cands) { const d = v - e; if (Math.abs(d) <= th && (!b || Math.abs(d) < Math.abs(b.d))) b = { d, p: v }; } return b; }
@@ -153,35 +167,47 @@
     let it = h ? items().find((i) => i.id === SEL) : null;
     if (!h) { it = hitTest(px, py, k); SEL = it ? it.id : null; renderSources(); drawSel(); if (!it || it.locked) return; }
     if (!it) return; e.preventDefault();
-    const o = { ...it, crop: { ...it.crop } }, r0 = vis(o), u = r0.u, c = ST.canvases[cv], c0x = o.x + o.w / 2, c0y = o.y + o.h / 2, S = snapSet(it.id), th = 8 / k;
+    const o = { ...it, crop: { ...it.crop } }, r0 = vis(o), u = r0.u, c = ST.canvases[cv], c0x = o.x + o.w / 2, c0y = o.y + o.h / 2, S = snapSet(it.id), th = (+PERF.snapPx || 8) / k, srcT = (ST.sources[it.src] || {}).type, ts = srcT === "text" ? ((ST.sources[it.src].settings) || {}) : null, ts0 = ts ? { size: ts.size, wrap: ts.wrap } : null;
+    const LOCK = { camera: 1, image: 1, gif: 1, video: 1, display: 1, window: 1, game: 1, text: 1 }[srcT], snapOn = PERF.snap !== false;
     const loc = (x, y) => (o.rot ? rotP(x, y, c0x, c0y, -o.rot) : [x, y]); const [lpx, lpy] = loc(px, py);
     ed.setPointerCapture(e.pointerId); DRAG = true; let moved = false;
     const mv = (ev) => { const x = (ev.clientX - rect.left) / k, y = (ev.clientY - rect.top) / k; moved = true; GUIDES = [];
       if (!h) { let nx = o.x + (x - px), ny = o.y + (y - py);
-        if (!ev.ctrlKey && !o.rot) { const rx = nx + u[0] * o.w, ry = ny + u[1] * o.h; const bx = snapBest(S.xs, [rx, rx + r0.w / 2, rx + r0.w], th), by = snapBest(S.ys, [ry, ry + r0.h / 2, ry + r0.h], th);
+        if (snapOn && !ev.ctrlKey && !o.rot) { const rx = nx + u[0] * o.w, ry = ny + u[1] * o.h; const bx = snapBest(S.xs, [rx, rx + r0.w / 2, rx + r0.w], th), by = snapBest(S.ys, [ry, ry + r0.h / 2, ry + r0.h], th);
           if (bx) { nx += bx.d; GUIDES.push({ a: "v", p: bx.p }); } if (by) { ny += by.d; GUIDES.push({ a: "h", p: by.p }); } }
         it.x = Math.round(nx); it.y = Math.round(ny); }
       else if (h === "rot") { let a = Math.atan2(y - c0y, x - c0x) * 180 / Math.PI + 90; if (ev.shiftKey) a = Math.round(a / 15) * 15; else for (const s of [-180, -90, 0, 90, 180]) if (Math.abs(a - s) < 3 || Math.abs(a - 360 - s) < 3) a = s; it.rot = Math.round(((a + 540) % 360) - 180); }
       else { const [hx, hy] = h.split(",").map(Number), [lx, ly] = loc(x, y), dx = lx - lpx, dy = ly - lpy;
-        if (ev.altKey) { const cw = o.w / (1 - o.crop.l - o.crop.r), ch = o.h / (1 - o.crop.t - o.crop.b);
+        if (ev.altKey || CROPM === it.id) { const cw = o.w / (1 - o.crop.l - o.crop.r), ch = o.h / (1 - o.crop.t - o.crop.b);
           if (hx === 0) { const d = clamp(o.crop.l + dx / cw, 0, .9 - o.crop.r); it.crop.l = d; it.x = Math.round(o.x + (d - o.crop.l) * cw); it.w = Math.round(o.w - (d - o.crop.l) * cw); }
           if (hx === 1) { const d = clamp(o.crop.r - dx / cw, 0, .9 - o.crop.l); it.crop.r = d; it.w = Math.round(o.w - (d - o.crop.r) * cw); }
           if (hy === 0) { const d = clamp(o.crop.t + dy / ch, 0, .9 - o.crop.b); it.crop.t = d; it.y = Math.round(o.y + (d - o.crop.t) * ch); it.h = Math.round(o.h - (d - o.crop.t) * ch); }
           if (hy === 1) { const d = clamp(o.crop.b - dy / ch, 0, .9 - o.crop.t); it.crop.b = d; it.h = Math.round(o.h - (d - o.crop.b) * ch); } }
-        else { let x0 = r0.x, y0 = r0.y, x1 = r0.x + r0.w, y1 = r0.y + r0.h; const sn = !ev.ctrlKey && !o.rot;
+        else { let x0 = r0.x, y0 = r0.y, x1 = r0.x + r0.w, y1 = r0.y + r0.h; const sn = snapOn && !ev.ctrlKey && !o.rot;
           const sx = (v) => { if (!sn) return v; const b = snapBest(S.xs, [v], th); if (b) { GUIDES.push({ a: "v", p: b.p }); return v + b.d; } return v; }, sy = (v) => { if (!sn) return v; const b = snapBest(S.ys, [v], th); if (b) { GUIDES.push({ a: "h", p: b.p }); return v + b.d; } return v; };
           if (hx === 0) x0 = sx(x0 + dx); if (hx === 1) x1 = sx(x1 + dx); if (hy === 0) y0 = sy(y0 + dy); if (hy === 1) y1 = sy(y1 + dy);
+          // الكاميرا والصور والفيديو والنص: الجوانب تحافظ على النسبة أيضاً (بدون تشويه) إلا مع Shift. جانبا النص الأيمن والأيسر = عرض السطر (بدون تغيير الخط)
+          const wrapMode = srcT === "text" && hy === .5 && !ev.shiftKey;
+          if (LOCK && !ev.shiftKey && !wrapMode && (hx === .5 || hy === .5)) { const ar = r0.w / r0.h; if (hx === .5) { const nh = Math.max(8, y1 - y0), nw = nh * ar, mx = r0.x + r0.w / 2; x0 = mx - nw / 2; x1 = mx + nw / 2; } else { const nw = Math.max(8, x1 - x0), nh = nw / ar, my = r0.y + r0.h / 2; y0 = my - nh / 2; y1 = my + nh / 2; } }
           if (!ev.shiftKey && hx !== .5 && hy !== .5) { const ar = r0.w / r0.h, w = x1 - x0, hh = y1 - y0; if (Math.abs(w) / Math.max(1, Math.abs(hh)) > ar) { const nh = Math.abs(w) / ar * Math.sign(hh || 1); if (hy === 0) y0 = y1 - nh; else y1 = y0 + nh; } else { const nw = Math.abs(hh) * ar * Math.sign(w || 1); if (hx === 0) x0 = x1 - nw; else x1 = x0 + nw; } }
           const vx = Math.min(x0, x1), vy = Math.min(y0, y1), vw = Math.max(8, Math.abs(x1 - x0)), vh = Math.max(8, Math.abs(y1 - y0));
           const bw = vw / Math.max(.01, u[2] - u[0]), bh = vh / Math.max(.01, u[3] - u[1]); let bx = vx - u[0] * bw, by = vy - u[1] * bh;
           if (o.rot) { const [wx, wy] = rotP(bx + bw / 2, by + bh / 2, c0x, c0y, o.rot); bx = wx - bw / 2; by = wy - bh / 2; }
-          it.x = Math.round(bx); it.y = Math.round(by); it.w = Math.max(4, Math.round(bw)); it.h = Math.max(4, Math.round(bh)); } }
-      drawSel(); liveXf(it); };
-    const up = () => { ed.removeEventListener("pointermove", mv); ed.removeEventListener("pointerup", up); ed.removeEventListener("pointercancel", up); DRAG = false; GUIDES = []; drawSel(); if (moved) { liveXf(it); touch(scene()); } };
+          it.x = Math.round(bx); it.y = Math.round(by); it.w = Math.max(4, Math.round(bw)); it.h = Math.max(4, Math.round(bh));
+          if (wrapMode && o.nat) { const sx = o.w / o.nat[0]; ts.wrap = Math.max(40, Math.round(it.w / sx)); it.h = o.h; it.y = o.y; WRAPD = true; } } }
+      drawSel(); liveXf(it); if (WRAPD) pushStages(); };
+    let WRAPD = false;
+    const up = () => { ed.removeEventListener("pointermove", mv); ed.removeEventListener("pointerup", up); ed.removeEventListener("pointercancel", up); DRAG = false; GUIDES = [];
+      if (moved && ts && h && h !== "rot" && !WRAPD && o.nat) { const sx = it.w / o.nat[0], sy = it.h / o.nat[1]; // تثبيت التكبير في حجم الخط نفسه
+        if (Math.abs(sx - sy) / Math.max(sx, sy) < .02) { const k = (sx + sy) / 2; ts.size = Math.max(6, Math.min(800, Math.round((+ts0.size || 64) * k * 10) / 10)); if (ts0.wrap) ts.wrap = Math.round(ts0.wrap * k); it.nat = [Math.round(it.w * 10) / 10, Math.round(it.h * 10) / 10]; touch(ST.sources[it.src]); } }
+      if (WRAPD) touch(ST.sources[it.src]);
+      drawSel(); if (moved) { liveXf(it); touch(scene()); } };
     ed.addEventListener("pointermove", mv); ed.addEventListener("pointerup", up); ed.addEventListener("pointercancel", up); });
   document.addEventListener("keydown", (e) => { if (e.target.closest("input,textarea,select") || $("#modal:not([hidden])")) return;
-    const mod = e.ctrlKey || e.metaKey, key = e.key.toLowerCase();
-    if (mod && key === "z" && !e.shiftKey) { e.preventDefault(); undo(); return; } if (mod && (key === "y" || (key === "z" && e.shiftKey))) { e.preventDefault(); redo(); return; }
+    const mod = e.ctrlKey || e.metaKey, key = e.key.toLowerCase(); if (PERF.editKeys === false) return; // اختصارات التحرير قابلة للإيقاف من «الأداء والمعاينة»
+    if (mod && key === "z" && !e.shiftKey) { e.preventDefault(); undo(); return; }
+    if (mod && key === "v") { if (CLIP) { e.preventDefault(); pasteItem(); } return; }
+    if (mod && (key === "d" || key === "c") && SEL) { e.preventDefault(); if (key === "d") dupItem(SEL); else copyItem(SEL); return; } if (mod && (key === "y" || (key === "z" && e.shiftKey))) { e.preventDefault(); redo(); return; }
     if (e.key === "Escape") { hideCtx(); SEL = null; renderSources(); drawSel(); return; }
     const it = items().find((i) => i.id === SEL); if (!it) return;
     const st = e.shiftKey ? 10 : 1; if (e.key === "ArrowLeft") it.x -= st; else if (e.key === "ArrowRight") it.x += st; else if (e.key === "ArrowUp") it.y -= st; else if (e.key === "ArrowDown") it.y += st; else if (e.key === "Delete") { delItem(); return; } else return;
@@ -195,6 +221,15 @@
   function fitItem(it, mode) { const c = ST.canvases[CV]; it.rot = 0; if (mode === "stretch") { Object.assign(it, { x: 0, y: 0, w: c.w, h: c.h }); return; }
     const u = uOf(it), uw = Math.max(.01, u[2] - u[0]), uh = Math.max(.01, u[3] - u[1]), f = fitRect(it.w * uw, it.h * uh, c.w, c.h, "contain"), bw = f.w / uw, bh = f.h / uh;
     Object.assign(it, { w: Math.round(bw), h: Math.round(bh), x: Math.round(f.x - u[0] * bw), y: Math.round(f.y - u[1] * bh) }); }
+  /** تكرار/نسخ/لصق: النص والصور والفيديو والروابط نسخة مستقلة، والكاميرا والالتقاط والإضافات نفس المصدر (مثل «لصق مرجع» في OBS) */
+  const REF = { camera: 1, display: 1, window: 1, game: 1, plugin: 1, mic: 1, desktop: 1 };
+  let CLIP = null;
+  function copyItem(id) { const it = items().find((i) => i.id === id); if (!it) return; CLIP = { it: JSON.parse(JSON.stringify(it)), src: JSON.parse(JSON.stringify(ST.sources[it.src])) }; toast("تم النسخ — Ctrl+V للصق"); }
+  function pasteItem(from) { const c = from || CLIP; if (!c) return toast("ما فيه شيء منسوخ"); let srcId = c.src.id;
+    if (!REF[c.src.type] || !ST.sources[srcId]) { const ns = { ...JSON.parse(JSON.stringify(c.src)), id: uid("src"), name: c.src.name + (ST.sources[srcId] ? " (نسخة)" : ""), u: Date.now() }; ST.sources[ns.id] = ns; srcId = ns.id; }
+    const cv = ST.canvases[CV], it = B6S.normItem({ ...c.it, id: uid("it"), src: srcId, x: Math.min(cv.w - 40, c.it.x + 30), y: Math.min(cv.h - 40, c.it.y + 30), locked: false }, cv); items().push(it); SEL = it.id; touch(scene()); renderAll(); }
+  function dupItem(id) { const it = items().find((i) => i.id === id); if (!it) return; pasteItem({ it: JSON.parse(JSON.stringify(it)), src: JSON.parse(JSON.stringify(ST.sources[it.src])) }); toast("تم التكرار"); }
+  function natSize(it) { const s = ST.sources[it.src] || {}, st = s.settings || {}; if (s.type === "text") return it.nat || null; if (s.type === "plugin" || s.type === "browser") return [+st.bw || 800, +st.bh || 600]; const n = MNAT[it.id]; return n && n[0] ? n : null; }
   function itemCmd(cmd, id) { const L = items(), i = L.findIndex((x) => x.id === (id || SEL)); if (i < 0) return; const it = L[i];
     if (cmd === "hide") it.hidden = !it.hidden; else if (cmd === "lock") it.locked = !it.locked;
     else if (cmd === "up" || cmd === "down") { const j = cmd === "up" ? i + 1 : i - 1; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; }
@@ -202,13 +237,18 @@
     else if (cmd.startsWith("al:")) { if (it.locked) return toast("العنصر مقفول"); alignItem(it, cmd.slice(3)); }
     else if (cmd === "fit" || cmd === "stretch") { if (it.locked) return toast("العنصر مقفول"); fitItem(it, cmd); }
     else if (cmd === "rcrop") it.crop = { l: 0, t: 0, r: 0, b: 0 }; else if (cmd === "rrot") it.rot = 0;
-    else if (cmd === "props") return openProps(it.id); else if (cmd === "del") { SEL = it.id; return delItem(); } else return;
+    else if (cmd === "props") return openProps(it.id); else if (cmd === "del") { SEL = it.id; return delItem(); }
+    else if (cmd === "dup") return dupItem(it.id); else if (cmd === "copy") return copyItem(it.id); else if (cmd === "paste") return pasteItem();
+    else if (cmd === "rot90") it.rot = ((it.rot || 0) + 90 + 180) % 360 - 180;
+    else if (cmd === "crop") { CROPM = CROPM === it.id ? null : it.id; toast(CROPM ? "✂ وضع القص: اسحب حواف الإطار لقص المصدر (أو Alt مع السحب في أي وقت) — اضغط القص مرة ثانية للإنهاء" : "تم إنهاء وضع القص"); }
+    else if (cmd === "orig") { const n = natSize(it); if (!n) return toast("الحجم الأصلي غير معروف لهذا المصدر بعد"); const cx = it.x + it.w / 2, cy = it.y + it.h / 2, c = it.crop, w = n[0] * (1 - c.l - c.r), h = n[1] * (1 - c.t - c.b); Object.assign(it, { w: Math.round(w), h: Math.round(h), x: Math.round(cx - w / 2), y: Math.round(cy - h / 2) }); }
+    else return;
     SEL = it.id; touch(scene()); renderSources(); drawSel(); }
   function showCtx(x, y, id) { const it = items().find((i) => i.id === id); if (!it) return; hideCtx(); const m = document.createElement("div"); m.className = "ctx"; m.id = "ctx";
     const b = (c, n, dis) => `<button data-cx="${c}" ${dis ? "disabled" : ""}>${n}</button>`;
-    m.innerHTML = b("hide", it.hidden ? "👁 إظهار" : "🙈 إخفاء") + b("lock", it.locked ? "🔓 فك القفل" : "🔒 قفل") + "<hr>" + b("front", "⤒ للأمام كلياً") + b("up", "▲ طبقة لفوق") + b("down", "▼ طبقة لتحت") + b("back", "⤓ للخلف كلياً") + "<hr>"
+    m.innerHTML = b("props", "✏️ تعديل المصدر") + b("dup", "⧉ تكرار (Ctrl+D)") + b("copy", "⎘ نسخ (Ctrl+C)") + b("paste", "📋 لصق (Ctrl+V)", !CLIP) + "<hr>" + b("crop", CROPM === it.id ? "✂ إنهاء القص" : "✂ قص المصدر", it.locked) + b("rot90", "⟳ تدوير 90°", it.locked) + b("orig", "↺ استعادة الحجم الأصلي", it.locked) + "<hr>" + b("hide", it.hidden ? "👁 إظهار" : "🙈 إخفاء") + b("lock", it.locked ? "🔓 فك القفل" : "🔒 قفل") + "<hr>" + b("front", "⤒ للأمام كلياً") + b("up", "▲ طبقة لفوق") + b("down", "▼ طبقة لتحت") + b("back", "⤓ للخلف كلياً") + "<hr>"
       + `<div class="cxg">${b("al:left", "⇤", it.locked)}${b("al:hcenter", "↔", it.locked)}${b("al:right", "⇥", it.locked)}${b("al:top", "⤒", it.locked)}${b("al:vcenter", "↕", it.locked)}${b("al:bottom", "⤓", it.locked)}</div>`
-      + b("al:center", "⊕ توسيط في الشاشة", it.locked) + b("fit", "⛶ ملاءمة مع الشاشة", it.locked) + b("stretch", "⤢ تمديد على الشاشة", it.locked) + b("rcrop", "✂ إلغاء القص") + b("rrot", "⟲ إلغاء التدوير") + "<hr>" + b("undo", "↶ تراجع", !HU.length) + b("redo", "↷ إعادة", !HR.length) + b("props", "⚙ الخصائص") + b("del", "🗑 حذف");
+      + b("al:center", "⊕ توسيط في الشاشة", it.locked) + b("fit", "⛶ ملاءمة مع الشاشة", it.locked) + b("stretch", "⤢ ملء الشاشة", it.locked) + b("rcrop", "✂ إلغاء القص") + b("rrot", "⟲ إلغاء التدوير") + "<hr>" + b("undo", "↶ تراجع", !HU.length) + b("redo", "↷ إعادة", !HR.length) + b("del", "🗑 حذف من المشهد");
     document.body.appendChild(m); const W = innerWidth, H = innerHeight, r = m.getBoundingClientRect(); m.style.left = Math.min(x, W - r.width - 6) + "px"; m.style.top = Math.min(y, H - r.height - 6) + "px";
     m.onclick = (ev) => { const c = ev.target.closest("[data-cx]"); if (!c || c.disabled) return; hideCtx(); if (c.dataset.cx === "undo") undo(); else if (c.dataset.cx === "redo") redo(); else itemCmd(c.dataset.cx, id); }; }
   function hideCtx() { const m = $("#ctx"); if (m) m.remove(); }
@@ -265,10 +305,12 @@
   const closeModal = () => { $("#modal").hidden = true; $("#mbox").innerHTML = ""; };
   $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal" || e.target.closest("[data-close]")) closeModal(); });
   $("#addSource").onclick = () => modal(`<div class="mh"><h3>إضافة مصدر</h3><button class="ib" data-close>✕</button></div>
+    <button class="tcard b6 chatcard" data-add="chat"><b>💬 شات المشاهدين داخل البث</b><small>يظهر للمشاهدين في البث الفعلي — تقدر تحركه وتكبّره بالماوس وتتحكم بكل شكله</small></button>
     <div class="types">${Object.entries(SOURCE_TYPES).map(([k, v]) => `<button class="tcard ${k === "plugin" ? "b6" : ""}" data-add="${k}"><b>${ICON[v.icon]} ${LANG === "en" ? v.en : v.ar}</b><small>${k === "plugin" ? "قوائم، مؤقتات، أليرتات… بضغطة زر" : v.dev && WEB ? "يحتاج برنامج B6O6 Studio" : v.global ? "صوت لكل المشاهد" : ""}</small></button>`).join("")}</div>
     <p class="muted small">صوت تطبيق محدد غير متاح في هذه النسخة — استخدم «صوت الكمبيوتر». التقاط الألعاب يعمل عن طريق النافذة: شغّل اللعبة بوضع Borderless/Windowed.</p>`);
   $("#mbox").addEventListener("click", async (e) => { const a = e.target.closest("[data-add]"); if (!a) return; const k = a.dataset.add;
     if (k === "plugin") return openLib();
+    if (k === "chat") return addChat();
     if (SOURCE_TYPES[k].dev && WEB) return toast("هذا المصدر يحتاج برنامج B6O6 Studio على الويندوز");
     if (k === "camera") return pickCamera();
     if (k === "display" || k === "window" || k === "game") return pickCapture(k);
@@ -299,25 +341,58 @@
   function openProps(itemId, srcId) { const it = itemId ? items().find((i) => i.id === itemId) : null, s = ST.sources[srcId || (it && it.src)]; if (!s) return; const st = s.settings || (s.settings = {});
     const f = (k, lab, v, typ, ex) => `<div class="fld"><label>${lab}</label><input class="inp" data-ps="${k}" type="${typ || "text"}" value="${esc(v == null ? "" : v)}" ${ex || ""}></div>`;
     let body = f("__name", "الاسم", s.name);
-    if (s.type === "text") body += `<div class="fld"><label>النص</label><textarea class="inp" data-ps="text" rows="3">${esc(st.text)}</textarea></div><div class="grid3">${f("size", "الحجم", st.size || 64, "number")}${f("color", "اللون", st.color || "#ffffff", "color")}${f("stroke", "لون الحد", st.stroke || "#000000", "color")}</div><div class="grid2">${f("font", "الخط", st.font || "Alexandria")}${f("bg", "خلفية (CSS)", st.bg || "")}</div><label class="small"><input type="checkbox" data-pc="shadow" ${st.shadow ? "checked" : ""}> ظل</label>`;
+    const sel = (k, lab, cur, opts, attr) => `<div class="fld"><label>${lab}</label><select class="inp" ${attr || "data-ps"}="${k}">${opts.map(([v, n]) => `<option value="${v}" ${String(cur) === String(v) ? "selected" : ""}>${n}</option>`).join("")}</select></div>`;
+    const cb = (k, lab, on, attr) => `<label class="small ck"><input type="checkbox" ${attr || "data-pc"}="${k}" ${on ? "checked" : ""}> ${lab}</label>`;
+    const rg = (k, lab, v, mn, mx, stp, attr) => `<div class="fld"><label>${lab} <b class="rv">${v}</b></label><input class="inp" type="range" ${attr || "data-ps"}="${k}" min="${mn}" max="${mx}" step="${stp}" value="${v}"></div>`;
+    if (s.type === "text") { const FONTS = ["Alexandria", "Tajawal", "Cairo", "Almarai", "Noto Kufi Arabic", "Reem Kufi", "Amiri", "Lalezar", "Changa", "El Messiri", "Lemonada", "Rubik"];
+      body += `<div class="fld"><label>النص</label><textarea class="inp" data-ps="text" rows="3" dir="auto">${esc(st.text)}</textarea></div>
+      <div class="grid3">${sel("font", "نوع الخط", st.font || "Alexandria", FONTS.map((f) => [f, f]))}${f("size", "حجم الخط", st.size || 64, "number", 'min="6" max="800"')}${sel("weight", "السماكة", st.weight || 800, [[400, "عادي"], [600, "متوسط"], [800, "عريض"], [900, "عريض جداً"]])}</div>
+      <p class="muted small">تكبير النص من زاوية الإطار في المعاينة يكبّر الخط نفسه. الجانبان الأيمن والأيسر يغيّرون عرض السطر (التفاف الأسطر) بدون تغيير الخط.</p>
+      <h4>الألوان</h4><div class="grid3">${f("color", "اللون", st.color || "#ffffff", "color")}${cb("grad", "تدرج لوني", st.grad)}${f("color2", "اللون الثاني", st.color2 || "#ffd166", "color")}</div>${rg("gradAngle", "زاوية التدرج", st.gradAngle || 90, 0, 360, 5)}
+      <h4>الحدود والظل والتوهج</h4><div class="grid3">${cb("strokeOn", "حدود الكتابة", st.stroke && st.strokeOn !== false && (st.strokeW == null ? 2 : +st.strokeW) > 0)}${f("stroke", "لون الحدود", st.stroke || "#000000", "color")}${f("strokeW", "سماكة الحدود", st.strokeW == null ? 2 : st.strokeW, "number", 'min="0" max="30"')}</div>
+      <div class="grid4">${cb("shadow", "ظل", st.shadow)}${f("shColor", "لون الظل", st.shColor || "#000000", "color")}${f("shBlur", "نعومة", st.shBlur ?? 18, "number")}${f("shY", "إزاحة", st.shY ?? 4, "number")}</div>
+      <div class="grid3">${cb("glow", "توهج", st.glow)}${f("glowColor", "لون التوهج", st.glowColor || "#38e0ff", "color")}${f("glowSize", "قوة التوهج", st.glowSize || 14, "number", 'min="1" max="80"')}</div>
+      <h4>الخلفية</h4><div class="grid4">${cb("bgOn", "خلفية", st.bgOn)}${f("bgColor", "اللون", st.bgColor || "#000000", "color")}${f("bgOpacity", "الشفافية", st.bgOpacity ?? .6, "number", 'step=".05" min="0" max="1"')}${f("bgRadius", "استدارة", st.bgRadius || 0, "number")}</div>
+      <h4>التنسيق</h4><div class="grid4">${sel("align", "المحاذاة", st.align || "center", [["right", "يمين"], ["center", "وسط"], ["left", "يسار"]])}${f("spacing", "المسافة بين الحروف", st.spacing || 0, "number", 'min="-10" max="60"')}${f("lh", "ارتفاع السطر", st.lh || 1.25, "number", 'step=".05" min=".8" max="3"')}${f("wrap", "عرض السطر (0 = تلقائي)", st.wrap || 0, "number", 'min="0" max="5000"')}</div>${cb("italic", "ميلان", st.italic)}
+      <h4>الحركة</h4><div class="grid3">${sel("anim", "حركة النص", st.anim || "none", [["none", "بدون"], ["type", "كتابة متحركة"], ["marquee", "شريط متحرك"], ["pulse", "نبض"], ["float", "طفو"]])}${f("animSpeed", "السرعة", st.animSpeed || 1, "number", 'step=".1" min=".2" max="5"')}${cb("animRepeat", "تكرار الحركة", st.animRepeat !== false)}</div>
+      <p class="muted small">العربي: المسافة تنطبق بين الكلمات حتى ما تتقطع الحروف.</p>`; }
     if (s.type === "browser") body += f("url", "الرابط", st.url) + `<div class="grid2">${f("bw", "عرض الصفحة", st.bw || 1280, "number")}${f("bh", "ارتفاع الصفحة", st.bh || 720, "number")}</div>`;
     if (s.type === "bg") body += `<div class="fld"><label>النمط</label><select class="inp" data-ps="preset">${Object.entries(BG_PRESETS).map(([k, v]) => `<option value="${k}" ${st.preset === k ? "selected" : ""}>${v.ar}</option>`).join("")}</select></div>${f("speed", "سرعة الحركة (ث)", st.speed || 12, "number")}`;
     if (s.type === "video") body += `<label class="small"><input type="checkbox" data-pc="loop" ${st.loop !== false ? "checked" : ""}> تكرار</label>`;
-    if (s.type === "camera") body += `<label class="small"><input type="checkbox" data-pc="mirror" ${st.mirror ? "checked" : ""}> عكس الصورة</label>`;
+    if (s.type === "camera") body += `<label class="small"><input type="checkbox" data-pc="mirror" ${st.mirror ? "checked" : ""}> عكس الصورة (مرآة)</label>`;
+    if (["camera", "display", "window", "game", "image", "gif", "video"].includes(s.type)) { const fx = st.fx || {}, ck = fx.chroma || {};
+      body += `<h4>الصورة</h4><div class="grid3">${rg("bright", "السطوع", fx.bright ?? 1, 0, 2, .05, "data-fx")}${rg("contrast", "التباين", fx.contrast ?? 1, 0, 2, .05, "data-fx")}${rg("sat", "تشبع الألوان", fx.sat ?? 1, 0, 2, .05, "data-fx")}</div>
+      <div class="grid3">${rg("sharp", "الحدة", fx.sharp || 0, 0, 5, 1, "data-fx")}${cb("flipH", "عكس أفقي", fx.flipH, "data-fxb")}${cb("flipV", "عكس رأسي", fx.flipV, "data-fxb")}</div>
+      <h4>الشكل والإطار</h4><div class="grid4">${sel("shape", "الشكل", fx.shape || "rect", [["rect", "مستطيل"], ["round", "زوايا دائرية"], ["square", "مربع"], ["circle", "دائري"]], "data-fx")}${f("radius", "الاستدارة", fx.radius || 24, "number", 'data-fxn="1" min="0" max="400"').replace('data-ps="radius"', 'data-fx="radius"')}${f("borderW", "سماكة الإطار", fx.borderW || 0, "number").replace('data-ps="borderW"', 'data-fx="borderW"')}${f("borderColor", "لون الإطار", fx.borderColor || "#ffffff", "color").replace('data-ps="borderColor"', 'data-fx="borderColor"')}</div>
+      <h4>إزالة الخلفية الخضراء (Chroma Key)</h4><div class="grid4">${cb("on", "تفعيل", ck.on, "data-ck")}${f("color", "لون الخلفية", ck.color || "#00ff00", "color").replace('data-ps="color"', 'data-ck="color"')}${rg("sim", "التشابه", ck.sim ?? .4, 0, 1, .01, "data-ck")}${rg("smooth", "النعومة", ck.smooth ?? .08, 0, 1, .01, "data-ck")}</div>${rg("spill", "إزالة انعكاس اللون", ck.spill ?? .1, 0, 1, .01, "data-ck")}`; }
     if (s.type === "mic") body += `<label class="small"><input type="checkbox" data-pc="ns" ${st.ns ? "checked" : ""}> إزالة الضوضاء</label>`;
+    const UW = s.type === "plugin" && (ST.plugins.widgets || []).find((x) => x.id === st.wid && x.type === "uchat");
+    if (UW) { const w = UW, U = (k, lab, v, typ, ex) => f(k, lab, v, typ, ex).replace(`data-ps="${k}"`, `data-uc="${k}"`), UCD = [["glass", "زجاجي"], ["neon", "نيون"], ["royal", "ملكي"], ["gaming", "قيمنق"], ["floating", "عائم"], ["minimal", "بسيط"], ["cyber", "سايبر"], ["diamond", "ألماسي"], ["saudi", "سعودي"], ["b6o6", "بطوط"], ["bubble", "فقاعات"], ["fire", "ناري"], ["space", "فضائي"], ["gold", "ذهبي"], ["ocean", "محيط"], ["aurora", "شفق"], ["hud", "HUD"], ["desert", "صحراوي"], ["ice", "جليدي"]];
+      body += `<h4>💬 شات المشاهدين داخل البث</h4><p class="muted small">يظهر للمشاهدين في البث الفعلي (تيك توك ويوتيوب وكيك وتويتش حسب حساباتك المربوطة). حرّكه وكبّره بالماوس من المعاينة.</p>
+      <div class="grid3">${sel("design", "الشكل", w.design || "glass", UCD, "data-uc")}${sel("font", "نوع الخط", w.font || "", [["", "تلقائي"], ["Alexandria", "Alexandria"], ["Tajawal", "Tajawal"], ["Cairo", "Cairo"], ["Almarai", "Almarai"], ["Changa", "Changa"]], "data-uc")}${rg("fontScale", "حجم الخط", w.fontScale || 1, .5, 3, .05, "data-uc")}</div>
+      <div class="grid4">${U("textColor", "لون الكتابة", w.textColor || "#ffffff", "color")}${U("nameColor", "لون الأسماء", w.nameColor || "#ffd166", "color")}${cb("showAv", "صور الحسابات", w.showAv !== false, "data-ucb")}${rg("avSize", "حجم الصور", w.avSize || 2, .6, 4, .1, "data-uc")}</div>
+      <div class="grid4">${cb("ucMsgBg", "خلفية الرسائل", w.ucMsgBg !== false, "data-ucb")}${rg("bgOpacity", "شفافية الخلفية", w.bgOpacity ?? .55, 0, 1, .05, "data-uc")}${rg("gap", "المسافة بين الرسائل", w.gap ?? 6, 0, 40, 1, "data-uc")}${rg("max", "عدد الرسائل", w.max || 8, 1, 30, 1, "data-uc")}</div>
+      <div class="grid4">${rg("holdSec", "مدة بقاء الرسالة (0 = دائماً)", w.holdSec || 0, 0, 120, 1, "data-uc")}${rg("ucSpeed", "سرعة الظهور", w.ucSpeed || 1, .25, 3, .05, "data-uc")}${sel("dir", "اتجاه الظهور", w.dir || "bottom", [["bottom", "من الأسفل"], ["top", "من الأعلى"]], "data-uc")}${sel("enter", "حركة الدخول", w.enter || "right", [["right", "من اليمين"], ["left", "من اليسار"], ["fade", "ظهور تدريجي"], ["bottom", "انزلاق للأعلى"], ["pop", "تكبير خفيف"], ["neon", "نيون"], ["none", "بدون"]], "data-uc")}</div>
+      <div class="grid4">${sel("ucExit", "حركة الخروج", w.ucExit || "fade", [["fade", "اختفاء تدريجي"], ["slide", "انزلاق"], ["shrink", "انكماش"], ["none", "بدون"]], "data-uc")}${cb("showLogo", "شعار المنصة", w.showLogo !== false, "data-ucb")}${cb("highlight", "تمييز الرسائل المهمة والداعمين", w.highlight !== false, "data-ucb")}${cb("showName", "أسماء المشاهدين", w.showName !== false, "data-ucb")}</div>
+      ${it ? cb("__hide", "إخفاء الشات من البث", it.hidden, "data-ucb") : ""}`; }
     if (s.type === "plugin") body += `<p class="muted small">إضافة من بطوط ستريم: البيانات حية من حسابك. ${st.lid ? "مرتبطة بعنصر في تخطيطك — أي تعديل في المنصة يظهر هنا تلقائياً." : "تقدر تغيّر التصميم من مكتبة الإضافات."}</p><button class="btn" data-reload="${s.id}">تحديث الإضافة</button> <button class="btn" data-libfor="${s.id}">تغيير التصميم</button>`;
     if (["display", "window", "game"].includes(s.type) && N) body += `<button class="btn" data-recap="${s.id}">اختيار ${s.type === "display" ? "شاشة" : "نافذة"} أخرى</button>`;
     if (it) body += `<h4 style="margin:14px 0 6px">التحويل</h4><div class="grid4">${f("@x", "X", it.x, "number")}${f("@y", "Y", it.y, "number")}${f("@w", "العرض", it.w, "number")}${f("@h", "الارتفاع", it.h, "number")}</div><div class="grid4">${f("@rot", "تدوير°", it.rot, "number")}${f("@opacity", "الشفافية", it.opacity, "number", 'step=".05" min="0" max="1"')}<div class="fld"><label>الملاءمة</label><select class="inp" data-pi="fit">${[["fill", "تمديد"], ["contain", "احتواء"], ["cover", "تغطية"]].map(([k, n]) => `<option value="${k}" ${it.fit === k ? "selected" : ""}>${n}</option>`).join("")}</select></div></div>
       <div class="grid4">${["l", "t", "r", "b"].map((k) => f("@crop." + k, "قص " + { l: "يسار", t: "أعلى", r: "يمين", b: "أسفل" }[k] + " %", Math.round(it.crop[k] * 100), "number", 'min="0" max="90"')).join("")}</div>
       <div class="row" style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-tx="full">ملء الشاشة</button><button class="btn" data-tx="fit">احتواء</button><button class="btn" data-tx="center">توسيط</button><button class="btn" data-tx="reset">إلغاء القص والتدوير</button></div><p class="muted small">في المعاينة: اسحب للتحريك، الزوايا للتحجيم (Shift حر)، الدائرة للتدوير، Alt مع الحواف للقص، والأسهم للتحريك الدقيق.</p>`;
     modal(`<div class="mh"><h3>${ICON[(SOURCE_TYPES[s.type] || {}).icon] || ""} خصائص ${esc(s.name)}</h3><button class="ib" data-close>✕</button></div>${body}`, "sm");
-    const box = $("#mbox"), onIn = (e) => { const el = e.target, k = el.dataset.ps, pc = el.dataset.pc, pi = el.dataset.pi;
-      if (k === "__name") s.name = el.value.slice(0, 60); else if (k && k.startsWith("@")) { const kk = k.slice(1); if (kk.startsWith("crop.")) it.crop[kk.slice(5)] = clamp((+el.value || 0) / 100, 0, .9); else it[kk] = +el.value; touch(scene()); drawSel(); }
+    const box = $("#mbox"), onIn = (e) => { const el = e.target, k = el.dataset.ps, pc = el.dataset.pc, pi = el.dataset.pi, d = el.dataset; if (el.type === "range") { const rv = el.parentElement.querySelector(".rv"); if (rv) rv.textContent = el.value; }
+      if (d.fx || d.fxb || d.ck) { const fx = st.fx || (st.fx = {}); if (d.fx) { fx[d.fx] = el.type === "range" || el.type === "number" ? +el.value : el.value; if (d.fx === "shape" && it && (el.value === "circle" || el.value === "square")) { const m = Math.min(it.w, it.h); it.w = it.h = m; it.fit = "cover"; touch(scene()); drawSel(); } }
+        else if (d.fxb) fx[d.fxb] = el.checked; else { const c = fx.chroma || (fx.chroma = {}); c[d.ck] = el.type === "checkbox" ? el.checked : el.type === "range" ? +el.value : el.value; } touch(s); return; }
+      if (d.uc || d.ucb) { if (d.ucb === "__hide") { it.hidden = el.checked; touch(scene()); renderSources(); return; } const w = UW; if (d.uc) w[d.uc] = el.type === "range" || el.type === "number" ? +el.value : el.value; else w[d.ucb] = el.checked; ucChanged(s.id); return; }
+      if (k === "__name") s.name = el.value.slice(0, 60); else if (k === "text" && s.type === "text") st.text = el.value; else if (k && k.startsWith("@")) { const kk = k.slice(1); if (kk.startsWith("crop.")) it.crop[kk.slice(5)] = clamp((+el.value || 0) / 100, 0, .9); else it[kk] = +el.value; touch(scene()); drawSel(); }
       else if (k) st[k] = el.type === "number" ? +el.value : el.value; else if (pc) st[pc] = el.checked; else if (pi) { it[pi] = el.value; touch(scene()); }
       touch(s); renderSources(); renderMixer(); };
     box.oninput = onIn; box.onchange = onIn;
     box.onclick = (e) => { const d = e.target.dataset; if (d.reload) stageAll("reloadSource", { id: d.reload }); if (d.libfor) openLib(d.libfor); if (d.recap) pickCapture(s.type, s);
       if (d.tx && it) { const c = ST.canvases[CV]; if (d.tx === "full") Object.assign(it, { x: 0, y: 0, w: c.w, h: c.h }); if (d.tx === "fit") Object.assign(it, fitRect(it.w, it.h, c.w, c.h, "contain")); if (d.tx === "center") { it.x = Math.round((c.w - it.w) / 2); it.y = Math.round((c.h - it.h) / 2); } if (d.tx === "reset") { it.rot = 0; it.crop = { l: 0, t: 0, r: 0, b: 0 }; } touch(scene()); drawSel(); openProps(itemId, srcId); } }; }
+  // إعدادات الشات تُحفظ في حسابك ثم تُعاد تحميل الإضافة في المعاينة والبث معاً
+  function ucChanged(srcId) { dirty = true; clearTimeout(ucChanged.t); ucChanged.t = setTimeout(async () => { await save(); stageAll("reloadSource", { id: srcId }); }, 500); }
   const stageAll = (ty, d) => { for (const cv of cvOn()) { stageSend(cv, "program", ty, d); if (studio) stageSend(cv, "preview", ty, d); } };
 
   /* ---------------- إضافات بطوط ستريم (مكتبة) ---------------- */
@@ -343,6 +418,12 @@
     show(replaceSrc ? "topLikes" : "mine"); }
   function wOf(p, d, id) { const w = { id, type: p.type, ...p.base, x: 0, y: 0, w: 1, h: 1, visible: true }; if (p.field && d.id) w[p.field] = d.id; return w; }
   function pxOf(w, l) { const C = { vertical: [1080, 1920], horizontal: [1920, 1080], square: [1080, 1080], hd: [1280, 720], hdv: [720, 1280] }[l.canvas] || [1080, 1920]; return [Math.max(80, Math.round(w.w * C[0])), Math.max(60, Math.round(w.h * C[1]))]; }
+  async function addChat() { if (!CAT) CAT = await (await fetch("catalog.json")).json(); const p = CAT.plugins.find((x) => x.id === "uchat"), d = p.designs[0] || {};
+    const w = { ...wOf(p, d, "w_" + uid("s").slice(2)), fontScale: 1, bgOpacity: .55, max: 8, holdSec: 0, showAv: true, showLogo: true, enter: "right", dir: "bottom" }; ST.plugins.widgets.push(w); dirty = true; await save();
+    const src = addSource("plugin", "شات المشاهدين", { wid: w.id, type: "uchat", bw: p.size[0], bh: p.size[1] }, p.size); const it = items().find((i) => i.src === src.id), c = ST.canvases[CV];
+    // الطولي: يسار منتصف الشاشة (بعيد عن أزرار وتعليقات تيك توك)، العرضي: يمين الشاشة
+    if (it) { if (CV === "v") Object.assign(it, { x: 30, y: Math.round(c.h * .36) }); else Object.assign(it, { x: c.w - it.w - 40, y: Math.round((c.h - it.h) / 2) }); touch(scene()); }
+    closeModal(); toast("💬 تمت إضافة شات المشاهدين للبث"); openProps(it && it.id); }
   function addPlugin(st, name, size, replaceSrc) { const [bw, bh] = size || [800, 400]; const settings = { ...st, bw, bh };
     if (replaceSrc && ST.sources[replaceSrc]) { const s = ST.sources[replaceSrc]; s.settings = settings; s.name = name; touch(s); renderAll(); return; }
     addSource("plugin", name, settings, [bw, bh]); }
@@ -431,10 +512,12 @@
       <div class="grid2"><div class="fld"><label>جودة المعاينة</label><select class="inp" data-pf="q">${o("", "حسب الملف (" + (PROFILES[P.prof].q === "low" ? "مخفّضة" : "كاملة") + ")", PERF.q || "")}${o("full", "كاملة", PERF.q || "")}${o("low", "مخفّضة — أخف على الجهاز", PERF.q || "")}</select></div>
       <div class="fld"><label>استبعاد نافذة البرنامج من التقاط الشاشة</label><select class="inp" data-pf="exclude" ${WEB ? "disabled" : ""}>${o("auto", "تلقائي — عند وجود التقاط شاشة", PERF.exclude)}${o("on", "دائماً", PERF.exclude)}${o("off", "لا", PERF.exclude)}</select></div></div>
       <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" data-pf="paused" ${PERF.paused ? "checked" : ""}> إيقاف المعاينة مؤقتاً لتوفير الموارد (البث والتسجيل والسابثون تستمر)</label>
+      <h4 style="margin:12px 0 6px">التحرير في المعاينة</h4><div class="grid2"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-pf="snap" ${PERF.snap !== false ? "checked" : ""}> المحاذاة الذكية (خطوط إرشادية)</label><div class="fld"><label>حساسية المحاذاة (بكسل)</label><input class="inp" type="number" min="2" max="30" data-pf="snapPx" value="${PERF.snapPx || 8}"></div></div>
+      <div class="grid2"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-pf="editKeys" ${PERF.editKeys !== false ? "checked" : ""}> اختصارات التحرير (Ctrl+Z/Y/D/C/V، Delete، الأسهم)</label><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-pf="safe" ${PERF.safe ? "checked" : ""}> إظهار المناطق الآمنة لتيك توك في البث الطولي</label></div>
       <div class="dock" style="padding:10px;margin-top:8px"><b>الحالي:</b> ${PROF_AR[P.prof]} · ${P.mode === "live" ? "معاينة حية بكرت الشاشة داخل البرنامج" : "معاينة من محرك البث نفسه (بدون رسم ثاني)"} · ${P.fps} FPS · جودة ${P.q === "low" ? "مخفّضة" : "كاملة"}${P.paused ? " · المعاينة متوقفة" : ""}</div>
       <p class="muted small">كل هذه الإعدادات للمعاينة فقط — جودة البث والتسجيل الفعلية ما تتغير. «الأداء العالي/المتوازن»: المعاينة ترسم مباشرة بكرت الشاشة (60 FPS على الأجهزة القادرة) والتحريك فوري. «الأجهزة الضعيفة»: المعاينة صور من محرك البث نفسه بجودة أقل بدل رسم المشهد مرتين. معدل 30/60 يحدد إطارات التقاط الكاميرا والشاشة داخل المعاينة وإطارات المعاينة من محرك البث. الاستبعاد من الالتقاط يمنع تكرار صورة البرنامج داخل نفسه (ويندوز 10 إصدار 2004 وأحدث يخفي النافذة كاملاً، والأقدم تظهر سوداء).</p>`;
     B.onchange = (e) => { const k = e.target.dataset.pf; if (!k) return; const v = e.target.type === "checkbox" ? e.target.checked : e.target.value;
-      if (k === "profile") { PERF.profile = v; PERF.fps = null; PERF.q = null; } else if (k === "fps") PERF.fps = v ? +v : null; else if (k === "q") PERF.q = v || null; else PERF[k] = v;
+      if (k === "profile") { PERF.profile = v; PERF.fps = null; PERF.q = null; } else if (k === "fps") PERF.fps = v ? +v : null; else if (k === "q") PERF.q = v || null; else if (k === "snapPx") PERF.snapPx = Math.max(2, Math.min(30, +v || 8)); else PERF[k] = v;
       savePerf(); syncProtect.last = undefined; syncProtect(); renderCanvases(); syncPreviewCfg(); localCfg(); renderStatus(); renderPerf(B); }; }
 
   /* ---------------- اختبار الإضافات (داخل المعاينة فقط) ---------------- */
@@ -529,8 +612,11 @@
   setInterval(() => { const e = $("#saT"); if (e) e.textContent = hms(saRem()); renderLiveButtons(); }, 500);
   $("#rtabs").onclick = (e) => { const b = e.target.closest("[data-rt]"); if (!b) return; $$("#rtabs button").forEach((x) => x.classList.toggle("on", x === b)); $$(".rt").forEach((x) => x.hidden = x.id !== "rt_" + b.dataset.rt); if (b.dataset.rt === "chat") renderChat(); if (b.dataset.rt === "ai") renderAI(); };
   function renderChat() { const el = $("#rt_chat"); if (el.dataset.on) return; el.dataset.on = 1; const w = { id: "pv_chat", type: "uchat", x: 0, y: 0, w: 1, h: 1 };
-    el.innerHTML = `<p class="muted small">الشات الموحد المباشر من حسابك (تيك توك والمنصات المرتبطة).</p><iframe class="chatfr" src="${ovBase()}?layout=studio&only=pv_chat&cv=vertical&pw=${encodeURIComponent(b64(w))}"></iframe><label class="small">الشفافية <input type="range" min=".3" max="1" step=".05" value="1" id="chatOp"></label>`;
-    $("#chatOp").oninput = (e) => { $(".chatfr").style.opacity = e.target.value; }; }
+    const url = (pop) => `${ovBase()}?layout=studio&only=pv_chat&cv=vertical&pw=${encodeURIComponent(b64({ ...w, fontScale: +(localStorage.getItem("b6s_chatfs") || 1) }))}${pop ? "&b6pop=1" : ""}`;
+    el.innerHTML = `<p class="muted small">شاتك أنت (يظهر لك فقط داخل البرنامج). لإظهار الشات للمشاهدين: ＋ ← «شات المشاهدين داخل البث».</p><div class="chatbar"><button class="btn sm" id="chatPop" title="فصل الشات في نافذة مستقلة تقدر تحركها وتكبرها">↗ نافذة مستقلة</button><label class="small">الحجم <input type="range" min=".6" max="2" step=".1" value="${localStorage.getItem("b6s_chatfs") || 1}" id="chatFs"></label><label class="small">الشفافية <input type="range" min=".3" max="1" step=".05" value="1" id="chatOp"></label></div><iframe class="chatfr" src="${url()}"></iframe>`;
+    $("#chatOp").oninput = (e) => { $(".chatfr").style.opacity = e.target.value; };
+    $("#chatFs").onchange = (e) => { localStorage.setItem("b6s_chatfs", e.target.value); $(".chatfr").src = url(); };
+    $("#chatPop").onclick = () => { const wv = window.open(url(true), "b6chat", "width=420,height=720"); if (!wv) toast("تعذّر فتح النافذة"); }; }
 
   /* ---------------- بطوط الذكي: تشخيص حقيقي من بيانات الجهاز والبث ---------------- */
   function renderAI() { const out = [], s = STATS, push = (k, m) => out.push(`<div class="it ${k}">${m}</div>`);
@@ -542,7 +628,36 @@
     const blk = checkBlack(); if (blk) push("e", blk);
     const sc = scene(ST.program); if (!(sc.items[CV] || []).length) push("w", `المشهد «${esc(sc.name)}» فاضي — جرّب «مشاهد جاهزة» ✦.`);
     if (!ST.outputs.length) push("w", "ما أضفت منصة بث — من الإعدادات ← منصات البث."); else for (const o of ST.outputs) if (!KEYS[o.id] && N) push("w", `${esc(o.name)}: بدون مفتاح بث.`);
-    $("#rt_ai").innerHTML = `<div class="ai"><p class="muted small">فحص فعلي لجهازك وبثك الحين — ما يغيّر أي إعداد بدون موافقتك.</p>${out.join("")}<button class="btn" id="aiRe">إعادة الفحص</button></div>`; $("#aiRe").onclick = renderAI; }
+    $("#rt_ai").innerHTML = `<div class="ai"><button class="btn gold" id="aiQ" style="width:100%;margin-bottom:8px">🩺 فحص جودة البث</button><p class="muted small">فحص فعلي لجهازك وبثك الحين — ما يغيّر أي إعداد بدون موافقتك.</p>${out.join("")}<button class="btn" id="aiRe">إعادة الفحص</button></div>`; $("#aiRe").onclick = renderAI; $("#aiQ").onclick = openQuality; }
+  /* ---------------- فحص جودة البث: قياسات حقيقية فقط + السبب المحتمل والحل ---------------- */
+  function qualityRows() { const s = STATS, R = [], tip = [], P = perfEff(), add = (n, v, st, note) => R.push(`<tr class="${st || ""}"><td>${n}</td><td><b>${v}</b></td><td class="small">${note || ""}</td></tr>`), na = "غير متاح";
+    const cams = (PGSTAT.cams || []); if (cams.length) for (const c of cams) { const bad = c.fps < 20; add((c.type === "camera" ? "📷 كاميرا: " : "🖥 التقاط: ") + esc(c.name || ""), c.fps + " fps", bad ? "e" : "g"); if (bad) tip.push(c.type === "camera" ? `يا عسل، الكاميرا «${esc(c.name)}» تعطي ${c.fps} إطار بس — غالباً الإضاءة ضعيفة أو الكاميرا مشغولة ببرنامج ثاني أو منفذ USB بطيء. جرّب إضاءة أقوى أو منفذ USB 3 أو دقة أقل للكاميرا.` : `يا عسل، التقاط «${esc(c.name)}» بطيء (${c.fps} إطار) — شغّل اللعبة بوضع Borderless/Windowed وخفّف إعدادات اللعبة أو حدّد إطاراتها.`); }
+    else add("📷 الكاميرا / الالتقاط", N ? "ما فيه كاميرا أو التقاط في المشهد" : na, "", N ? "" : "يحتاج برنامج B6O6 Studio");
+    add("👁 المعاينة", P.paused ? "متوقفة" : PVSTAT.fps != null ? PVSTAT.fps + " fps" : na, !P.paused && PVSTAT.fps != null && PVSTAT.fps < 20 ? "w" : "g", P.mode === "frames" ? "من محرك البث" : "حية بكرت الشاشة");
+    if (!P.paused && PVSTAT.fps != null && PVSTAT.fps < 20) tip.push("يا عسل، المعاينة بطيئة على جهازك — من الإعدادات ← الأداء والمعاينة اختر «الأجهزة الضعيفة» أو خفّض جودة المعاينة. جودة البث نفسها ما تتأثر.");
+    if (!s) { add("البث", "يحتاج برنامج B6O6 Studio", "", ""); return { R, tip }; }
+    add("🧠 المعالج", s.cpu + "%" + ` (البرنامج ${s.appCpu}%)`, s.cpu > 90 ? "e" : s.cpu > 75 ? "w" : "g"); if (s.cpu > 85) tip.push("يا عسل، المعالج عليه ضغط مرتفع — استخدم الترميز بكرت الشاشة أو خفّض إطارات البث إلى 30.");
+    add("🎮 كرت الشاشة", s.gpuPct != null ? s.gpuPct + "%" : na, s.gpuPct > 92 ? "e" : s.gpuPct > 80 ? "w" : "g", s.gpu ? esc(s.gpu) : ""); if (s.gpuPct > 90) tip.push("يا عسل، كرت الشاشة عليه ضغط مرتفع. جرّب تخفيض جودة المعاينة أو إيقافها مؤقتاً لتحسين الأداء، أو حدّد إطارات اللعبة.");
+    add("💾 الرام", `${(s.ramUsed / 1024).toFixed(1)} / ${(s.ramTot / 1024).toFixed(1)} GB` + (s.appRam ? ` (البرنامج ${(s.appRam / 1024).toFixed(1)} GB)` : ""), s.ramUsed / s.ramTot > .92 ? "e" : s.ramUsed / s.ramTot > .85 ? "w" : "g"); if (s.ramUsed / s.ramTot > .9) tip.push("يا عسل، الرام قربت تخلص — سكّر المتصفحات والبرامج اللي ما تحتاجها أثناء البث.");
+    add("🖥 استجابة البرنامج", s.mainLag ? s.mainLag.max + " ms" : na, s.mainLag && s.mainLag.max > 120 ? "w" : "g");
+    add("🧩 تأخير معالجة الإضافات", PGSTAT.lagMax != null ? PGSTAT.lagAvg + " / " + PGSTAT.lagMax + " ms" : na, PGSTAT.lagMax > 100 ? "w" : "g"); if (PGSTAT.lagMax > 150) tip.push("يا عسل، الإضافات المتحركة تأخذ وقت معالجة — قلّل عدد الإضافات المتحركة في نفس المشهد أو اخفِ اللي ما تحتاجها.");
+    const st = s.outs.filter((o) => o.kind === "stream"), rc = s.outs.find((o) => o.kind === "rec");
+    if (!st.length) add("📡 البث", "غير شغّال", "", "ابدأ البث لقياس الإرسال والإطارات والاتصال");
+    for (const o of st) { const nm = o.cv === "v" ? "الطولي" : "العرضي", dr = o.drop / (o.frames || 1);
+      add(`📡 إطارات البث ${nm}`, `${o.fps.toFixed(0)} / ${o.tFps || "—"} fps`, o.tFps && o.fps < o.tFps * .9 ? "e" : "g", esc(o.enc));
+      add(`⬆️ سرعة الإرسال ${nm}`, `${o.kbpsNow != null ? o.kbpsNow : o.kbps} kbps` + (o.tKbps ? ` من ${o.tKbps}` : ""), o.tKbps && (o.kbpsNow || o.kbps) < o.tKbps * .75 ? "e" : "g");
+      add(`⏱ تأخير الترميز ${nm}`, o.speed ? o.speed.toFixed(2) + "x" : na, o.speed && o.speed < .95 ? "e" : "g", "1.00x = في الوقت الحقيقي");
+      add(`🎞 الإطارات المفقودة ${nm}`, `${o.drop} (${(100 * dr).toFixed(1)}%)`, dr > .02 ? "e" : dr > .005 ? "w" : "g", `الترميز ${o.ffDrop ?? "—"} · البرنامج ${o.appDrop ?? "—"}`);
+      add(`🌐 حالة الاتصال ${nm}`, o.ok ? "مستقر" : "غير مستقر", o.ok ? "g" : "e", o.retry ? `إعادة اتصال ${o.retry}` : "");
+      add(`🔊 استقرار الصوت والصورة ${nm}`, o.dup || o.ffDrop ? `تكرار ${o.dup || 0} · إسقاط ${o.ffDrop || 0}` : "مستقر", (o.dup || 0) / (o.frames || 1) > .02 ? "w" : "g");
+      if (o.speed && o.speed < .95) tip.push(o.hw ? `يا عسل، الترميز ${nm} ما يلحق (${o.speed.toFixed(2)}x) — كرت الشاشة مشغول باللعبة: حدّد إطارات اللعبة أو خفّض دقة البث.` : `يا عسل، الترميز ${nm} على المعالج وما يلحق (${o.speed.toFixed(2)}x) — اختر الترميز بكرت الشاشة (NVENC/AMF/Quick Sync) أو خفّض الدقة إلى 720p.`);
+      else if (o.tKbps && (o.kbpsNow || o.kbps) < o.tKbps * .75 && o.upSec > 10) tip.push(`يا عسل، سرعة الرفع عندك أقل من المطلوب للبث ${nm} (${o.kbpsNow || o.kbps} من ${o.tKbps} kbps) — المشكلة من الإنترنت مو من الجهاز. خفّض الـBitrate إلى ${Math.round((o.kbpsNow || o.kbps) * .8)} kbps أو استخدم كيبل بدل الواي فاي.`);
+      if (!o.ok && o.retry) tip.push(`يا عسل، البث ${nm} ينقطع ويرجع — تحقق من الإنترنت أو مفتاح البث.`); if (dr > .02 && !(o.speed && o.speed < .95)) tip.push("يا عسل، فيه إطارات مفقودة من البرنامج نفسه — قلّل المؤثرات أو خفّض جودة المعاينة."); }
+    if (rc) add("⏺ التسجيل", `${rc.fps.toFixed(0)} fps · ${rc.speed ? rc.speed.toFixed(2) + "x" : "—"}`, rc.speed && rc.speed < .95 ? "e" : "g", esc(rc.enc));
+    return { R, tip }; }
+  function openQuality() { const draw = () => { const b = $("#qbody"); if (!b) { clearInterval(openQuality.t); return; } const { R, tip } = qualityRows();
+      b.innerHTML = `<table class="qtab">${R.join("")}</table><h4>${tip.length ? "التشخيص والحلول" : "✓ ما فيه مشاكل ظاهرة الحين"}</h4>${tip.map((t) => `<div class="it w">${t}</div>`).join("")}<p class="muted small">كل الأرقام قياسات حقيقية من جهازك وبثك تتحدث كل ثانية. اللي يظهر «غير متاح» ما نقدر نقيسه هنا، وما نعرض رقم تقديري بداله. اتصال المشاهد بالمنصة نفسها ما نقدر نقيسه من جهازك.</p>`; };
+    modal(`<div class="mh"><h3>🩺 فحص جودة البث</h3><button class="ib" data-close>✕</button></div><div id="qbody" class="ai"></div>`, "wide"); draw(); clearInterval(openQuality.t); openQuality.t = setInterval(draw, 1000); }
   function checkBlack() { const c = $(`canvas[data-cv="${CV}"][data-src="program"]`); if (!c || !c.width) return ""; const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let s = 0, n = 0; for (let i = 0; i < d.length; i += 4 * 97) { s += d[i] + d[i + 1] + d[i + 2]; n++; } return s / (n * 3) < 4 && (scene(ST.program).items[CV] || []).length ? "صورة البث سوداء بالكامل — غالباً اللعبة بوضع ملء الشاشة الحصري أو مصدر الالتقاط مقفل. غيّر اللعبة إلى Borderless." : ""; }
 
   /* ---------------- عرض كامل ---------------- */
@@ -559,7 +674,8 @@
   function showLogin() { $("#boot").innerHTML = `<div class="logo-x"><b>B6O6</b><span>STUDIO</span></div><p>سجّل دخولك بحساب بطوط ستريم — نفس حسابك ونفس إعداداتك.</p><a class="btn gold" href="/login?next=/studio/app.html" style="text-decoration:none">تسجيل الدخول</a>`; $("#boot").hidden = false; $("#app").hidden = true; }
   async function boot() {
     const r = await api("/api/studio/session").catch(() => null); if (!r || r.status === 401) return showLogin(); SES = await r.json();
-    const p = await (await api("/api/studio/profile")).json(); REV = p.rev || 0; ST = normState(p.data); const first = !p.rev;
+    const p = await (await api("/api/studio/profile")).json(); REV = p.rev || 0; ST = normState(p.data); let first = !p.rev;
+    try { const b = JSON.parse(localStorage.getItem("b6s_backup") || "null"); if (b && b.pending && b.data && (b.rev || 0) >= REV - 0) { ST = merge(normState(b.data), ST); dirty = true; first = false; setTimeout(() => { save(); toast("✓ رجّعنا آخر تعديلات ما انحفظت قبل الإغلاق"); }, 800); } } catch (e) {}
     $("#userName").textContent = SES.user.name || SES.user.email; const sc = $("#subChip"); sc.textContent = SES.sub.full ? (SES.sub.daysLeft != null ? `${SES.sub.label} · باقي ${SES.sub.daysLeft} يوم` : SES.sub.label) : SES.sub.label + " — جدّد للبث"; sc.classList.toggle("bad", !SES.sub.full);
     if (N) { const inf = await N.info(); ENC = inf.encoders || ENC; if (inf.cores) DEV = { cores: inf.cores, memGB: inf.memGB || DEV.memGB }; LIVE = inf.live || LIVE; $("#ver").textContent = "v" + inf.version; KEYS = await N.keys("list"); regHotkeys(); }
     else { $("#ver").textContent = "web"; const b = $("#webBanner"); b.hidden = false; b.innerHTML = "هذه واجهة <b>بطوط ستوديو</b> في المتصفح: تقدر ترتب المشاهد والإضافات وتتزامن مع حسابك. البث والتسجيل والتقاط الشاشة والكاميرا تشتغل داخل برنامج B6O6 Studio على الويندوز."; }
@@ -568,9 +684,12 @@
     if (first) { dirty = true; save(); setTimeout(() => $("#readyScenes").click(), 600); }
   }
   window.B6Studio = { get state() { return ST; }, set state(v) { ST = normState(v); dirty = true; renderAll(); pushStages(); }, addSource, openLib, openSettings, save, renderAll, selectScene, get sel() { return SEL; }, set sel(v) { SEL = v; renderAll(); }, get rev() { return REV; },
-    undo, redo, itemCmd, setDemo, get demo() { return DEMO; }, setPaused, openTests, runTest, get perf() { return perfEff(); }, set perfCfg(v) { PERF = { ...PERF, ...v }; savePerf(); renderCanvases(); syncPreviewCfg(); }, get bounds() { return BNDS; }, vis: (id) => { const it = items().find((i) => i.id === id); return it ? vis(it) : null; },
+    undo, redo, itemCmd, setDemo, openQuality, addChat, dupItem, copyItem, pasteItem, openProps, get demo() { return DEMO; }, setPaused, openTests, runTest, get perf() { return perfEff(); }, set perfCfg(v) { PERF = { ...PERF, ...v }; savePerf(); renderCanvases(); syncPreviewCfg(); }, get bounds() { return BNDS; }, vis: (id) => { const it = items().find((i) => i.id === id); return it ? vis(it) : null; },
     get studio() { return studio; }, get drafts() { return DR; }, items: () => items(), get hist() { return { undo: HU.length, redo: HR.length }; },
     dragTick: (dx) => { const it = items().find((i) => i.id === SEL) || items()[items().length - 1]; if (!it) return; it.x += dx; if (perfEff().mode === "legacy") { const d = { state: clean(), overlayToken: SES && SES.overlayToken, program: ST.program }; for (const cv of cvOn()) stageSend(cv, "program", "state", d); } else liveXf(it); drawSel(); },
     probe, metrics: () => ({ uiFps: UIFPS, pv: PVSTAT, pg: PGSTAT, stats: STATS, live: LIVE, mode: perfEff().mode }) };
+  // حفظ فوري عند إغلاق البرنامج/الصفحة (keepalive يكمل حتى بعد الإغلاق)
+  const flush = () => { if (!dirty || !SES) return; backup(true); try { fetch("/api/studio/profile", { method: "PUT", keepalive: true, credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ data: clean(), rev: REV }) }); } catch (e) {} };
+  window.addEventListener("pagehide", flush); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flush(); });
   boot();
 })();
