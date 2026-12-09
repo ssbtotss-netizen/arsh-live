@@ -102,10 +102,15 @@ function spawnGroup(cv, g, kind) {
   F.connectAudio(port).then((sock) => { if (p.exitCode != null) { sock.destroy(); return; } p.audio = sock; sock.on("error", () => {}); }).catch(() => { p.err += "\naudio input not connected"; });
   p.stdin.on("error", () => {});
   p.stdout.on("data", (d) => F.parseProgress(d, p.st)); p.stderr.on("data", (d) => { p.err = (p.err + d).slice(-4000); });
-  const period = 1000 / (g.fps || 30); let next = Date.now();
-  p.timer = setInterval(() => { const img = frames[cv]; if (!img || !p.stdin.writable) return; next += period;
-    if (p.stdin.writableNeedDrain) { p.st.myDrop++; return; } // الجهاز ما لحق — نسقط الإطار بدل تأخير البث
-    p.stdin.write(img.toBitmap()); p.st.sent++; }, period);
+  // توقيت الإطارات حسب الساعة الفعلية: مؤقّت ويندوز دقته ~15.6ms فـ setInterval(33ms) كان يشتغل كل ~47ms (21 إطار بدل 30)
+  // والبث يطلع أبطأ من الوقت الحقيقي (0.7x) = تقطيع. الحين كل نبضة ترسل كل الإطارات المستحقة بالضبط حسب الوقت المنقضي.
+  const fps = +g.fps || 30, period = 1000 / fps; let t0 = 0, due = 0;
+  p.timer = setInterval(() => { const img = frames[cv]; if (!img || !p.stdin.writable) return; const now = performance.now(); if (!t0) t0 = now - period;
+    const target = Math.floor((now - t0) / period); let n = target - due; if (n <= 0) return;
+    if (n > fps) { p.st.myDrop += n - 1; due += n - 1; n = 1; } // توقف طويل للجهاز: لا نغرق المرمّز، نكمل من الحين
+    let buf = null;
+    for (let i = 0; i < n; i++) { if (p.stdin.writableNeedDrain) { p.st.myDrop += n - i; due += n - i; break; } // المرمّز ما لحق — نسقط بدل تأخير البث
+      buf = buf || img.toBitmap(); p.stdin.write(buf); p.st.sent++; due++; } }, Math.max(4, Math.floor(period / 3)));
   p.on("close", (code) => { clearInterval(p.timer); if (p.audio) { try { p.audio.destroy(); } catch {} } live.procs = live.procs.filter((x) => x !== p); if (live.recProc === p) live.recProc = null;
     if (kind === "stream" && live.streaming && !p.stopping) { // انقطاع: إعادة اتصال تلقائية بتأخير متزايد
       const wait = Math.min(30000, 2000 * Math.pow(2, live.retry++)); toUI("live", { ...pubLive(), warn: `انقطع البث (${(p.err.split("\n").filter(Boolean).pop() || "").slice(0, 160).replace(/rtmps?:\/\/\S+/g, F.redact)}) — إعادة المحاولة بعد ${Math.round(wait / 1000)} ث` });
