@@ -50,7 +50,7 @@ jobs:
           Get-FileHash $f -Algorithm SHA256 | Format-List
           if ($f.Length -lt 50MB) { throw "installer too small" }
       - name: فحص ذاتي للبرنامج الحقيقي على ويندوز (معاينة + سحب مستمر + تسجيل + قياس الأداء قبل/بعد)
-        timeout-minutes: 8
+        timeout-minutes: 10
         shell: pwsh
         run: |
           $env:REAL = "1"; $env:PORT = "8790"
@@ -58,7 +58,7 @@ jobs:
           Start-Sleep 3
           $env:B6O6_SELFTEST = "$PWD\selftest"; $env:B6O6_URL = "http://127.0.0.1:8790"
           $p = Start-Process "studio\dist\win-unpacked\B6O6 Studio.exe" -PassThru
-          if (-not $p.WaitForExit(420000)) { $p.Kill(); throw "selftest timeout" }
+          if (-not $p.WaitForExit(540000)) { $p.Kill(); throw "selftest timeout" }
           Stop-Process $srv -ErrorAction SilentlyContinue
           Get-ChildItem selftest | Format-Table Name, Length
           if (Test-Path selftest\selftest-error.txt) { Get-Content selftest\selftest-error.txt; throw "selftest error" }
@@ -66,6 +66,8 @@ jobs:
           "gpu: " + $j.gpu + " | encoders: " + ($j.encoders -join ",") + " | cpu: " + $j.cpuModel
           $j.phases | ForEach-Object { "{0}: {1}" -f $_.name, ($_.summary | ConvertTo-Json -Compress) }
           "recording: " + ($j.recording | ConvertTo-Json -Compress) + " bytes=" + $j.recFileBytes
+          "sync-legacy: " + ($j.sync.legacy | ConvertTo-Json -Compress -Depth 4)
+          "sync-unified: " + ($j.sync.unified | ConvertTo-Json -Compress -Depth 4)
           Get-ChildItem selftest -Filter *.mkv | Remove-Item
           if ($j.recFileBytes -lt 100000) { throw "recording failed" }
       - name: صور الفحص الذاتي (base64 للتقرير)

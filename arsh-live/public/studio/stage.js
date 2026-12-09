@@ -97,12 +97,20 @@
     } else el = placeholder(src);
     if (el.tagName === "VIDEO") el.addEventListener("loadedmetadata", () => { if (el.videoWidth) natSet(it.id, [el.videoWidth, el.videoHeight]); });
     // معدل إطارات الكاميرا/الالتقاط الفعلي (لفحص جودة البث)
-    if (el.tagName === "VIDEO" && (t === "camera" || t === "display" || t === "window" || t === "game") && el.requestVideoFrameCallback) { const id = it.id; CAMF[id] = { n: 0, type: t, name: src.name }; const f = () => { if (!CAMF[id]) return; CAMF[id].n++; el.requestVideoFrameCallback(f); }; el.requestVideoFrameCallback(f); }
+    if (el.tagName === "VIDEO" && (t === "camera" || t === "display" || t === "window" || t === "game") && el.requestVideoFrameCallback) { const id = it.id; CAMF[id] = { n: 0, type: t, name: src.name }; const f = (_n, md) => { if (!CAMF[id]) return; CAMF[id].n++; if (md && md.captureTime && md.expectedDisplayTime) { const L = CAMF[id].lat || (CAMF[id].lat = []); L.push(md.expectedDisplayTime - md.captureTime); if (L.length > 90) L.shift(); } el.requestVideoFrameCallback(f); }; el.requestVideoFrameCallback(f); }
     if (el.tagName === "IMG") el.addEventListener("load", () => { if (el.naturalWidth) natSet(it.id, [el.naturalWidth, el.naturalHeight]); });
     if (el.tagName === "VIDEO" && s.fx && s.fx.chroma && s.fx.chroma.on) { const c = chromaCanvas(el); if (c) { $hidden.appendChild(el); c.__set(s.fx.chroma); return c; } }
     return el;
   }
-  const CAMF = {};
+  const CAMF = {}; let MICLAT = null;
+  // زمن الكاميرا الحقيقي (من وقت الالتقاط إلى العرض) والمايك — للمزامنة التلقائية في محرك البث فقط
+  const med = (a) => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; };
+  if (OUTPUT && AUDIO_HOST) setInterval(() => { let cam = null; for (const id in CAMF) { const c = CAMF[id]; if (c.lat && c.lat.length > 10 && (cam == null || c.type === "camera")) { cam = Math.round(med(c.lat)); if (c.type === "camera") break; } }
+    bridge.send("lat", { cam, mic: MICLAT != null ? Math.round(MICLAT) : null }); }, 2000);
+  /* اختبار المزامنة: وميض أبيض + نغمة 1kHz في نفس اللحظة (المحرك يسجّل ويقيس الفرق من الملف) */
+  function syncTest(d) { if (!OUTPUT) return; const n = Math.max(1, Math.min(60, +d.n || 6)), every = Math.max(500, +d.every || 1000); let ov = document.getElementById("b6sync"); if (!ov) { ov = document.createElement("div"); ov.id = "b6sync"; Object.assign(ov.style, { position: "absolute", inset: "0", background: "#fff", zIndex: "99999", display: "none" }); $stage.appendChild(ov); }
+    for (let i = 0; i < n; i++) setTimeout(() => requestAnimationFrame(() => { ov.style.display = "block"; if (acOk && master) { const o = AC.createOscillator(), g = AC.createGain(); o.frequency.value = 1000; g.gain.value = .8; o.connect(g); g.connect(master); o.start(); o.stop(AC.currentTime + .12); } setTimeout(() => { ov.style.display = "none"; }, 120); }), i * every);
+    setTimeout(() => bridge.send("synctest-done", { n }), n * every + 200); }
   function placeholder(src) { const d = document.createElement("div"); d.className = "ph"; d.textContent = (B6S.SOURCE_TYPES[src.type] || {}).ar || src.type; return d; }
   function pluginUrl(src) { const s = src.settings || {}; const tok = S.overlayToken || Q.get("tok") || "";
     const base = location.origin + "/overlay/" + encodeURIComponent(tok);
@@ -163,9 +171,9 @@
    process(i,o,p){ const a=i[0], b=o[0]; if(!a||!a.length){ return true } const on=p.on[0]>.5, th=p.th[0]; let s=0,n=0; for(const c of a){ for(let k=0;k<c.length;k++){ s+=c[k]*c[k]; n++ } } const db=10*Math.log10(s/Math.max(1,n)+1e-12);
     const tgt=!on||db>th?1:0; this.g+= (tgt-this.g)*(tgt>this.g?.35:.02); for(let ch=0;ch<b.length;ch++){ const x=a[ch]||a[0], y=b[ch]; for(let k=0;k<y.length;k++) y[k]=x[k]*this.g } return true } }
   registerProcessor("b6-gate",Gate);
-  class Tap extends AudioWorkletProcessor{ constructor(){ super(); this.buf=new Int16Array(4800*2); this.n=0 }
+  class Tap extends AudioWorkletProcessor{ constructor(){ super(); this.buf=new Int16Array(960*2); this.n=0 }
    process(i){ const a=i[0]; if(!a||!a.length) return true; const L=a[0], R=a[1]||a[0]; for(let k=0;k<L.length;k++){ let l=Math.max(-1,Math.min(1,L[k])), r=Math.max(-1,Math.min(1,R[k])); this.buf[this.n++]=l<0?l*32768:l*32767; this.buf[this.n++]=r<0?r*32768:r*32767;
-     if(this.n>=this.buf.length){ this.port.postMessage(this.buf.buffer,[this.buf.buffer]); this.buf=new Int16Array(4800*2); this.n=0 } } return true } }
+     if(this.n>=this.buf.length){ this.port.postMessage(this.buf.buffer,[this.buf.buffer]); this.buf=new Int16Array(960*2); this.n=0 } } return true } }
   registerProcessor("b6-tap",Tap);`;
   let acReady = null, acOk = false;
   function audioInit() { if (!AUDIO_HOST) return Promise.resolve(); return acReady || (acReady = audioInit0()); }
@@ -183,10 +191,13 @@
     let c = chans.get(id); if (c) return c; if (!acOk) return null;
     const input = AC.createGain(), vol = AC.createGain(), gate = new AudioWorkletNode(AC, "b6-gate", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }), comp = AC.createDynamicsCompressor(), lim = AC.createDynamicsCompressor(), an = AC.createAnalyser(), mute = AC.createGain(), mon = AC.createGain();
     an.fftSize = 1024; lim.threshold.value = -1; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .05; lim.knee.value = 0;
-    mon.gain.value = 0; input.connect(vol); vol.connect(gate); gate.connect(comp); comp.connect(lim); lim.connect(an); lim.connect(mute); mute.connect(master); lim.connect(mon); mon.connect(AC.destination);
-    c = { id, label, input, vol, gate, comp, lim, an, mute, mon, nodes: [] }; chans.set(id, c); applyChan(id); return c;
+    const dly = AC.createDelay(3); mon.gain.value = 0; input.connect(dly); dly.connect(vol); vol.connect(gate); gate.connect(comp); comp.connect(lim); lim.connect(an); lim.connect(mute); mute.connect(master); lim.connect(mon); mon.connect(AC.destination);
+    c = { id, label, input, dly, vol, gate, comp, lim, an, mute, mon, nodes: [] }; chans.set(id, c); applyChan(id); return c;
   }
+  // مزامنة يدوية لكل مصدر: القيم السالبة تُطبَّق بتأخير باقي المصادر + تقديم الصوت كله في المحرك (minSrc)
+  const minSync = () => Math.min(0, ...Object.values(S.audio || {}).map((a) => +((a && a.sync) || 0)));
   function applyChan(id) { const c = chans.get(id); if (!c || !c.vol || !acOk) return; const a = (S.audio && S.audio[id]) || {}; const t = AC.currentTime;
+    if (c.dly) c.dly.delayTime.setTargetAtTime(Math.max(0, Math.min(3, ((+a.sync || 0) - minSync()) / 1000)), t, .08);
     c.vol.gain.setTargetAtTime(a.vol == null ? 1 : +a.vol, t, .02); c.mute.gain.setTargetAtTime(a.mute ? 0 : 1, t, .02); c.mon.gain.setTargetAtTime(a.mon ? 1 : 0, t, .02);
     c.gate.parameters.get("on").value = a.gate && a.gate.on ? 1 : 0; c.gate.parameters.get("th").value = a.gate && a.gate.th != null ? +a.gate.th : -45;
     const cp = a.comp || {}; if (cp.on) { c.comp.threshold.value = cp.th != null ? +cp.th : -18; c.comp.ratio.value = cp.ratio || 4; c.comp.attack.value = .006; c.comp.release.value = .06; } else { c.comp.threshold.value = 0; c.comp.ratio.value = 1; }
@@ -204,7 +215,8 @@
         if (src.type === "mic") ms = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: s.deviceId ? { exact: s.deviceId } : undefined, noiseSuppression: !!s.ns, echoCancellation: false, autoGainControl: false, channelCount: 2 } });
         else { ms = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true }); ms.getVideoTracks().forEach((t) => t.stop()); }
       } catch (e) { bridge.send("srcerr", { id: src.id, err: String(e && e.message || e) }); continue; }
-      const c = chan(src.id, src.name); const node = AC.createMediaStreamSource(ms); node.connect(c.input); globalNodes.set(src.id, { k, node, ms }); }
+      const c = chan(src.id, src.name); const node = AC.createMediaStreamSource(ms); node.connect(c.input); globalNodes.set(src.id, { k, node, ms });
+      if (src.type === "mic") { const tr = ms.getAudioTracks()[0], st = tr && tr.getSettings ? tr.getSettings() : {}; MICLAT = (st.latency ? st.latency * 1000 : 10) + (AC.baseLatency || 0) * 1000 + 10; } }
     for (const [id, g] of globalNodes) if (!want.some((s) => s.id === id)) { try { g.node.disconnect(); g.ms.getTracks().forEach((t) => t.stop()); } catch (e) {} globalNodes.delete(id); }
     for (const id of Object.keys(S.audio || {})) applyChan(id);
     syncOwners();
@@ -313,6 +325,7 @@
     else if (t === "sound") { if (!OUTPUT) { PV_SOUND = !!(d && d.on); for (const [, rec] of itemEls) { const f = rec.inner.firstChild; if (f && f.tagName === "IFRAME") { try { f.contentDocument.querySelectorAll("audio,video").forEach((e) => { e.muted = !PV_SOUND; }); } catch (e) {} } } } }
     else if (t === "measure") measureAll();
     else if (t === "measure-on") setMeasure(d && d.on);
+    else if (t === "synctest") syncTest(d || {});
     else if (t === "probe") requestAnimationFrame(() => requestAnimationFrame(() => bridge.send("probe", { id: d && d.id })));
     else if (t === "reloadSource") { for (const [, rec] of itemEls) if (rec.src === d.id) { const f = rec.inner.firstChild; if (f && f.tagName === "IFRAME") f.src = f.src; } }
   });

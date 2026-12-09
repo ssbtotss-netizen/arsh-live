@@ -76,7 +76,9 @@
     const d = { state: clean(), overlayToken: SES && SES.overlayToken, program: ST.program };
     const pv = studio ? { state: draftState(clean()), overlayToken: d.overlayToken, program: PV || ST.program } : d;
     for (const cv of cvOn()) { stageSend(cv, "program", "state", d); stageSend(cv, "preview", "state", pv); }
-    if (N) N.config({ canvases: ST.canvases, outputs: ST.outputs, rec: ST.rec }); syncProtect(); }); }
+    if (N) N.config({ canvases: ST.canvases, outputs: ST.outputs, rec: ST.rec, audioSync: syncCfg() }); syncProtect(); }); }
+  /** مزامنة الصوت والصورة: تلقائي (من زمن الكاميرا/المايك المقاس) + فرق يدوي عام + فروق لكل مصدر */
+  const syncCfg = () => { const a = ST.audioSync || {}; return { auto: a.auto !== false, offset: +a.offset || 0, minSrc: Math.min(0, ...Object.values(ST.audio || {}).map((x) => +((x && x.sync) || 0))) }; };
   // وضع الأجهزة الضعيفة: بدون بيانات تجريبية ولا وضع استوديو نعرض صور محرك البث نفسه (بدون أي رسم إضافي)؛ معها نحتاج مسرح معاينة منفصل بالتقاط مخفّض
   const offPreview = () => !!N && perfEff().mode === "frames" && !perfEff().paused && (studio || DEMO);
   const frameSrc = () => (offPreview() ? "preview" : "program");
@@ -444,15 +446,37 @@
   $("#chans").addEventListener("input", (e) => { const id = e.target.dataset.vol; if (!id) return; const v = +e.target.value; if (id === "master") ST.audio.master = { ...(ST.audio.master || {}), vol: v }; else ST.audio[id] = { ...(ST.audio[id] || {}), vol: v }; e.target.nextElementSibling.textContent = dbOf(v); sendAudio(); });
   $("#chans").addEventListener("click", (e) => { const d = e.target.dataset; const id = d.mute || d.mon || d.flt; if (!id) return; const a = ST.audio[id] = ST.audio[id] || {};
     if (d.mute) a.mute = !a.mute; if (d.mon) a.mon = !a.mon; if (d.flt) return openFilters(id); e.target.classList.toggle("on"); sendAudio(); });
-  function sendAudio() { ST.u = Date.now(); for (const cv of cvOn()) stageSend(cv, "program", "audio", ST.audio); dirty = true; clearTimeout(touch.t); touch.t = setTimeout(save, 900); }
+  function sendAudio() { ST.u = Date.now(); for (const cv of cvOn()) stageSend(cv, "program", "audio", ST.audio); if (N) N.config({ audioSync: syncCfg() }); dirty = true; clearTimeout(touch.t); touch.t = setTimeout(save, 900); }
+  /* ---------------- مزامنة الصوت والصورة ---------------- */
+  function openSync() { const A = ST.audioSync = ST.audioSync || { auto: true, offset: 0 }, L = audioSources();
+    const row = (s) => `<div class="grid2" style="align-items:end"><div class="small">${ICON[SOURCE_TYPES[s.type].icon]} ${esc(s.name)}</div><div class="fld"><label>فرق التوقيت (ms)</label><input class="inp" type="number" step="10" min="-1000" max="2000" data-sync="${s.id}" value="${+((ST.audio[s.id] || {}).sync || 0)}"></div></div>`;
+    modal(`<div class="mh"><h3>⏱ مزامنة الصوت والصورة</h3><button class="ib" data-close>✕</button></div>
+      <div id="syncLive" class="ai"></div>
+      <label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="syncAuto" ${A.auto !== false ? "checked" : ""}> مزامنة تلقائية — يقيس زمن الكاميرا والمايك الفعلي ويؤخّر الصوت بنفس الفرق (حركة الشفاه)</label>
+      <div class="fld"><label>مزامنة يدوية لكل البث (ms) — موجب = تأخير الصوت، سالب = تقديم الصوت (بحدود التعويض الموجود)</label><input class="inp" type="number" step="10" min="-1000" max="2000" id="syncOff" value="${+A.offset || 0}"></div>
+      <h4>لكل مصدر</h4><p class="muted small">الميكروفون، صوت الكمبيوتر/اللعبة/الديسكورد (يجون من «صوت الكمبيوتر»)، الأليرتات، الدونيشن والمساعد الصوتي (داخل الإضافات)، والفيديو. القيم تنطبق فوراً أثناء البث.</p>${L.map(row).join("") || `<p class="muted small">ما فيه مصادر صوت في المشاهد.</p>`}
+      <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn gold" id="syncTest">🎯 اختبار مزامنة الصوت</button><button class="btn" id="syncClip">⏺ تسجيل مقطع تجريبي 10 ث</button><button class="btn" id="syncReset">استعادة الوضع الافتراضي</button></div><div id="syncRes" class="ai" style="margin-top:8px"></div>
+      <p class="muted small">الاختبار يعرض وميض ونغمة بنفس اللحظة ويسجّلها بمحرك البث نفسه، ثم يقيس الفرق من الملف المسجّل (دقة القياس إطار واحد). يحتاج البث يكون متوقف. للتأكد من الكاميرا والمايك: سجّل مقطع 10 ثواني وأنت تصفّق أمام الكاميرا وراجعه.</p>`, "wide");
+    const live = () => { const el = $("#syncLive"); if (!el) { clearInterval(openSync.t); return; } const y = STATS && STATS.sync; if (!y) { el.innerHTML = `<div class="it w">${WEB ? "المزامنة تشتغل داخل برنامج B6O6 Studio." : "…"}</div>`; return; }
+      el.innerHTML = `<table class="qtab"><tr><td>زمن الكاميرا المقاس</td><td><b>${y.cam != null ? y.cam + " ms" : "غير متاح (ما فيه كاميرا أو ما يدعم القياس)"}</b></td></tr><tr><td>زمن المايك المقاس</td><td><b>${y.mic != null ? y.mic + " ms" : "غير متاح"}</b></td></tr><tr><td>التعويض التلقائي</td><td><b>${y.auto ? y.autoMs + " ms" : "متوقف"}</b></td></tr><tr><td>التأخير المطبّق على الصوت</td><td><b>${y.applied} ms</b></td></tr>${y.skew != null ? `<tr class="${Math.abs(y.skew) > 40 ? "w" : "g"}"><td>فرق الخط الزمني في البث الحالي</td><td><b>${y.skew} ms</b></td></tr><tr><td>تصحيح انحراف ساعة كرت الصوت</td><td><b>${y.corr} ms حذف · ${y.pad} ms تعبئة</b></td></tr>` : ""}</table>`; };
+    live(); clearInterval(openSync.t); openSync.t = setInterval(live, 1000);
+    const mb = $("#mbox"); mb.onchange = (e) => { const t = e.target; if (t.id === "syncAuto") A.auto = t.checked; else if (t.id === "syncOff") A.offset = clamp(+t.value || 0, -1000, 2000); else if (t.dataset.sync) { const a = ST.audio[t.dataset.sync] = ST.audio[t.dataset.sync] || {}; a.sync = clamp(+t.value || 0, -1000, 2000); } else return; sendAudio(); };
+    mb.onclick = async (e) => { const t = e.target; if (t.closest("[data-close]")) { clearInterval(openSync.t); return; }
+      if (t.id === "syncReset") { A.auto = true; A.offset = 0; for (const k of Object.keys(ST.audio)) if (ST.audio[k] && ST.audio[k].sync) ST.audio[k].sync = 0; sendAudio(); openSync(); toast("تمت استعادة الوضع الافتراضي"); }
+      if (t.id === "syncTest") { if (!N || !N.syncTest) return toast("الاختبار يشتغل داخل برنامج B6O6 Studio"); const R = $("#syncRes"); t.disabled = true; R.innerHTML = `<div class="it">⏳ جاري الاختبار (10 ثواني تقريباً)… لا تقفل البرنامج</div>`;
+        const r = await N.syncTest({ n: 6, every: 1000 }); t.disabled = false; if (!r || !r.ok) { R.innerHTML = `<div class="it e">${esc((r && r.error) || "تعذّر الاختبار")}</div>`; return; }
+        const good = Math.abs(r.engine) <= 40; R.innerHTML = `<div class="it ${good ? "g" : "w"}"><b>فرق محرك البث: ${r.engine > 0 ? "+" : ""}${r.engine} ms</b> ${good ? "✓ متزامن (الهدف ≤ 40ms)" : "— أكثر من 40ms"}<br><span class="small">القياسات: ${r.offsets.map((x) => (x > 0 ? "+" : "") + x).join("، ")} ms · التعويض المطبّق ${r.applied} ms · دقة القياس ±${Math.round(r.resMs / 2)} ms</span></div><button class="btn sm" data-showf="${esc(r.file)}">فتح المقطع</button>`; }
+      if (t.dataset.showf) N.showFile(t.dataset.showf);
+      if (t.id === "syncClip") { if (!N) return toast("التسجيل يشتغل داخل برنامج B6O6 Studio"); if (LIVE.recording) return toast("فيه تسجيل شغّال"); t.disabled = true; const r = await N.record(true); if (r && !r.ok) { t.disabled = false; return toast(r.error || "تعذّر التسجيل"); } toast("⏺ صفّق أمام الكاميرا وتكلم… 10 ثواني"); setTimeout(async () => { await N.record(false); t.disabled = false; toast("✓ انحفظ المقطع — افتحه وراجع الصوت مع الصورة"); setTimeout(() => N.openRec && N.openRec(), 1500); }, 10000); } }; }
   function openFilters(id) { const s = ST.sources[id], a = ST.audio[id] = ST.audio[id] || {}; a.gate = a.gate || { on: false, th: -45 }; a.comp = a.comp || { on: false, th: -18, ratio: 4 }; a.lim = a.lim || { on: true, th: -1 };
     modal(`<div class="mh"><h3>فلاتر الصوت — ${esc(s.name)}</h3><button class="ib" data-close>✕</button></div>
       ${s.type === "mic" ? `<label class="small"><input type="checkbox" data-fns ${s.settings.ns ? "checked" : ""}> إزالة الضوضاء (Noise Suppression)</label><p></p>` : ""}
       <div class="fld"><label><input type="checkbox" data-fo="gate" ${a.gate.on ? "checked" : ""}> بوابة الضوضاء (Noise Gate) — العتبة <b id="gth">${a.gate.th}</b> dB</label><input type="range" min="-80" max="-10" value="${a.gate.th}" data-fv="gate.th"></div>
       <div class="fld"><label><input type="checkbox" data-fo="comp" ${a.comp.on ? "checked" : ""}> الضاغط (Compressor) — العتبة <b>${a.comp.th}</b> dB · النسبة ${a.comp.ratio}:1</label><input type="range" min="-50" max="0" value="${a.comp.th}" data-fv="comp.th"><input type="range" min="1" max="20" value="${a.comp.ratio}" data-fv="comp.ratio"></div>
-      <div class="fld"><label><input type="checkbox" data-fo="lim" ${a.lim.on !== false ? "checked" : ""}> المحدِّد (Limiter) — السقف <b>${a.lim.th}</b> dB</label><input type="range" min="-12" max="0" step=".5" value="${a.lim.th}" data-fv="lim.th"></div>`, "sm");
+      <div class="fld"><label><input type="checkbox" data-fo="lim" ${a.lim.on !== false ? "checked" : ""}> المحدِّد (Limiter) — السقف <b>${a.lim.th}</b> dB</label><input type="range" min="-12" max="0" step=".5" value="${a.lim.th}" data-fv="lim.th"></div>
+      <div class="fld"><label>مزامنة هذا المصدر مع الصورة (ms) — موجب = تأخير، سالب = تقديم</label><input class="inp" type="number" step="10" min="-1000" max="2000" value="${+(a.sync || 0)}" data-fsync></div><button class="btn sm" data-opensync>⏱ كل إعدادات المزامنة</button>`, "sm");
     const box = $("#mbox"); box.oninput = box.onchange = (e) => { const d = e.target.dataset; if (d.fo) a[d.fo].on = e.target.checked; if (d.fv) { const [g, k] = d.fv.split("."); a[g][k] = +e.target.value; const lb = e.target.parentElement.querySelector("b"); if (lb && k === "th") lb.textContent = e.target.value; }
-      if (e.target.hasAttribute("data-fns")) { s.settings.ns = e.target.checked; touch(s); } sendAudio(); }; }
+      if (e.target.hasAttribute("data-fns")) { s.settings.ns = e.target.checked; touch(s); } if (e.target.hasAttribute("data-fsync")) a.sync = clamp(+e.target.value || 0, -1000, 2000); sendAudio(); }; box.onclick = (e) => { if (e.target.hasAttribute("data-opensync")) openSync(); }; }
 
   /* ---------------- البث والتسجيل ---------------- */
   function renderLiveButtons() { const b = $("#btnStream"), r = $("#btnRec"); b.classList.toggle("live", !!LIVE.streaming); b.textContent = LIVE.streaming ? t("stopStream", "إيقاف البث") : t("startStream", "بدء البث"); r.classList.toggle("rec", !!LIVE.recording); r.textContent = LIVE.recording ? t("stopRec", "إيقاف التسجيل") : t("startRec", "بدء التسجيل");
@@ -466,6 +490,7 @@
   function applyDrafts() { if (!DR) return; const now = Date.now(); for (const sc of ST.scenes) if (DR[sc.id] && JSON.stringify(DR[sc.id]) !== JSON.stringify(sc.items)) { sc.items = JSON.parse(JSON.stringify(DR[sc.id])); sc.u = now; } }
   $("#btnTransition").onclick = () => doTransition();
   $("#btnUndo").onclick = undo; $("#btnRedo").onclick = redo; $("#srcAlign").onclick = (e) => { if (!SEL) return toast("اختر عنصر أولاً"); const r = e.currentTarget.getBoundingClientRect(); showCtx(r.left, r.top - 330, SEL); };
+  $("#btnSync").onclick = () => openSync();
   $("#pvDemo").onclick = () => setDemo(!DEMO); $("#pvTest").onclick = () => openTests(); $("#pvPause").onclick = () => setPaused(!PERF.paused);
   /** «تطبيق على البث»: تعديلات المعاينة (المسودة) تصير هي البث مع الانتقال المختار */
   function doTransition() { if (!studio || !PV) return; applyDrafts(); const prev = ST.program, same = PV === prev;
@@ -653,6 +678,7 @@
       if (o.speed && o.speed < .95) tip.push(o.hw ? `يا عسل، الترميز ${nm} ما يلحق (${o.speed.toFixed(2)}x) — كرت الشاشة مشغول باللعبة: حدّد إطارات اللعبة أو خفّض دقة البث.` : `يا عسل، الترميز ${nm} على المعالج وما يلحق (${o.speed.toFixed(2)}x) — اختر الترميز بكرت الشاشة (NVENC/AMF/Quick Sync) أو خفّض الدقة إلى 720p.`);
       else if (o.tKbps && (o.kbpsNow || o.kbps) < o.tKbps * .75 && o.upSec > 10) tip.push(`يا عسل، سرعة الرفع عندك أقل من المطلوب للبث ${nm} (${o.kbpsNow || o.kbps} من ${o.tKbps} kbps) — المشكلة من الإنترنت مو من الجهاز. خفّض الـBitrate إلى ${Math.round((o.kbpsNow || o.kbps) * .8)} kbps أو استخدم كيبل بدل الواي فاي.`);
       if (!o.ok && o.retry) tip.push(`يا عسل، البث ${nm} ينقطع ويرجع — تحقق من الإنترنت أو مفتاح البث.`); if (dr > .02 && !(o.speed && o.speed < .95)) tip.push("يا عسل، فيه إطارات مفقودة من البرنامج نفسه — قلّل المؤثرات أو خفّض جودة المعاينة."); }
+    if (s.sync) { const y = s.sync; add("⏱ مزامنة الصوت والصورة", `تأخير الصوت ${y.applied} ms` + (y.skew != null ? ` · فرق ${y.skew} ms` : ""), y.skew != null && Math.abs(y.skew) > 40 ? "w" : "g", y.auto ? `تلقائي (كاميرا ${y.cam != null ? y.cam + "ms" : "—"} · مايك ${y.mic != null ? y.mic + "ms" : "—"})` : "يدوي"); }
     if (rc) add("⏺ التسجيل", `${rc.fps.toFixed(0)} fps · ${rc.speed ? rc.speed.toFixed(2) + "x" : "—"}`, rc.speed && rc.speed < .95 ? "e" : "g", esc(rc.enc));
     return { R, tip }; }
   function openQuality() { const draw = () => { const b = $("#qbody"); if (!b) { clearInterval(openQuality.t); return; } const { R, tip } = qualityRows();
@@ -684,7 +710,7 @@
     if (first) { dirty = true; save(); setTimeout(() => $("#readyScenes").click(), 600); }
   }
   window.B6Studio = { get state() { return ST; }, set state(v) { ST = normState(v); dirty = true; renderAll(); pushStages(); }, addSource, openLib, openSettings, save, renderAll, selectScene, get sel() { return SEL; }, set sel(v) { SEL = v; renderAll(); }, get rev() { return REV; },
-    undo, redo, itemCmd, setDemo, openQuality, addChat, dupItem, copyItem, pasteItem, openProps, get demo() { return DEMO; }, setPaused, openTests, runTest, get perf() { return perfEff(); }, set perfCfg(v) { PERF = { ...PERF, ...v }; savePerf(); renderCanvases(); syncPreviewCfg(); }, get bounds() { return BNDS; }, vis: (id) => { const it = items().find((i) => i.id === id); return it ? vis(it) : null; },
+    undo, redo, itemCmd, setDemo, openQuality, openSync, addChat, dupItem, copyItem, pasteItem, openProps, get demo() { return DEMO; }, setPaused, openTests, runTest, get perf() { return perfEff(); }, set perfCfg(v) { PERF = { ...PERF, ...v }; savePerf(); renderCanvases(); syncPreviewCfg(); }, get bounds() { return BNDS; }, vis: (id) => { const it = items().find((i) => i.id === id); return it ? vis(it) : null; },
     get studio() { return studio; }, get drafts() { return DR; }, items: () => items(), get hist() { return { undo: HU.length, redo: HR.length }; },
     dragTick: (dx) => { const it = items().find((i) => i.id === SEL) || items()[items().length - 1]; if (!it) return; it.x += dx; if (perfEff().mode === "legacy") { const d = { state: clean(), overlayToken: SES && SES.overlayToken, program: ST.program }; for (const cv of cvOn()) stageSend(cv, "program", "state", d); } else liveXf(it); drawSel(); },
     probe, metrics: () => ({ uiFps: UIFPS, pv: PVSTAT, pg: PGSTAT, stats: STATS, live: LIVE, mode: perfEff().mode }) };

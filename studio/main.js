@@ -5,6 +5,7 @@
 const { app, BrowserWindow, ipcMain, desktopCapturer, session, protocol, net, dialog, shell, globalShortcut, Menu, powerSaveBlocker } = require("electron");
 const path = require("path"), fs = require("fs"), os = require("os"), { spawn } = require("child_process"), { pathToFileURL } = require("url");
 const F = require("./ffargs.js");
+const { Timeline } = require("./avsync.js");
 const cfg = require("./config.json");
 // B6O6_URL يُستخدم فقط في الفحص الذاتي (B6O6_SELFTEST) لتشغيل البرنامج على خادم اختبار محلي
 const SELFTEST = process.env.B6O6_SELFTEST || "";
@@ -93,6 +94,12 @@ function syncStages() { for (const cv of ["h", "v"]) { if (ST.canvases[cv].on) {
 
 /* ---------------- البث والتسجيل (FFmpeg) ---------------- */
 let portSeq = 0;
+/* ---------------- مزامنة الصوت والصورة ---------------- */
+// AS: إعدادات المستخدم (تلقائي + فرق يدوي + أقل فرق لمصدر)، LAT: زمن الكاميرا/المايك المقاس فعلياً من المسرح
+let AS = { auto: true, offset: 0, minSrc: 0 }, LAT = { cam: null, mic: null, at: 0 }, SYNC_LEGACY = false;
+function autoDelay() { if (!AS.auto || LAT.cam == null || Date.now() - LAT.at > 15000) return 0; return Math.max(0, Math.min(400, Math.round(LAT.cam + 1.5 * 1000 / (ST.fps || 30) - (LAT.mic || 0)))); }
+function syncDelay() { return Math.max(0, Math.min(3000, autoDelay() + (+AS.offset || 0) + (+AS.minSrc || 0))); }
+function applySync() { const d = syncDelay(); for (const p of live.procs) if (p.tl) p.tl.setDelay(d); }
 function spawnGroup(cv, g, kind) {
   // منفذ صوت محلي لكل عملية (TCP على 127.0.0.1 فقط)
   const port = 47100 + ((process.pid + portSeq++) % 800);
@@ -102,15 +109,14 @@ function spawnGroup(cv, g, kind) {
   F.connectAudio(port).then((sock) => { if (p.exitCode != null) { sock.destroy(); return; } p.audio = sock; sock.on("error", () => {}); }).catch(() => { p.err += "\naudio input not connected"; });
   p.stdin.on("error", () => {});
   p.stdout.on("data", (d) => F.parseProgress(d, p.st)); p.stderr.on("data", (d) => { p.err = (p.err + d).slice(-4000); });
-  // توقيت الإطارات حسب الساعة الفعلية: مؤقّت ويندوز دقته ~15.6ms فـ setInterval(33ms) كان يشتغل كل ~47ms (21 إطار بدل 30)
-  // والبث يطلع أبطأ من الوقت الحقيقي (0.7x) = تقطيع. الحين كل نبضة ترسل كل الإطارات المستحقة بالضبط حسب الوقت المنقضي.
-  const fps = +g.fps || 30, period = 1000 / fps; let t0 = 0, due = 0;
-  p.timer = setInterval(() => { const img = frames[cv]; if (!img || !p.stdin.writable) return; const now = performance.now(); if (!t0) t0 = now - period;
-    const target = Math.floor((now - t0) / period); let n = target - due; if (n <= 0) return;
-    if (n > fps) { p.st.myDrop += n - 1; due += n - 1; n = 1; } // توقف طويل للجهاز: لا نغرق المرمّز، نكمل من الحين
-    let buf = null;
-    for (let i = 0; i < n; i++) { if (p.stdin.writableNeedDrain) { p.st.myDrop += n - i; due += n - i; break; } // المرمّز ما لحق — نسقط بدل تأخير البث
-      buf = buf || img.toBitmap(); p.stdin.write(buf); p.st.sent++; due++; } }, Math.max(4, Math.floor(period / 3)));
+  // ساعة موحدة: الفيديو والصوت يُكتبون حسب نفس الساعة (performance.now) — لا إسقاط يغيّر الخط الزمني ولا انحراف يتراكم (avsync.js)
+  const fps = +g.fps || 30, period = 1000 / fps; p.tl = new Timeline(fps, { delayMs: syncDelay() }); p.legacy = SYNC_LEGACY; let t0 = 0, due = 0;
+  p.timer = setInterval(() => { const img = frames[cv]; if (!img || !p.stdin.writable) return; const now = performance.now();
+    if (p.legacy) { // سلوك V30 للمقارنة في الفحص الذاتي فقط: إسقاط الإطار بدون تعويض الخط الزمني
+      if (!t0) t0 = now - period; const target = Math.floor((now - t0) / period); let n = target - due; if (n <= 0) return; if (p.stdin.writableNeedDrain) { p.st.myDrop += n; due += n; return; } const b = img.toBitmap(); for (let i = 0; i < n; i++) { p.stdin.write(b); p.st.sent++; } due += n; return; }
+    let n = p.tl.videoDue(now); if (n > p.tl.maxBacklog) { p.st.myDrop += n - 1; p.tl.skip(n - 1); n = 1; } // توقف ثواني: نقفز الاثنين معاً
+    if (n > 0 && !p.stdin.writableNeedDrain) { const b = img.toBitmap(); for (let i = 0; i < n; i++) { p.stdin.write(b); p.st.sent++; } p.tl.videoWrote(n); if (n > 1) p.tl.st.vDup += n - 1; }
+    if (p.audio && p.audio.writable && !p.audio.writableNeedDrain) { const a = p.tl.audioDue(now); if (a) p.audio.write(a); } }, Math.max(4, Math.floor(period / 3)));
   p.on("close", (code) => { clearInterval(p.timer); if (p.audio) { try { p.audio.destroy(); } catch {} } live.procs = live.procs.filter((x) => x !== p); if (live.recProc === p) live.recProc = null;
     if (kind === "stream" && live.streaming && !p.stopping) { // انقطاع: إعادة اتصال تلقائية بتأخير متزايد
       const wait = Math.min(30000, 2000 * Math.pow(2, live.retry++)); toUI("live", { ...pubLive(), warn: `انقطع البث (${(p.err.split("\n").filter(Boolean).pop() || "").slice(0, 160).replace(/rtmps?:\/\/\S+/g, F.redact)}) — إعادة المحاولة بعد ${Math.round(wait / 1000)} ث` });
@@ -161,7 +167,35 @@ setInterval(() => { if (!ui) return; const outs = live.procs.map((p) => { const 
     return { kind: p.kind, cv: p.cv, enc: F.ENCODERS[p.g.enc].label, encKey: p.g.enc, hw: p.g.enc !== "x264", fps: p.st.fps || 0, tFps: +p.g.fps || +ST.fps || 30, speed: p.st.speed || 0, kbps, kbpsNow: kNow, tKbps: +p.g.bitrate || 0, dup: p.st.dup || 0, drop: (p.st.drop || 0) + p.st.myDrop, ffDrop: p.st.drop || 0, appDrop: p.st.myDrop || 0, frames: p.st.frame || 0, ok: (p.st.speed || 0) > .92, retry: live.retry, upSec: Math.round(el), targets: p.kind === "stream" ? (p.g.targets || []).map((t) => t.platform || t.name || "") : [] }; });
   const m = app.getAppMetrics(); const appCpu = Math.round(m.reduce((a, x) => a + (x.cpu ? x.cpu.percentCPUUsage : 0), 0));
   mainLagPub = { max: Math.round(mainLag.max), avg: Math.round(mainLag.sum / Math.max(1, mainLag.n)) }; mainLag = { max: 0, sum: 0, n: 0 };
-  toUI("stats", { mainLag: mainLagPub, gpuPct, cpu: cpuPct(), appCpu, ramUsed: Math.round((os.totalmem() - os.freemem()) / 1048576), ramTot: Math.round(os.totalmem() / 1048576), appRam: Math.round(m.reduce((a, x) => a + (x.memory ? x.memory.workingSetSize : 0), 0) / 1024), gpu: gpuName, outs, live: pubLive() }); }, 1000);
+  const sp = live.procs.find((p) => p.tl); const sync = { auto: AS.auto, autoMs: autoDelay(), offset: AS.offset, minSrc: AS.minSrc, applied: syncDelay(), cam: LAT.cam, mic: LAT.mic, skew: sp ? sp.tl.skewMs(performance.now()) : null, pad: sp ? Math.round(sp.tl.st.aPad / 48) : 0, corr: sp ? Math.round((sp.tl.st.aCorr + sp.tl.st.aDrop) / 48) : 0 };
+  toUI("stats", { sync, mainLag: mainLagPub, gpuPct, cpu: cpuPct(), appCpu, ramUsed: Math.round((os.totalmem() - os.freemem()) / 1048576), ramTot: Math.round(os.totalmem() / 1048576), appRam: Math.round(m.reduce((a, x) => a + (x.memory ? x.memory.workingSetSize : 0), 0) / 1024), gpu: gpuName, outs, live: pubLive() }); }, 1000);
+
+/* ---------------- اختبار مزامنة الصوت والصورة (قياس حقيقي من ملف مسجّل) ----------------
+   المسرح يعرض وميض أبيض ويصدر نغمة في نفس اللحظة، نسجّل بنفس محرك البث، ثم FFmpeg يقيس توقيت الوميض (showinfo)
+   والنغمة (astats) في الملف نفسه. النتيجة = فرق الصوت عن الصورة كما سيصل للمشاهد (بدون زمن الكاميرا/المايك نفسها). */
+let SYNCT = null;
+function analyzeSync(file, fps) { return new Promise((res) => {
+  const a = ["-hide_banner", "-nostats", "-i", file, "-vf", "scale=32:32,showinfo", "-af", "asetnsamples=n=480:p=0,astats=metadata=1:reset=1,ametadata=mode=print:key=lavfi.astats.Overall.RMS_level", "-f", "null", "-"];
+  const p = spawn(ffmpegPath(), a, { windowsHide: true }); let err = ""; p.stderr.on("data", (d) => { err += d; }); p.on("error", () => res(null));
+  p.on("close", () => { const flashes = [], beeps = []; let prevY = 0, prevA = -99, lastT = null;
+    for (const line of err.split(/\r?\n/)) {
+      let m = /showinfo.*pts_time:([\d.]+).*mean:\[(\d+)/.exec(line); if (m) { const t = +m[1], y = +m[2]; if (y > 170 && prevY < 120) flashes.push(t * 1000); prevY = y; continue; }
+      m = /ametadata.*pts_time:([\d.]+)/.exec(line); if (m) { lastT = +m[1]; continue; }
+      m = /RMS_level=(-?[\d.]+|-inf)/.exec(line); if (m && lastT != null) { const v = m[1] === "-inf" ? -99 : +m[1]; if (v > -14 && prevA <= -14) beeps.push(lastT * 1000); prevA = v; } }
+    const offs = []; for (const f of flashes) { let best = null; for (const b of beeps) if (Math.abs(b - f) < 450 && (best == null || Math.abs(b - f) < Math.abs(best - f))) best = b; if (best != null) offs.push(Math.round(best - f)); }
+    const srt = offs.slice().sort((x, y) => x - y); res({ flashes: flashes.length, beeps: beeps.length, offsets: offs, median: srt.length ? srt[srt.length >> 1] : null, first: offs[0] ?? null, last: offs.length ? offs[offs.length - 1] : null, resMs: Math.round(1000 / fps) }); }); }); }
+async function runSyncTest(opt) { opt = opt || {}; if (live.streaming) return { ok: false, error: "أوقف البث أول — الاختبار يظهر وميض ونغمة في الصورة" }; if (SYNCT) return { ok: false, error: "فيه اختبار شغّال" };
+  const cv = ST.canvases.h.on ? "h" : "v", w = stages[cv]; if (!w || w.isDestroyed()) return { ok: false, error: "محرك البث غير جاهز" };
+  const n = Math.max(3, Math.min(60, +opt.n || 6)), every = Math.max(800, Math.min(5000, +opt.every || 1000)), fps = Math.min(60, +ST.fps || 30);
+  const file = path.join(os.tmpdir(), `B6O6-sync-test-${Date.now()}.mkv`); SYNCT = {};
+  const prev = SYNC_LEGACY; SYNC_LEGACY = !!opt.legacy; const g = { enc: F.pickEncoder("auto", encoders), bitrate: 8000, fps, targets: [{ file, fileFmt: "matroska" }] }; const p = spawnGroup(cv, g, "sync"); SYNC_LEGACY = prev; live.procs.push(p);
+  const closed = new Promise((r) => p.on("close", r)); const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const applied = syncDelay();
+  await sleep(1800); try { w.webContents.send("b6", "synctest", { n, every }); } catch {} await sleep(n * every + 1200);
+  p.stopping = true; try { p.stdin.end(); if (p.audio) p.audio.end(); } catch {} setTimeout(() => { try { p.kill(); } catch {} }, 6000); await closed;
+  const r = await analyzeSync(file, fps); SYNCT = null; if (!r || !r.offsets.length) return { ok: false, error: "ما قدرنا نقيس — ما انلقط الوميض أو النغمة في الملف", file, raw: r };
+  return { ok: true, file, applied, engine: r.median - applied, ...r }; }
+handle("studio:synctest", (o) => runSyncTest(o));
+handle("studio:showfile", (f) => { if (typeof f === "string" && /B6O6-sync-test-\d+\.mkv$/.test(f)) shell.showItemInFolder(f); return true; });
 
 /* ---------------- الاختصارات العامة ---------------- */
 function setHotkeys(list) { globalShortcut.unregisterAll(); const failed = [];
@@ -172,7 +206,7 @@ function setHotkeys(list) { globalShortcut.unregisterAll(); const failed = [];
 function guardIpc(e) { const u = e.senderFrame && e.senderFrame.url || ""; return sameOrigin(u); }
 const handle = (ch, fn) => ipcMain.handle(ch, async (e, ...a) => { if (!guardIpc(e)) throw new Error("denied"); return fn(...a); });
 handle("studio:info", () => ({ version: app.getVersion(), encoders, encLabels: Object.fromEntries(encoders.map((k) => [k, F.ENCODERS[k].label])), platform: process.platform, gpu: gpuName, cores: os.cpus().length, memGB: Math.round(os.totalmem() / 1073741824), winBuild: winBuild(), ffmpeg: ffmpegPath() !== "ffmpeg", live: pubLive() }));
-handle("studio:config", (c) => { if (c && typeof c === "object") { if (c.canvases) ST.canvases = c.canvases; if (Array.isArray(c.outputs)) ST.outputs = c.outputs; if (c.rec) ST.rec = c.rec; ST.fps = Math.max(...[30, ...(ST.outputs || []).map((o) => +o.fps || 30)]); syncStages(); } return { ok: true }; });
+handle("studio:config", (c) => { if (c && typeof c === "object") { if (c.canvases) ST.canvases = c.canvases; if (Array.isArray(c.outputs)) ST.outputs = c.outputs; if (c.rec) ST.rec = c.rec; if (c.audioSync && typeof c.audioSync === "object") { AS = { auto: c.audioSync.auto !== false, offset: Math.max(-1000, Math.min(2000, +c.audioSync.offset || 0)), minSrc: Math.max(-2000, Math.min(0, +c.audioSync.minSrc || 0)) }; applySync(); } ST.fps = Math.max(...[30, ...(ST.outputs || []).map((o) => +o.fps || 30)]); syncStages(); } return { ok: true }; });
 handle("studio:stage", (cv, role, t, d) => { const w = role === "preview" ? previews[cv] : stages[cv]; if (w && !w.isDestroyed()) w.webContents.send("b6", t, d); return true; });
 handle("studio:studioMode", (on) => { PVC.studio = !!on; return true; }); // النسخ القديمة من الواجهة — المعاينة الآن من studio:previewCfg
 handle("studio:previewCfg", (c) => { applyPreviewCfg(c); return { ok: true }; });
@@ -194,7 +228,9 @@ handle("studio:obs", () => { // استيراد من OBS: قراءة فقط — �
 handle("studio:update", (op) => updater(op));
 ipcMain.on("stage:msg", (e, cv, role, t, d) => {
   if (t === "fit") { fitK[role === "preview" ? cv + "p" : cv] = d; }
-  if (t === "pcm") { const b = Buffer.from(d); for (const p of live.procs) if (p.audio && p.audio.writable && !p.audio.writableNeedDrain) p.audio.write(b); return; }
+  if (t === "pcm") { const b = Buffer.from(d); for (const p of live.procs) { if (p.legacy) { if (p.audio && p.audio.writable && !p.audio.writableNeedDrain) p.audio.write(b); } else if (p.tl) p.tl.pushPCM(b); } return; }
+  if (t === "lat" && role === "program") { LAT = { cam: d && d.cam != null ? +d.cam : null, mic: d && d.mic != null ? +d.mic : null, at: Date.now() }; applySync(); }
+  if (t === "synctest-done" && SYNCT) SYNCT.shown = d;
   toUI("stage", { canvas: cv, role, t, d }); });
 
 /* ---------------- التحديث التلقائي الآمن ---------------- */
@@ -270,6 +306,10 @@ async function runSelftest() {
     const pr = ph.probes.slice().sort((a, b) => a - b);
     ph.summary = { uiFpsAvg: avg((x) => x.uiFps), previewFpsAvg: avg((x) => x.pvFps), editToPreviewMsMedian: pr.length ? pr[pr.length >> 1] : null, editToPreviewMsP90: pr.length ? pr[Math.floor(pr.length * .9)] : null, mainThreadLagMaxMs: mx((x) => x.mainLag && x.mainLag.max), mainThreadLagAvgMs: avg((x) => x.mainLag && x.mainLag.avg), appCpuAvg: avg((x) => x.appCpu), gpuPctAvg: avg((x) => x.gpuPct), plugLagMaxMs: mx((x) => x.plugLag) };
     delete ph.samples; out.phases.push(ph); }
+  // مزامنة الصوت والصورة: نفس الجهاز ونفس الضغط (تسجيل شغّال بالخلفية) — مسار V30 القديم مقابل الساعة الموحدة، 20 وميض على 30 ثانية
+  await js("B6Studio.perfCfg = { legacy: false, profile: 'high', paused: false }; true"); await sleep(2000);
+  const strip = (r) => r ? { ok: r.ok, error: r.error, engine: r.engine, median: r.median, first: r.first, last: r.last, offsets: r.offsets, applied: r.applied, flashes: r.flashes, beeps: r.beeps, resMs: r.resMs } : null;
+  out.sync = { legacy: strip(await runSyncTest({ n: 20, every: 1500, legacy: true }).catch((e) => ({ ok: false, error: String(e) }))), unified: strip(await runSyncTest({ n: 20, every: 1500 }).catch((e) => ({ ok: false, error: String(e) }))) };
   const rp = live.procs.find((p) => p.kind === "rec"); out.recording = rp ? { frames: rp.st.frame, fps: rp.st.fps, speed: rp.st.speed, ffmpegDrop: rp.st.drop || 0, appDrop: rp.st.myDrop, sent: rp.st.sent, file: live.recFile } : null;
   await js("B6Studio.perfCfg = { legacy: false, profile: 'high', paused: false }; B6Studio.setDemo(true); true"); await sleep(4000); await shot("02-preview-demo-data");
   await js("B6Studio.openTests(); true"); await sleep(600); await js("B6Studio.runTest('likes'); B6Studio.runTest('chat'); true"); await sleep(2500); await shot("03-plugin-tests");
