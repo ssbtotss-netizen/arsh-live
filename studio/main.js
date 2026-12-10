@@ -227,7 +227,7 @@ function ocrStop() { if (ocrP) try { ocrP.kill(); } catch {} ocrP = null; }
 function ocrFrame(d) { if (!d || !d.png || !(PCFG.auto && PCFG.auto.on)) return pboxSend(d && d.src); ocrStart(); if (!ocrP || ocrQ.length > 2) return pboxSend(d.src);
   const file = path.join(ocrDir, "f" + Date.now() + "-" + Math.random().toString(36).slice(2, 7) + ".png"); try { fs.writeFileSync(file, Buffer.from(d.png)); } catch { return pboxSend(d.src); }
   ocrQ.push({ file, src: d.src, at: Date.now() }); ocrP.stdin.write(file + "\n"); }
-function ocrDone(q, j) { const a = PCFG.auto || {}, r = PRIV.findPrivate(j, { phone: a.phone !== false, email: a.email !== false, iban: a.iban !== false, words: a.words || [] });
+let ocrDone = function (q, j) { const a = PCFG.auto || {}, r = PRIV.findPrivate(j, { phone: a.phone !== false, email: a.email !== false, iban: a.iban !== false, words: a.words || [] });
   ocrInfo.lastMs = Date.now() - q.at; ocrInfo.reads = (ocrInfo.reads || 0) + 1; if (r.boxes.length) { ocrInfo.found = (ocrInfo.found || 0) + r.boxes.length; toUI("privacy", { hits: r.hits.map((h) => h.kind), src: q.src }); }
   pmem.update(q.src, r.boxes, Date.now()); pboxSend(q.src); }
 function pboxSend(src) { const boxes = PCFG.auto && PCFG.auto.on ? pmem.all(Date.now()) : {}, d = { boxes, src };
@@ -319,6 +319,14 @@ app.on("before-quit", () => { app.isQuitting = true; stopAll(); globalShortcut.u
 app.on("window-all-closed", () => app.quit());
 if (process.defaultApp) app.setAsDefaultProtocolClient("b6o6studio", process.execPath, [path.resolve(process.argv[1] || ".")]); else app.setAsDefaultProtocolClient("b6o6studio");
 
+// V31: فحص قارئ النصوص المحلي على ويندوز حقيقي: صورة فيها رقم جوال وبريد ونص عادي → لازم يكتشف الرقم والبريد فقط
+async function ocrPhase(sleep) { const w = new BrowserWindow({ width: 900, height: 300, show: false, webPreferences: { offscreen: true } });
+  await w.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(`<body style="margin:0;background:#fff;font:56px Segoe UI,Arial;color:#000;padding:20px">Call 0551234567 now<br>mail abdo.test@gmail.com<br>FPS 144 Ping 32</body>`)); await sleep(800);
+  const img = await w.webContents.capturePage(); w.destroy(); fs.mkdirSync(ocrDir, { recursive: true }); const f = path.join(ocrDir, "selftest.png"); fs.writeFileSync(f, img.toPNG());
+  PCFG = { auto: { on: true, phone: true, email: true, iban: true } }; ocrStart(); for (let i = 0; i < 60 && ocrInfo.state !== "ready"; i++) await sleep(500);
+  if (ocrInfo.state !== "ready") return { error: "ocr not ready", info: ocrInfo }; const t0 = Date.now(); let res = null; const orig = ocrDone; ocrDone = (q, j) => { res = { lines: (j.lines || []).map((l) => l.words.map((x) => x.t).join(" ")), found: PRIV.findPrivate(j, PCFG.auto) }; orig(q, j); };
+  ocrQ.push({ file: f + ".tmp.png", src: "selftest", at: Date.now() }); fs.copyFileSync(f, f + ".tmp.png"); ocrP.stdin.write(f + ".tmp.png\n"); for (let i = 0; i < 40 && !res; i++) await sleep(250); ocrDone = orig;
+  PCFG = {}; ocrStop(); return res ? { ms: Date.now() - t0, langs: ocrInfo.langs, text: res.lines, kinds: res.found.hits.map((h) => h.kind), boxes: res.found.boxes.length } : { error: "no result", info: ocrInfo }; }
 async function colorPhase(js, sleep, step) { const C = require("./color.js"), R = {};
   // لوحة الألوان في زاوية الشاشة (0,0) فوق كل شي، ونلتقط الشاشة الحقيقية ونقص منطقة اللوحة (نفس مسار «التقاط الشاشة» عند صانع المحتوى)
   const chart = new BrowserWindow({ x: 0, y: 0, width: 960, height: 540, useContentSize: true, frame: false, resizable: false, show: true, focusable: false, skipTaskbar: true, title: "B6O6 Color Chart", webPreferences: { backgroundThrottling: false } });
@@ -394,6 +402,7 @@ async function runSelftest() {
   await js("B6Studio.openTests(); true"); await sleep(600); await js("B6Studio.runTest('likes'); B6Studio.runTest('chat'); true"); await sleep(2500); await shot("03-plugin-tests");
   await js("document.querySelector('[data-close]') && document.querySelector('[data-close]').click(); B6Studio.state.scenes; true");
   // V32: دقة الألوان للمسار الكامل — نافذة لوحة ألوان حقيقية ← التقاط النافذة ← الدمج ← الترميز (الجديد مقابل القديم) ← فك الترميز كمشغّل
+  step("ocr"); try { out.ocr = await ocrPhase(sleep); } catch (e) { out.ocr = { error: String(e && e.stack || e) }; } step("ocr done " + JSON.stringify(out.ocr));
   step("color"); try { out.color = await colorPhase(js, sleep, step); } catch (e) { out.color = { error: String(e && e.stack || e) }; } step("color done " + JSON.stringify(out.color && { cap: out.color.capture && out.color.capture.mean, nw: out.color.newEngine && out.color.newEngine.mean, old: out.color.legacy && out.color.legacy.mean, err: out.color.error }));
   stopRec(); await sleep(4000);
   try { out.recFileBytes = fs.statSync(live.recFile).size; } catch { out.recFileBytes = 0; }

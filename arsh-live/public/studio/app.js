@@ -33,13 +33,14 @@
     const ids = new Set([...R.scenes.map((s) => s.id), ...L.scenes.map((s) => s.id)]);
     o.scenes = [...ids].map((id) => { const a = L.scenes.find((s) => s.id === id), b = R.scenes.find((s) => s.id === id); return a && b ? by(a, b) : a || b; });
     o.plugins = { ...R.plugins, widgets: [...new Map([...(R.plugins.widgets || []), ...(L.plugins.widgets || [])].map((w) => [w.id, w])).values()] };
-    for (const k of ["outputs", "rec", "audio", "hotkeys", "transition", "canvases"]) o[k] = (L.u || 0) > (R.u || 0) ? L[k] : R[k];
+    for (const k of ["outputs", "rec", "audio", "hotkeys", "transition", "canvases", "privacy", "hkRules", "audioSync"]) o[k] = (L.u || 0) > (R.u || 0) ? L[k] : R[k];
     return normState(o); }
   async function pull() { if (dirty || saving) return; try { const r = await api("/api/studio/profile"); if (!r.ok) return; const j = await r.json(); if (j.rev > REV) { ST = normState(j.data); REV = j.rev; HU.length = 0; HR.length = 0; HC = hsnap(); renderAll(); pushStages(); renderHist(); } } catch (e) {} }
 
   /* ---------------- الأداء والمعاينة (إعدادات محلية لكل جهاز — لا تؤثر على جودة البث) ---------------- */
   const PERF0 = { profile: "auto", fps: null, q: null, paused: false, exclude: "auto" };
   let PERF = (() => { try { return { ...PERF0, ...(JSON.parse(localStorage.getItem("b6s_perf") || "{}")) }; } catch (e) { return { ...PERF0 }; } })();
+  let LASTPROG = null;
   let DEV = { cores: navigator.hardwareConcurrency || 4, memGB: navigator.deviceMemory || 8 };
   const savePerf = () => { try { localStorage.setItem("b6s_perf", JSON.stringify(PERF)); } catch (e) {} };
   const autoProfile = () => (DEV.cores >= 8 && DEV.memGB >= 12 ? "high" : DEV.cores >= 4 && DEV.memGB >= 6 ? "balanced" : "low");
@@ -282,11 +283,11 @@
     if (d.scdup) { const s = scene(d.scdup), c = JSON.parse(JSON.stringify(s)); c.id = uid("sc"); c.name = s.name + " (نسخة)"; for (const k of ["h", "v"]) c.items[k] = (c.items[k] || []).map((i) => ({ ...i, id: uid("it") })); ST.scenes.splice(ST.scenes.indexOf(s) + 1, 0, c); touch(c); renderAll(); return; }
     const li = e.target.closest("[data-sc]"); if (li) selectScene(li.dataset.sc); });
   function selectScene(id) { SEL = null; if (studio) { PV = id; pushStages(); } else goProgram(id); renderAll(); }
-  function goProgram(id, tr) { if (!scene(id)) return; ST.program = id; for (const cv of cvOn()) stageSend(cv, "program", "program", { id, transition: tr || ST.transition }); touch(); renderScenes(); }
+  function goProgram(id, tr) { if (!scene(id)) return; if (ST.program !== id) LASTPROG = ST.program; ST.program = id; for (const cv of cvOn()) stageSend(cv, "program", "program", { id, transition: tr || ST.transition }); touch(); renderScenes(); }
   $("#addScene").onclick = () => { const s = { id: uid("sc"), name: "مشهد " + (ST.scenes.length + 1), items: { h: [], v: [] }, u: Date.now() }; ST.scenes.push(s); touch(s); selectScene(s.id); };
 
   /* ---------------- المصادر والطبقات ---------------- */
-  const ICON = { cam: "📷", game: "🎮", screen: "🖥", window: "🗔", mic: "🎙", speaker: "🔈", image: "🖼", gif: "🎞", video: "🎬", text: "T", globe: "🌐", bg: "🌌", b6: "✦" };
+  const ICON = { cam: "📷", game: "🎮", screen: "🖥", window: "🗔", mic: "🎙", speaker: "🔈", image: "🖼", gif: "🎞", video: "🎬", text: "T", globe: "🌐", bg: "🌌", b6: "✦", blur: "◍" };
   function renderSources() { const L = [...items()].reverse(); const glob = Object.values(ST.sources).filter((s) => SOURCE_TYPES[s.type] && SOURCE_TYPES[s.type].global);
     $("#sources").innerHTML = L.map((it) => { const s = ST.sources[it.src] || {}; return `<li class="${it.id === SEL ? "on" : ""} ${it.hidden ? "hid" : ""}" data-it="${it.id}"><span class="dg" data-dg="${it.id}" title="اسحب لتغيير الترتيب">⠿</span><span class="ic">${ICON[(SOURCE_TYPES[s.type] || {}).icon] || "•"}</span><span class="nm">${esc(s.name || s.type)}</span><span class="t ${it.hidden ? "off" : ""}" data-eye="${it.id}" title="إظهار/إخفاء">👁</span><span class="t ${it.locked ? "" : "off"}" data-lock="${it.id}" title="قفل">🔒</span></li>`; }).join("")
       + (glob.length ? `<li class="muted small" style="cursor:default">أصوات عامة (كل المشاهد)</li>` + glob.map((s) => `<li data-glob="${s.id}"><span class="ic">${ICON[SOURCE_TYPES[s.type].icon]}</span><span class="nm">${esc(s.name)}</span><span class="t ${s.off ? "off" : ""}" data-goff="${s.id}" title="تشغيل/إيقاف">⏻</span></li>`).join("") : "")
@@ -336,6 +337,7 @@
     if (k === "mic") return pickMic();
     if (k === "desktop") { closeModal(); addSource("desktop", "صوت الكمبيوتر", {}); return; }
     if (k === "text") { closeModal(); addSource("text", "نص", { text: "بطوط ستريم", size: 96, color: "#ffffff", weight: 800, shadow: true }, [1200, 220]); openProps(SEL); return; }
+    if (k === "blur") { closeModal(); const c = ST.canvases[CV]; addSource("blur", "منطقة خصوصية", { mode: "blur", strength: 28, radius: 14 }, [Math.round(c.w * .3), Math.round(c.h * .2)]); toast("حرّكها فوق المكان اللي تبي تغبّشه"); return; }
     if (k === "bg") { closeModal(); addSource("bg", "خلفية متحركة", { preset: "gold", speed: 14 }, null, { full: true, bottom: true }); return; }
     if (k === "browser") { const url = prompt("رابط الصفحة (https://…)"); if (!url) return; closeModal(); addSource("browser", "متصفح", { url, bw: 1280, bh: 720 }, [1280, 720]); return; }
     if (k === "image" || k === "gif" || k === "video") { let p = N ? await N.pickFile(k) : null; const s = p ? { path: p } : (() => { const u = prompt("رابط الملف (https://…)"); return u ? { url: u } : null; })(); if (!s) return; closeModal();
@@ -407,6 +409,7 @@
       <h4>الحركة</h4><div class="grid3">${sel("anim", "حركة النص", st.anim || "none", [["none", "بدون"], ["type", "كتابة متحركة"], ["marquee", "شريط متحرك"], ["pulse", "نبض"], ["float", "طفو"]])}${f("animSpeed", "السرعة", st.animSpeed || 1, "number", 'step=".1" min=".2" max="5"')}${cb("animRepeat", "تكرار الحركة", st.animRepeat !== false)}</div>
       <p class="muted small">العربي: المسافة تنطبق بين الكلمات حتى ما تتقطع الحروف.</p>`; }
     if (s.type === "browser") body += f("url", "الرابط", st.url) + `<div class="grid2">${f("bw", "عرض الصفحة", st.bw || 1280, "number")}${f("bh", "ارتفاع الصفحة", st.bh || 720, "number")}</div>`;
+    if (s.type === "blur") body += `<div class="grid3"><div class="fld"><label>النوع</label><select class="inp" data-ps="mode">${[["blur", "تغبيش"], ["solid", "لون"], ["image", "صورة"]].map(([k, n]) => `<option value="${k}" ${(st.mode || "blur") === k ? "selected" : ""}>${n}</option>`).join("")}</select></div>${f("strength", "قوة التغبيش", st.strength || 28, "number")}${f("radius", "استدارة الزوايا", st.radius || 0, "number")}</div><div class="grid2">${f("color", "اللون", st.color || "#0b0f19", "color")}<div class="fld"><label>الصورة</label><button class="btn" data-blurimg="${s.id}">${st.path ? "تغيير الصورة" : "اختيار صورة"}</button></div></div><p class="muted small">التغبيش يطبّق فقط على المنطقة اللي تحددها. حرّكها وكبّرها بالماوس.</p>`;
     if (s.type === "bg") body += `<div class="fld"><label>النمط</label><select class="inp" data-ps="preset">${Object.entries(BG_PRESETS).map(([k, v]) => `<option value="${k}" ${st.preset === k ? "selected" : ""}>${v.ar}</option>`).join("")}</select></div>${f("speed", "سرعة الحركة (ث)", st.speed || 12, "number")}`;
     if (s.type === "video") body += `<label class="small"><input type="checkbox" data-pc="loop" ${st.loop !== false ? "checked" : ""}> تكرار</label>`;
     if (s.type === "camera") body += `<label class="small"><input type="checkbox" data-pc="mirror" ${st.mirror ? "checked" : ""}> عكس الصورة (مرآة)</label>
@@ -449,6 +452,7 @@
       if (d.camrefresh) { fillCamDevs(st); toast("تم تحديث قائمة الكاميرات"); }
       if (d.camrecon) camReconnect(d.camrecon);
       if (d.camfb && N) N.pickFile("image").then((f) => { if (f) { st.fbPath = f; touch(s); openProps(SEL, s.id); } });
+      if (d.blurimg && N) N.pickFile("image").then((p) => { if (p) { st.path = p; st.mode = "image"; touch(s); pushStages(); openProps(SEL, s.id); } });
       if (d.camfbx) { delete st.fbPath; touch(s); openProps(SEL, s.id); } if (d.libfor) openLib(d.libfor); if (d.recap) pickCapture(s.type, s);
       if (d.tx && it) { const c = ST.canvases[CV]; if (d.tx === "full") Object.assign(it, { x: 0, y: 0, w: c.w, h: c.h }); if (d.tx === "fit") Object.assign(it, fitRect(it.w, it.h, c.w, c.h, "contain")); if (d.tx === "center") { it.x = Math.round((c.w - it.w) / 2); it.y = Math.round((c.h - it.h) / 2); } if (d.tx === "reset") { it.rot = 0; it.crop = { l: 0, t: 0, r: 0, b: 0 }; } touch(scene()); drawSel(); openProps(itemId, srcId); } }; }
   // إعدادات الشات تُحفظ في حسابك ثم تُعاد تحميل الإضافة في المعاينة والبث معاً
@@ -611,7 +615,7 @@
       <p class="small">${gpuEnc ? `يا عسل، جهازك يدعم البث باستخدام كرت الشاشة. ` : ""}${up ? `المجموع ${used} kbps من سرعة رفع ${(up / 1000).toFixed(1)} Mbps (نخلي 30% احتياط).` : "ما قدرنا نقيس سرعة الرفع — الاقتراح على قدرة الجهاز فقط."}</p><button class="btn pri" id="sqApply">✓ اعتماد الإعدادات المقترحة</button>` : `<p class="muted small">أضف منصة بث أول.</p>`}`;
     const ap = $("#sqApply"); if (ap) ap.onclick = () => { for (const [o, lv] of plan) applyLevel(o, lv); ST.u = Date.now(); ST = normState(ST); touch(); renderOuts(); toast("✓ ضبطنا لك أفضل إعدادات ممكنة لجهازك واتصالك"); if (stay === true) { out.innerHTML = `<p class="small">✓ اعتمدنا الإعدادات المقترحة.</p>`; } else openSettings("out"); }; }
   async function openSettings(tab) { if (N) KEYS = await N.keys("list"); const encOpts = ["auto", ...ENC].map((k) => `<option value="${k}">${k === "auto" ? "تلقائي (الأفضل في جهازك)" : { nvenc: "NVIDIA NVENC", amf: "AMD AMF", qsv: "Intel Quick Sync", x264: "x264 (المعالج)" }[k]}</option>`).join("");
-    const tabs = [["out", "منصات البث"], ["rec", "التسجيل"], ["cv", "اللوحات (طولي/عرضي)"], ["perf", "الأداء والمعاينة"], ["hk", "الاختصارات"], ["obs", "الانتقال من OBS"], ["health", "فحص صحة البرنامج"]];
+    const tabs = [["out", "منصات البث"], ["rec", "التسجيل"], ["cv", "اللوحات (طولي/عرضي)"], ["perf", "الأداء والمعاينة"], ["hk", "الاختصارات والأجهزة"], ["priv", "الخصوصية وحماية البث"], ["obs", "الانتقال من OBS"], ["health", "فحص صحة البرنامج"]];
     modal(`<div class="mh"><h3>الإعدادات</h3><button class="ib" data-close>✕</button></div><div class="tabs" style="margin-bottom:12px">${tabs.map(([k, n]) => `<button data-st="${k}" class="${k === tab ? "on" : ""}">${n}</button>`).join("")}</div><div id="sbody"></div>`);
     $(".tabs", $("#mbox")).onclick = (e) => { const b = e.target.closest("[data-st]"); if (b) openSettings(b.dataset.st); };
     const B = $("#sbody");
@@ -637,7 +641,8 @@
       B.onchange = (e) => { const p = (e.target.dataset.c || "").split("."); if (p.length < 2) return; C[p[0]][p[1]] = p[1] === "on" ? e.target.checked : +e.target.value; if (!C.h.on && !C.v.on) C.h.on = true; ST.u = Date.now(); ST = normState(ST); touch(); renderAll(); };
       $("#copyLayout").onclick = () => { const sc = scene(), H = ST.canvases.h, V = ST.canvases.v; sc.items.v = (sc.items.h || []).map((i) => { const full = i.w >= H.w * .95 && i.h >= H.h * .95, k = V.w / H.w; return full ? { ...i, id: uid("it"), x: 0, y: 0, w: V.w, h: V.h } : { ...i, id: uid("it"), x: Math.round(i.x * k), y: Math.round(i.y * V.h / H.h), w: Math.round(i.w * k), h: Math.round(i.h * k) }; }); ST.canvases.v.on = true; touch(sc); renderAll(); toast("تم — عدّل الترتيب الطولي بحرية"); }; }
     if (tab === "perf") renderPerf(B);
-    if (tab === "hk") renderHotkeys(B);
+    if (tab === "hk") { renderHotkeys(B); const R = document.createElement("div"); R.className = "rulesbox"; B.appendChild(R); renderRules(R); }
+    if (tab === "priv") renderPrivacy(B);
     if (tab === "obs") obsImport(B);
     if (tab === "health") renderHealth(B); }
 
@@ -682,14 +687,15 @@
     tlog("✓ " + n); }
 
   /* ---------------- الاختصارات ---------------- */
-  const HK_ACTS = () => [["stream", "بدء/إيقاف البث"], ["record", "بدء/إيقاف التسجيل"], ["transition", "انتقال (وضع الاستوديو)"], ["muteMic", "كتم/تشغيل المايك"], ["sa_add1", "السابثون +1 دقيقة"], ["sa_add5", "السابثون +5 دقائق"], ["sa_sub1", "السابثون −1 دقيقة"], ["sa_pause", "إيقاف/استكمال السابثون"], ["sa_shield", "تشغيل/إيقاف حماية الدقائق الأخيرة"], ...ST.scenes.slice(0, 9).map((s, i) => ["scene:" + s.id, "المشهد " + (i + 1) + ": " + s.name])];
+  const HK_ACTS = () => [["stream", "بدء/إيقاف البث"], ["record", "بدء/إيقاف التسجيل"], ["transition", "انتقال (وضع الاستوديو)"], ["muteMic", "كتم/تشغيل المايك"], ["sa_add1", "السابثون +1 دقيقة"], ["sa_add5", "السابثون +5 دقائق"], ["sa_sub1", "السابثون −1 دقيقة"], ["sa_pause", "إيقاف/استكمال السابثون"], ["sa_shield", "تشغيل/إيقاف حماية الدقائق الأخيرة"], ["panic", "🚨 وضع الخصوصية (تشغيل/إيقاف)"], ["prevScene", "استعادة المشهد السابق"], ["chatTop", "📌 الشات العائم فوق الألعاب"], ["chatClick", "🖱 Click Through للشات العائم"], ...ST.scenes.slice(0, 9).map((s, i) => ["scene:" + s.id, "المشهد " + (i + 1) + ": " + s.name])];
   function renderHotkeys(B) { const H = ST.hotkeys = ST.hotkeys || {}; B.innerHTML = HK_ACTS().map(([k, n]) => `<div class="hk"><span>${esc(n)}</span><kbd data-hk="${k}">${esc(H[k] || "—")}</kbd></div>`).join("") + `<p class="muted small">اضغط على الخانة ثم اضغط الاختصار (مثل Ctrl+Shift+1). تشتغل حتى والبرنامج بالخلفية أثناء اللعب. Delete لمسح الاختصار.</p>`;
     B.onclick = (e) => { const k = e.target.dataset.hk; if (!k) return; e.target.classList.add("rec"); e.target.textContent = "اضغط الاختصار…";
       const on = (ev) => { ev.preventDefault(); if (["Control", "Shift", "Alt", "Meta"].includes(ev.key)) return; document.removeEventListener("keydown", on, true);
         if (ev.key === "Delete" || ev.key === "Backspace") delete H[k]; else { const key = ev.code.startsWith("Key") ? ev.code.slice(3) : ev.code.startsWith("Digit") ? ev.code.slice(5) : ev.code.startsWith("Numpad") ? "num" + ev.code.slice(6) : /^F\d+$/.test(ev.key) ? ev.key : ev.key.length === 1 ? ev.key.toUpperCase() : ev.key; H[k] = [ev.ctrlKey && "Control", ev.altKey && "Alt", ev.shiftKey && "Shift", key].filter(Boolean).join("+"); }
         ST.u = Date.now(); touch(); regHotkeys(); renderHotkeys(B); }; document.addEventListener("keydown", on, true); }; }
-  async function regHotkeys() { if (!N) return; const r = await N.hotkeys(Object.entries(ST.hotkeys || {}).map(([act, accel]) => ({ id: act, act, accel }))); if (r && r.failed && r.failed.length) toast("اختصار مستخدم من برنامج آخر: " + r.failed.join("، ")); }
+  async function regHotkeys() { if (!N) return; const r = await N.hotkeys([...Object.entries(ST.hotkeys || {}).map(([act, accel]) => ({ id: act, act, accel })), ...(Array.isArray(ST.hkRules) ? ST.hkRules : []).filter((x) => x.on !== false && x.accel).map((x) => ({ id: "rule:" + x.id, act: "rule:" + x.id, accel: x.accel }))]); if (r && r.failed && r.failed.length) toast("اختصار مستخدم من برنامج آخر: " + r.failed.join("، ")); }
   function runHotkey(h) { const a = h.act; if (a === "stream") $("#btnStream").click(); else if (a === "record") $("#btnRec").click(); else if (a === "transition") doTransition(); else if (a === "muteMic") { const m = Object.values(ST.sources).find((s) => s.type === "mic"); if (m) { const x = ST.audio[m.id] = ST.audio[m.id] || {}; x.mute = !x.mute; sendAudio(); renderMixer(); toast(x.mute ? "🎙 المايك مكتوم" : "🎙 المايك شغّال"); } }
+    else if (a.startsWith("rule:")) runRule(a.slice(5)); else if (a === "panic") panic(); else if (a === "prevScene") { if (LASTPROG && scene(LASTPROG)) goProgram(LASTPROG); } else if (a === "chatTop") chatWinSet({ top: !chatCfg().top }, true); else if (a === "chatClick") chatWinSet({ click: !chatCfg().click }, true);
     else if (a.startsWith("scene:")) { const id = a.slice(6); if (studio) { PV = id; pushStages(); renderAll(); } else goProgram(id); } else if (a.startsWith("sa_")) saHot(a); }
 
   /* ---------------- الانتقال من OBS (قراءة فقط) ---------------- */
@@ -749,10 +755,10 @@
   $("#rtabs").onclick = (e) => { const b = e.target.closest("[data-rt]"); if (!b) return; $$("#rtabs button").forEach((x) => x.classList.toggle("on", x === b)); $$(".rt").forEach((x) => x.hidden = x.id !== "rt_" + b.dataset.rt); if (b.dataset.rt === "chat") renderChat(); if (b.dataset.rt === "ai") renderAI(); };
   function renderChat() { const el = $("#rt_chat"); if (el.dataset.on) return; el.dataset.on = 1; const w = { id: "pv_chat", type: "uchat", x: 0, y: 0, w: 1, h: 1 };
     const url = (pop) => `${ovBase()}?layout=studio&only=pv_chat&cv=vertical&pw=${encodeURIComponent(b64({ ...w, fontScale: +(localStorage.getItem("b6s_chatfs") || 1) }))}${pop ? "&b6pop=1" : ""}`;
-    el.innerHTML = `<p class="muted small">شاتك أنت (يظهر لك فقط داخل البرنامج). لإظهار الشات للمشاهدين: ＋ ← «شات المشاهدين داخل البث».</p><div class="chatbar"><button class="btn sm" id="chatPop" title="فصل الشات في نافذة مستقلة تقدر تحركها وتكبرها">↗ نافذة مستقلة</button><label class="small">الحجم <input type="range" min=".6" max="2" step=".1" value="${localStorage.getItem("b6s_chatfs") || 1}" id="chatFs"></label><label class="small">الشفافية <input type="range" min=".3" max="1" step=".05" value="1" id="chatOp"></label></div><iframe class="chatfr" src="${url()}"></iframe>`;
+    el.innerHTML = `<p class="muted small">شاتك أنت (يظهر لك فقط داخل البرنامج). لإظهار الشات للمشاهدين: ＋ ← «شات المشاهدين داخل البث».</p><div class="chatbar"><button class="btn sm" id="chatPop" title="فصل الشات في نافذة مستقلة تقدر تحركها وتكبرها">↗ نافذة مستقلة</button><label class="small">الحجم <input type="range" min=".6" max="2" step=".1" value="${localStorage.getItem("b6s_chatfs") || 1}" id="chatFs"></label><label class="small">الشفافية <input type="range" min=".3" max="1" step=".05" value="1" id="chatOp"></label></div><div id="chatOpts" class="chatopts"></div><iframe class="chatfr" src="${chatUrl()}"></iframe>`;
     $("#chatOp").oninput = (e) => { $(".chatfr").style.opacity = e.target.value; };
-    $("#chatFs").onchange = (e) => { localStorage.setItem("b6s_chatfs", e.target.value); $(".chatfr").src = url(); };
-    $("#chatPop").onclick = () => { const wv = window.open(url(true), "b6chat", "width=420,height=720"); if (!wv) toast("تعذّر فتح النافذة"); }; }
+    $("#chatFs").onchange = (e) => { localStorage.setItem("b6s_chatfs", e.target.value); $(".chatfr").src = chatUrl(); };
+    $("#chatPop").onclick = () => openChatPop(); renderChatOpts(); }
 
   /* ---------------- بطوط الذكي: تشخيص حقيقي من بيانات الجهاز والبث ---------------- */
   function renderAI() { const out = [], s = STATS, push = (k, m) => out.push(`<div class="it ${k}">${m}</div>`);
@@ -1015,8 +1021,151 @@
     $("#mbox").onchange = (e) => { const k = e.target.dataset.sz; if (!k) return; SZ[k] = e.target.checked; szSave(); $("#pvSafe").classList.toggle("on", SZ.on); drawSel(); }; };
   $("#pvViewer").onclick = () => openViewer(); $("#pvSmart").onclick = () => smartLayout(); $("#pvSetup").onclick = () => openSetup(true);
   $("#pvSafe").classList.toggle("on", SZ.on);
+  /* ======================= V31 — SMART STREAMING ======================= */
+  /* ---- الخصوصية: إعدادات (تتزامن مع الحساب) + كلمات خاصة (على هذا الجهاز فقط، ما ترفع للخادم) ---- */
+  const PRV = () => { const p = ST.privacy = ST.privacy || {}; p.auto = p.auto || { on: false, phone: true, email: true, iban: true, cam: false, strength: 26, act: "blur" }; p.panic = p.panic || { hideCam: true, hideScreen: true, muteMic: false, show: "", scene: "", hide: [] }; return p; };
+  const pWords = () => { try { return JSON.parse(localStorage.getItem("b6s_pwords") || "[]"); } catch (e) { return []; } };
+  async function privSync() { if (!N || !N.privacy) return; const a = PRV().auto; await N.privacy({ auto: { ...a, words: pWords() } }).catch(() => null); }
+  let pHitT = 0; function onPrivacyHit(h) { const a = PRV().auto, now = Date.now(); if (now - pHitT < 8000) return; pHitT = now; const kinds = [...new Set(h.hits || [])].map((k) => ({ phone: "رقم جوال", email: "بريد", iban: "رقم حساب", word: "كلمة خاصة" })[k] || k).join("، ");
+    if (a.act === "hide" && h.src) { srcVis(h.src, "hide"); toast(`🛡 ظهر ${kinds} — أخفينا المصدر. رجّعه من قائمة المصادر أو بالاختصار`); }
+    else if (a.act === "scene" && a.scene && ST.scenes.some((s) => s.id === a.scene)) { goProgram(a.scene); toast(`🛡 ظهر ${kinds} — انتقلنا للمشهد الآمن`); }
+    else toast(`🛡 ظهر ${kinds} على الشاشة — تم تغبيشه تلقائياً`); }
+  /** إظهار/إخفاء مصدر في المشهد المعروض على البث (كل اللوحات) */
+  const SHOWT = {};
+  function srcVis(srcId, mode, ms) { const sc = ST.scenes.find((s) => s.id === ST.program); if (!sc) return false; let hit = false, now = null;
+    for (const k of ["h", "v"]) for (const it of sc.items[k] || []) if (it.src === srcId) { hit = true; if (now == null) now = mode === "toggle" ? !it.hidden : mode === "hide"; it.hidden = now; }
+    if (!hit) { const s = ST.sources[srcId]; toast(`«${s ? s.name : "المصدر"}» مو موجود في المشهد المعروض`); return false; }
+    clearTimeout(SHOWT[srcId]); if (ms && !now) SHOWT[srcId] = setTimeout(() => { srcVis(srcId, "hide"); }, ms);
+    touch(sc); renderSources(); return true; }
+  /* ---- زر الخصوصية السريع (Panic) ---- */
+  let PANIC = null; try { PANIC = JSON.parse(sessionStorage.getItem("b6s_panic") || "null"); } catch (e) {}
+  const CAMT = { camera: 1 }, SCRT = { display: 1, window: 1, game: 1 };
+  function panic(on) { on = on == null ? !PANIC : !!on; const P = PRV().panic, sc = ST.scenes.find((s) => s.id === ST.program);
+    if (on && !PANIC && sc) { const snap = { program: ST.program, hidden: {}, mic: {} };
+      for (const k of ["h", "v"]) for (const it of sc.items[k] || []) { const t = (ST.sources[it.src] || {}).type; snap.hidden[it.id] = !!it.hidden;
+        if ((P.hideCam && CAMT[t]) || (P.hideScreen && SCRT[t]) || (P.hide || []).includes(it.src)) it.hidden = true; if (P.show && it.src === P.show) it.hidden = false; }
+      if (P.muteMic) for (const m of Object.values(ST.sources).filter((s) => s.type === "mic")) { const x = ST.audio[m.id] = ST.audio[m.id] || {}; snap.mic[m.id] = !!x.mute; x.mute = true; }
+      PANIC = snap; touch(sc); if (P.muteMic) sendAudio(); if (P.scene && P.scene !== ST.program && ST.scenes.some((s) => s.id === P.scene)) goProgram(P.scene); }
+    else if (!on && PANIC) { const snap = PANIC; PANIC = null; if (snap.program !== ST.program && ST.scenes.some((s) => s.id === snap.program)) goProgram(snap.program);
+      for (const s of ST.scenes) for (const k of ["h", "v"]) for (const it of s.items[k] || []) if (it.id in snap.hidden) it.hidden = snap.hidden[it.id];
+      for (const [id, m] of Object.entries(snap.mic || {})) if (ST.audio[id]) ST.audio[id].mute = m; touch(ST.scenes.find((s) => s.id === ST.program)); sendAudio(); }
+    try { sessionStorage.setItem("b6s_panic", JSON.stringify(PANIC)); } catch (e) {} renderPanic(); renderSources(); renderMixer(); renderScenes(); return !!PANIC; }
+  function renderPanic() { let el = $("#panicPill"); if (!el) { el = document.createElement("button"); el.id = "panicPill"; el.className = "pill panic"; el.title = "اضغط لإلغاء وضع الخصوصية واستعادة المشهد"; el.onclick = () => panic(false); ($(".top-mid") || $(".top") || document.body).appendChild(el); }
+    el.hidden = !PANIC; el.textContent = "🛡 وضع الخصوصية مفعّل — اضغط للاستعادة"; document.body.classList.toggle("panic-on", !!PANIC); }
+  /* ---- اختصارات المصادر والإجراءات (أكثر من إجراء لنفس الزر، إظهار لمدة) — تضاف بجانب اختصاراتك الحالية ---- */
+  const RULE_ACTS = () => [["toggle", "إظهار/إخفاء مصدر", 1], ["show", "إظهار مصدر", 1], ["hide", "إخفاء مصدر", 1], ["showFor", "إظهار مصدر لمدة ثم إخفاؤه", 2], ["scene", "الانتقال لمشهد", 3], ["prevScene", "استعادة المشهد السابق"], ["panic", "وضع الخصوصية (تشغيل/إيقاف)"], ["muteMic", "كتم/تشغيل المايك"], ["chatTop", "الشات العائم فوق الألعاب (تشغيل/إيقاف)"], ["chatClick", "Click Through للشات العائم (تشغيل/إيقاف)"], ["sa_add1", "السابثون +1 دقيقة"], ["sa_add5", "السابثون +5 دقائق"], ["sa_sub1", "السابثون −1 دقيقة"], ["sa_pause", "إيقاف/استكمال السابثون"], ["sa_shield", "حماية الدقائق الأخيرة"], ["stream", "بدء/إيقاف البث"], ["record", "بدء/إيقاف التسجيل"]];
+  const rules = () => (ST.hkRules = Array.isArray(ST.hkRules) ? ST.hkRules : []);
+  function runRule(id) { const r = rules().find((x) => x.id === id); if (!r || r.on === false) return; for (const a of r.actions || []) runAct(a); }
+  function runAct(a) { const t = a.t;
+    if (t === "toggle" || t === "show" || t === "hide") srcVis(a.src, t);
+    else if (t === "showFor") srcVis(a.src, "show", Math.max(1, +a.sec || 5) * 1000);
+    else if (t === "scene") { if (ST.scenes.some((s) => s.id === a.scene)) goProgram(a.scene); }
+    else if (t === "prevScene") { if (LASTPROG && ST.scenes.some((s) => s.id === LASTPROG)) goProgram(LASTPROG); }
+    else if (t === "panic") panic();
+    else if (t === "chatTop") chatWinSet({ top: !chatCfg().top }, true);
+    else if (t === "chatClick") chatWinSet({ click: !chatCfg().click }, true);
+    else runHotkey({ act: t }); }
+  const accelOf = (ev) => { const key = ev.code.startsWith("Key") ? ev.code.slice(3) : ev.code.startsWith("Digit") ? ev.code.slice(5) : ev.code.startsWith("Numpad") ? "num" + ev.code.slice(6) : /^F\d+$/.test(ev.key) ? ev.key : ev.key.length === 1 ? ev.key.toUpperCase() : ev.key; return [ev.ctrlKey && "Control", ev.altKey && "Alt", ev.shiftKey && "Shift", key].filter(Boolean).join("+"); };
+  /** تعارض مع اختصار آخر في البرنامج (اختصاراتك الحالية أو السابثون أو قاعدة ثانية) */
+  function hkConflict(accel, selfId) { const A = String(accel).toLowerCase(); for (const [k, v] of Object.entries(ST.hotkeys || {})) if (k !== selfId && String(v).toLowerCase() === A) { const n = (HK_ACTS().find((x) => x[0] === k) || [k, k])[1]; return n; }
+    for (const r of rules()) if ("rule:" + r.id !== selfId && String(r.accel || "").toLowerCase() === A) return r.name || "اختصار آخر"; return null; }
+  function renderRules(B) { const R = rules(), srcs = Object.values(ST.sources).filter((s) => (SOURCE_TYPES[s.type] || {}).video || s.type === "plugin"), A = RULE_ACTS();
+    const srcSel = (a, i, j) => `<select class="inp" data-ra="${i}.${j}.src">${srcs.map((s) => `<option value="${s.id}" ${a.src === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select>`;
+    const scSel = (a, i, j) => `<select class="inp" data-ra="${i}.${j}.scene">${ST.scenes.map((s) => `<option value="${s.id}" ${a.scene === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select>`;
+    B.innerHTML = `<h4>⌨ اختصارات المصادر والإجراءات</h4><p class="muted small">زر واحد يقدر ينفذ أكثر من إجراء (مثلاً: إخفاء الكاميرا + إظهار صورة + كتم المايك). تشتغل والبرنامج مصغّر وأثناء اللعب. البرنامج يمنع تكرار نفس الزر مع اختصاراتك الثانية ويقولك لو برنامج ثاني حاجزه.</p>
+      ${R.map((r, i) => `<div class="dock rule" style="padding:10px;margin-bottom:8px"><div class="grid4"><div class="fld"><label>الاسم</label><input class="inp" data-r="${i}.name" value="${esc(r.name || "")}" placeholder="مثال: صورة الراعي"></div><div class="fld"><label>الزر</label><kbd class="hkk" data-rk="${i}">${esc(r.accel || "—")}</kbd></div><div class="fld"><label>الحالة</label><label class="small"><input type="checkbox" data-r="${i}.on" ${r.on !== false ? "checked" : ""}> مفعّل</label></div><div class="fld"><label>&nbsp;</label><button class="btn" data-rdel="${i}">حذف</button></div></div>
+        ${(r.actions || []).map((a, j) => { const d = A.find((x) => x[0] === a.t) || A[0]; return `<div class="grid4 ract"><div class="fld"><select class="inp" data-ra="${i}.${j}.t">${A.map(([k, n]) => `<option value="${k}" ${a.t === k ? "selected" : ""}>${n}</option>`).join("")}</select></div><div class="fld">${d[2] === 1 || d[2] === 2 ? srcSel(a, i, j) : d[2] === 3 ? scSel(a, i, j) : ""}</div><div class="fld">${d[2] === 2 ? `<input class="inp" type="number" min="1" max="3600" data-ra="${i}.${j}.sec" value="${a.sec || 5}" title="ثواني">` : ""}</div><div class="fld"><button class="ib sm" data-radel="${i}.${j}" title="حذف الإجراء">✕</button></div></div>`; }).join("")}
+        <button class="btn sm" data-radd="${i}">＋ إجراء</button></div>`).join("") || `<p class="muted small">ما فيه اختصارات مصادر — أضف واحد.</p>`}
+      <div class="grid2"><button class="btn pri" id="ruleAdd">＋ اختصار جديد</button><button class="btn" id="ruleEx">أمثلة جاهزة (بدون أزرار — تختارها أنت)</button></div>`;
+    const commit = () => { ST.u = Date.now(); touch(); regHotkeys(); };
+    B.onchange = (e) => { const d = e.target.dataset; if (d.r) { const [i, k] = d.r.split("."); R[+i][k] = k === "on" ? e.target.checked : e.target.value; commit(); return; }
+      if (d.ra) { const [i, j, k] = d.ra.split("."); const a = R[+i].actions[+j]; a[k] = k === "sec" ? +e.target.value : e.target.value; if (k === "t") { const def = A.find((x) => x[0] === a.t); if (def && (def[2] === 1 || def[2] === 2) && !a.src && srcs[0]) a.src = srcs[0].id; if (def && def[2] === 3 && !a.scene) a.scene = ST.scenes[0].id; } commit(); renderRules(B); } };
+    B.onclick = (e) => { const d = e.target.dataset;
+      if (e.target.id === "ruleAdd") { R.push({ id: uid("hk"), name: "", accel: "", on: true, actions: [{ t: "toggle", src: (srcs[0] || {}).id }] }); commit(); renderRules(B); }
+      if (e.target.id === "ruleEx") { const cam = srcs.find((s) => s.type === "camera"), mic = Object.values(ST.sources).some((s) => s.type === "mic"); const ex = [cam && { name: "الكاميرا", actions: [{ t: "toggle", src: cam.id }] }, { name: "وضع الخصوصية", actions: [{ t: "panic" }] }, mic && { name: "كتم المايك", actions: [{ t: "muteMic" }] }, { name: "استعادة المشهد السابق", actions: [{ t: "prevScene" }] }].filter(Boolean);
+        for (const x of ex) if (!R.some((r) => r.name === x.name)) R.push({ id: uid("hk"), accel: "", on: true, ...x }); commit(); renderRules(B); toast("أضفنا أمثلة بدون أزرار — اضغط خانة «الزر» لكل واحد واختر الزر اللي يناسبك"); }
+      if (d.rdel != null) { R.splice(+d.rdel, 1); commit(); renderRules(B); }
+      if (d.radd != null) { R[+d.radd].actions.push({ t: "toggle", src: (srcs[0] || {}).id }); commit(); renderRules(B); }
+      if (d.radel) { const [i, j] = d.radel.split("."); R[+i].actions.splice(+j, 1); commit(); renderRules(B); }
+      if (d.rk != null) { const r = R[+d.rk], k = e.target; k.classList.add("rec"); k.textContent = "اضغط الزر…";
+        const on = (ev) => { ev.preventDefault(); if (["Control", "Shift", "Alt", "Meta"].includes(ev.key)) return; document.removeEventListener("keydown", on, true);
+          if (ev.key === "Delete" || ev.key === "Backspace") r.accel = ""; else { const acc = accelOf(ev), c = hkConflict(acc, "rule:" + r.id); if (c) { toast(`الزر ${acc} مستخدم في «${c}» — اختر زر ثاني`); renderRules(B); return; } r.accel = acc; }
+          commit(); renderRules(B); }; document.addEventListener("keydown", on, true); } }; }
+  /* ---- الشات العائم: فوق الألعاب + Click Through + خيارات العرض ---- */
+  const chatCfg = () => { try { return { top: false, click: false, lockPos: false, lockSize: false, opacity: 1, display: "", max: 30, showAv: true, showLogo: true, mode: "all", ucPin: true, bg: true, ...JSON.parse(localStorage.getItem("b6s_chatw") || "{}") }; } catch (e) { return {}; } };
+  let CHATOPEN = false;
+  async function chatWinSet(patch, fromKey) { const c = { ...chatCfg(), ...patch }; localStorage.setItem("b6s_chatw", JSON.stringify(c));
+    if (!N || !N.chatWin) { if (fromKey || patch.top || patch.click) toast("التثبيت فوق الألعاب يحتاج آخر تحديث من برنامج B6O6 Studio"); renderChatOpts(); return c; }
+    if ((patch.top || patch.click) && !CHATOPEN) openChatPop();
+    const r = await N.chatWin({ top: c.top, click: c.click, lockPos: c.lockPos, lockSize: c.lockSize, opacity: c.opacity, display: c.display }).catch(() => null); if (r) CHATOPEN = r.open;
+    if (fromKey) toast(patch.click != null ? (c.click ? "🖱 Click Through شغّال — الماوس يعدّي للعبة" : "🖱 Click Through طافي — تقدر تحرك الشات") : c.top ? "📌 الشات فوق الألعاب" : "📌 ألغينا التثبيت"); renderChatOpts(); return c; }
+  function chatUrl(pop) { const c = chatCfg(), w = { id: "pv_chat", type: "uchat", x: 0, y: 0, w: 1, h: 1, fontScale: +(localStorage.getItem("b6s_chatfs") || 1), max: +c.max || 30, showAv: c.showAv !== false, showLogo: c.showLogo !== false, mode: c.mode || "all", ucPin: c.ucPin !== false, ...(c.bg === false ? { bgOpacity: 0 } : {}) };
+    return `${ovBase()}?layout=studio&only=pv_chat&cv=vertical&pw=${encodeURIComponent(b64(w))}${pop ? "&b6pop=1" : ""}`; }
+  function openChatPop() { const wv = window.open(chatUrl(true), "b6chat", "width=420,height=720"); if (!wv) toast("تعذّر فتح النافذة"); else CHATOPEN = true; }
+  async function renderChatOpts() { const el = $("#chatOpts"); if (!el) return; const c = chatCfg(), ds = N && N.displays ? await N.displays().catch(() => []) : [];
+    const cb = (k, n, t) => `<label class="small" title="${t || ""}"><input type="checkbox" data-cw="${k}" ${c[k] ? "checked" : ""}> ${n}</label>`, cbn = (k, n) => `<label class="small"><input type="checkbox" data-cv2="${k}" ${c[k] !== false ? "checked" : ""}> ${n}</label>`;
+    el.innerHTML = `<div class="cwrow">${cb("top", "📌 فوق كل النوافذ والألعاب", "يشتغل مع الألعاب بوضع Windowed و Borderless. وضع Exclusive Fullscreen في بعض الألعاب ما يسمح بأي نافذة فوقه")}${cb("click", "🖱 Click Through", "الماوس يعدّي للعبة من خلال الشات. رجّعه من هنا أو من اختصاره")}${cb("lockPos", "🔒 تثبيت المكان")}${cb("lockSize", "🔒 تثبيت الحجم")}</div>
+      <div class="cwrow"><label class="small">شفافية النافذة <input type="range" min=".2" max="1" step=".05" value="${c.opacity || 1}" data-cw="opacity"></label>${ds.length > 1 ? `<label class="small">الشاشة <select class="inp sm" data-cw="display"><option value="">الحالية</option>${ds.map((d) => `<option value="${d.id}" ${c.display === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></label>` : ""}</div>
+      <div class="cwrow"><label class="small">عدد الرسائل <input class="inp sm" type="number" min="3" max="100" value="${c.max || 30}" data-cv2="max" style="width:64px"></label>${cbn("showAv", "الصور")}${cbn("showLogo", "أسماء/شعارات المنصات")}${cbn("ucPin", "الرسائل المثبتة")}${cbn("bg", "خلفية الرسائل")}<label class="small"><input type="checkbox" data-cv2="mode" ${c.mode === "important" ? "checked" : ""}> الداعمين والمهم فقط</label></div>
+      <p class="muted small">${CHATOPEN ? "النافذة المستقلة مفتوحة." : "الخيارات 📌 و 🖱 تفتح النافذة المستقلة تلقائياً."} Exclusive Fullscreen في بعض الألعاب ما يسمح بنوافذ فوقه — استخدم Borderless.${N && !N.chatWin ? " ⚠ حدّث البرنامج لتفعيل التثبيت فوق الألعاب." : ""}</p>`;
+    el.onchange = (e) => { const d = e.target.dataset; if (d.cw) chatWinSet({ [d.cw]: e.target.type === "checkbox" ? e.target.checked : d.cw === "opacity" ? +e.target.value : e.target.value });
+      if (d.cv2) { const v = d.cv2 === "max" ? +e.target.value : d.cv2 === "mode" ? (e.target.checked ? "important" : "all") : e.target.checked; localStorage.setItem("b6s_chatw", JSON.stringify({ ...chatCfg(), [d.cv2]: v })); const f = $(".chatfr"); if (f) f.src = chatUrl(); if (CHATOPEN) toast("أعد فتح النافذة المستقلة لتطبيق خيارات العرض"); } }; }
+  /* ---- مساحة العمل: عرض الأعمدة بالسحب + مكان الشات + مساحات جاهزة (بدون فرض أي ترتيب على المستخدم الحالي) ---- */
+  const WSP = { gaming: { n: "🎮 Gaming", d: "معاينة كبيرة + شات واضح + تحكم سريع", s: 240, e: 380, chat: "tabs", rt: "chat" }, subathon: { n: "⏱ Subathon", d: "المؤقت والقوانين بجانب الشات", s: 250, e: 360, chat: "start", rt: "sa" }, podcast: { n: "🎙 Podcast", d: "الكاميرات والصوت والشات", s: 290, e: 320, chat: "start", rt: "sa" }, vertical: { n: "📱 Vertical", d: "معاينة طولية كبيرة مع الأدوات", s: 240, e: 340, chat: "tabs", rt: "chat", cv: "v" }, pro: { n: "⚙ Professional", d: "الترتيب الأصلي بكل الأدوات", s: 270, e: 300, chat: "tabs", rt: "sa" } };
+  const wsGet = () => { try { return JSON.parse(localStorage.getItem("b6s_ws") || "null"); } catch (e) { return null; } };
+  function wsApply(w, save) { const work = $(".work"); if (!work) return; if (!w) { work.style.gridTemplateColumns = ""; chatPlace("tabs"); localStorage.removeItem("b6s_ws"); return; }
+    if (w.s && w.e) work.style.gridTemplateColumns = `${w.s}px minmax(0,1fr) ${w.e}px`; chatPlace(w.chat || "tabs"); if (w.rt) { const b = $(`#rtabs [data-rt="${w.rt}"]`); if (b && !b.hidden) b.click(); }
+    if (w.cv && ST.canvases[w.cv] && ST.canvases[w.cv].on && CV !== w.cv) { CV = w.cv; SEL = null; renderAll(); } else if (w.cv === "v" && !ST.canvases.v.on) toast("فعّل البث الطولي من الإعدادات ← اللوحات");
+    if (save) localStorage.setItem("b6s_ws", JSON.stringify(w)); }
+  function chatPlace(where) { const rc = $("#rt_chat"), tb = $('#rtabs [data-rt="chat"]'); if (!rc || !tb) return; let dk = $("#dockChatX"); if (dk) { const g = dk.querySelector(".chatbody"); if (g && g.firstChild === rc) { rc.hidden = true; $("#rtabs").parentNode.appendChild(rc); } dk.remove(); }
+    tb.hidden = where !== "tabs"; if (where === "tabs") { if (tb.classList.contains("on")) rc.hidden = false; return; }
+    if (tb.classList.contains("on")) { const o = $('#rtabs [data-rt="sa"]'); if (o) o.click(); } if (where === "hidden") return;
+    dk = document.createElement("div"); dk.id = "dockChatX"; dk.className = "dock chatdock " + where; dk.innerHTML = `<div class="dh"><b>الشات</b><span class="acts"><button class="ib sm" id="chatBack" title="رجّع الشات لمكانه">↺</button></span></div><div class="chatbody"></div>`;
+    if (where === "start") $(".docks.start").appendChild(dk); else if (where === "below") $(".center").insertBefore(dk, $("#mixer")); else if (where === "end") $(".docks.end").appendChild(dk);
+    dk.querySelector(".chatbody").appendChild(rc); rc.hidden = false; renderChat(); $("#chatBack").onclick = () => { const w = { ...(wsGet() || { s: 0, e: 0 }), chat: "tabs" }; wsApply(w, true); }; }
+  function initResizers() { const work = $(".work"); if (!work || $(".colrz")) return; for (const side of ["start", "end"]) { const dk = $(".docks." + side); if (!dk) continue; const h = document.createElement("div"); h.className = "colrz " + side; h.title = "اسحب لتغيير العرض"; dk.appendChild(h);
+      h.onpointerdown = (e) => { e.preventDefault(); h.setPointerCapture(e.pointerId); const r = work.getBoundingClientRect(), cols = getComputedStyle(work).gridTemplateColumns.split(" ").map(parseFloat); let s = cols[0], en = cols[2];
+        h.onpointermove = (ev) => { const rtl = getComputedStyle(work).direction === "rtl"; if (side === "start") s = Math.max(180, Math.min(520, rtl ? r.right - ev.clientX - 8 : ev.clientX - r.left - 8)); else en = Math.max(220, Math.min(640, rtl ? ev.clientX - r.left - 8 : r.right - ev.clientX - 8)); work.style.gridTemplateColumns = `${Math.round(s)}px minmax(0,1fr) ${Math.round(en)}px`; };
+        h.onpointerup = () => { h.onpointermove = h.onpointerup = null; const w = { ...(wsGet() || { chat: "tabs" }), name: "custom", s: Math.round(s), e: Math.round(en) }; localStorage.setItem("b6s_ws", JSON.stringify(w)); }; }; } }
+  function openWorkspace() { const cur = wsGet() || {};
+    modal(`<div class="mh"><h3>🗔 ترتيب مساحة العمل</h3><button class="ib" data-close>✕</button></div><p class="muted small">الترتيب يُحفظ على هذا الجهاز تلقائياً. اسحب حواف الأعمدة لتغيير عرضها، وتقدر ترجع للترتيب الأصلي بأي وقت.</p>
+      <div class="types">${Object.entries(WSP).map(([k, w]) => `<button class="tcard ${cur.name === k ? "on" : ""}" data-ws="${k}"><b>${w.n}</b><small>${w.d}</small></button>`).join("")}<button class="tcard ${cur.name === "custom" ? "on" : ""}" data-ws="custom"><b>✎ Custom</b><small>${cur.name === "custom" ? "ترتيبك المحفوظ" : "رتّب على مزاجك — ينحفظ تلقائياً"}</small></button></div>
+      <h4>مكان الشات</h4><div class="grid4">${[["tabs", "تبويب (الأصلي)"], ["start", "عمود المشاهد"], ["below", "أسفل المعاينة"], ["hidden", "إخفاء"]].map(([k, n]) => `<button class="btn ${(cur.chat || "tabs") === k ? "pri" : ""}" data-chpos="${k}">${n}</button>`).join("")}</div>
+      <p class="muted small">تبي الشات بنافذة مستقلة أو على شاشة ثانية؟ من تبويب الشات ← «↗ نافذة مستقلة».</p><button class="btn" id="wsReset" style="margin-top:10px">↺ استعادة الترتيب الافتراضي</button>`);
+    $("#mbox").onclick = (e) => { const d = e.target.closest("[data-ws],[data-chpos]"); if (e.target.id === "wsReset") { wsApply(null); toast("رجعنا الترتيب الأصلي"); openWorkspace(); return; } if (!d) return;
+      if (d.dataset.ws) { const w = d.dataset.ws === "custom" ? { ...(wsGet() || {}), name: "custom" } : { ...WSP[d.dataset.ws], name: d.dataset.ws }; wsApply(w, true); toast("✓ " + (WSP[d.dataset.ws] ? WSP[d.dataset.ws].n : "Custom")); }
+      else { const w = { ...(wsGet() || {}), chat: d.dataset.chpos }; if (!w.name) w.name = "custom"; wsApply(w, true); } openWorkspace(); }; }
+  /* ---- مركز الخصوصية وحماية البث ---- */
+  async function renderPrivacy(B) { const P = PRV(), a = P.auto, pn = P.panic, srcs = Object.values(ST.sources).filter((s) => (SOURCE_TYPES[s.type] || {}).video), info = N && N.privacyInfo ? await N.privacyInfo().catch(() => null) : null;
+    const st = !N ? "يحتاج برنامج B6O6 Studio على الويندوز" : !N.privacy ? "⚠ حدّث البرنامج لتفعيل الاكتشاف التلقائي" : !info || info.state === "off" ? "متوقف" : info.state === "unsupported" ? "غير مدعوم في هذا النظام (ويندوز فقط)" : info.state === "ready" ? `شغّال محلياً · ${info.reads || 0} قراءة · آخر قراءة ${info.lastMs || "—"}ms${info.langs ? " · لغات: " + info.langs.join("، ") : ""}` : info.state === "starting" ? "يجهّز قارئ النصوص…" : "خطأ: " + esc(info.lastError || info.state);
+    const cb = (k, n, o) => `<label class="small"><input type="checkbox" data-pa="${k}" ${o[k] ? "checked" : ""}> ${n}</label>`, cbp = (k, n) => `<label class="small"><input type="checkbox" data-pp="${k}" ${pn[k] ? "checked" : ""}> ${n}</label>`;
+    B.innerHTML = `<h4>🛡 التغبيش التلقائي للمعلومات الشخصية</h4>
+      <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" data-pa="on" ${a.on ? "checked" : ""}> <b>تشغيل الاكتشاف التلقائي</b></label>
+      <p class="muted small">يقرأ النص الظاهر في التقاط الشاشة/النوافذ/الألعاب كل ~1.2 ثانية <b>على جهازك فقط</b> (قارئ النصوص المدمج في ويندوز) — ما تطلع أي صورة من جهازك. لما يلقى رقم جوال أو بريد أو رقم حساب أو كلمة من قائمتك الخاصة، يغبّش مكانه فقط. <b>تنبيه:</b> الاكتشاف يحتاج لحظة (حتى ~2 ثانية)، فهو طبقة حماية إضافية وما يغني عن إغلاق المحتوى الخاص قبل البث، ولا يضمن عدم الحظر.</p>
+      <div class="cwrow">${cb("phone", "أرقام الجوال", a)}${cb("email", "البريد الإلكتروني", a)}${cb("iban", "أرقام الحسابات (IBAN)", a)}${cb("cam", "قراءة الكاميرا أيضاً (مثلاً ورقة أمامك)", a)}</div>
+      <div class="grid3"><div class="fld"><label>قوة التغبيش</label><input class="inp" type="range" min="6" max="80" value="${a.strength || 26}" data-pa="strength"></div><div class="fld"><label>عند الاكتشاف</label><select class="inp" data-pa="act">${[["blur", "تغبيش المكان + تنبيه لك"], ["hide", "تغبيش + إخفاء المصدر"], ["scene", "تغبيش + الانتقال لمشهد آمن"]].map(([k, n]) => `<option value="${k}" ${a.act === k ? "selected" : ""}>${n}</option>`).join("")}</select></div><div class="fld"><label>المشهد الآمن</label><select class="inp" data-pa="scene"><option value="">—</option>${ST.scenes.map((s) => `<option value="${s.id}" ${a.scene === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div></div>
+      <div class="fld"><label>كلمات خاصة تتغبش تلقائياً (اسمك الحقيقي، الحي، العنوان…) — تنحفظ على هذا الجهاز فقط، ما ترفع لحسابك</label><textarea class="inp" id="pWords" rows="2" placeholder="كل كلمة بسطر أو بفاصلة">${esc(pWords().join("\n"))}</textarea></div>
+      <p class="small">الحالة: <b id="pState">${st}</b></p>
+      <h4>◍ تغبيش يدوي لمنطقة محددة</h4><p class="muted small">أضف «منطقة خصوصية» وحرّكها وكبّرها بالماوس فوق أي مكان (منطقة الإشعارات، جزء من اللعبة…). تختار تغبيش أو لون أو صورة، وقوة التغبيش من خصائصها.</p>
+      <div class="grid2"><button class="btn pri" id="pAddBlur">＋ منطقة تغبيش</button><button class="btn" id="pAddNotif">＋ تغبيش منطقة إشعارات ويندوز (أسفل اليمين)</button></div>
+      <h4>🚨 زر الخصوصية السريع</h4><p class="muted small">ضغطة وحدة (من هنا أو من اختصار) تنفذ اللي تختاره، والضغطة الثانية ترجّع المشهد مثل ما كان.</p>
+      <div class="cwrow">${cbp("hideCam", "إخفاء الكاميرا")}${cbp("hideScreen", "إخفاء التقاط الشاشة/النوافذ/الألعاب")}${cbp("muteMic", "كتم المايك")}</div>
+      <div class="grid3"><div class="fld"><label>إظهار صورة/مصدر</label><select class="inp" data-pp="show"><option value="">—</option>${srcs.map((s) => `<option value="${s.id}" ${pn.show === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div><div class="fld"><label>الانتقال لمشهد (استراحة)</label><select class="inp" data-pp="scene"><option value="">—</option>${ST.scenes.map((s) => `<option value="${s.id}" ${pn.scene === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div><div class="fld"><label>إخفاء مصادر إضافية</label><select class="inp" data-pp="hide" multiple size="3">${srcs.map((s) => `<option value="${s.id}" ${(pn.hide || []).includes(s.id) ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div></div>
+      <div class="grid2"><button class="btn ${PANIC ? "gold" : "pri"}" id="pPanic">${PANIC ? "↺ إلغاء وضع الخصوصية" : "🚨 تفعيل وضع الخصوصية الحين"}</button><button class="btn" id="pHk">⌨ ربطه باختصار</button></div>
+      <h4>📋 إرشادات البث الآمن</h4><p class="muted small">الحماية هنا لخصوصيتك وما تضمن عدم الحظر. المسؤول عن المحتوى هو صانع المحتوى، والحكم النهائي لسياسات كل منصة. لو ظهر محتوى مخالف أوقف عرضه فوراً.</p>`;
+    const save = () => { ST.u = Date.now(); touch(); privSync(); };
+    B.onchange = (e) => { const d = e.target.dataset; if (d.pa) { a[d.pa] = e.target.type === "checkbox" ? e.target.checked : d.pa === "strength" ? +e.target.value : e.target.value; save(); if (d.pa === "on") setTimeout(() => renderPrivacy(B), 1500); }
+      if (d.pp) { pn[d.pp] = e.target.type === "checkbox" ? e.target.checked : d.pp === "hide" ? [...e.target.selectedOptions].map((o) => o.value) : e.target.value; save(); }
+      if (e.target.id === "pWords") { localStorage.setItem("b6s_pwords", JSON.stringify(e.target.value.split(/[\n,،]/).map((x) => x.trim()).filter(Boolean).slice(0, 100))); privSync(); } };
+    B.onclick = (e) => { const id = e.target.id; const c = ST.canvases[CV];
+      if (id === "pAddBlur") { closeModal(); addSource("blur", "منطقة خصوصية", { mode: "blur", strength: 28, radius: 14 }, [Math.round(c.w * .3), Math.round(c.h * .2)]); toast("حرّكها فوق المكان اللي تبي تغبّشه"); }
+      if (id === "pAddNotif") { closeModal(); const w = Math.round(c.w * .22), h = Math.round(c.h * .2); addSource("blur", "تغبيش الإشعارات", { mode: "blur", strength: 32, radius: 12 }, [w, h]); const it = items().find((i) => i.id === SEL); if (it) { it.x = c.w - w - 10; it.y = c.h - h - 50; touch(scene()); renderAll(); } }
+      if (id === "pPanic") { panic(); renderPrivacy(B); } if (id === "pHk") { const R = rules(); if (!R.some((r) => (r.actions || []).some((x) => x.t === "panic"))) R.push({ id: uid("hk"), name: "وضع الخصوصية", accel: "", on: true, actions: [{ t: "panic" }] }); touch(); openSettings("hk"); toast("اضغط خانة «الزر» لاختصار وضع الخصوصية"); } }; }
+  $("#btnWs").onclick = () => openWorkspace(); $("#btnPanic").onclick = () => panic();
+  privSync(); renderPanic(); initResizers(); { const w0 = wsGet(); if (w0) setTimeout(() => wsApply(w0), 0); }
+  if (N) { N.on("privacy", onPrivacyHit); N.on("chatwin", (c) => { CHATOPEN = !!(c && c.open); renderChatOpts(); }); }
   window.B6Studio = { get state() { return ST; }, set state(v) { ST = normState(v); dirty = true; renderAll(); pushStages(); histMark(); }, addSource, openLib, openSettings, save, renderAll, selectScene, get sel() { return SEL; }, set sel(v) { SEL = v; renderAll(); }, get rev() { return REV; },
-    undo, redo, itemCmd, openSetup: () => openSetup(true), applyLayout: (id, o) => applyLayout(B6L.LAYOUTS.find((l) => l.id === id), o), smartLayout, openViewer, get proposal() { return PROPOSAL; }, zoneHit: (id) => { const it = items().find((i) => i.id === id); return it && zoneHit(it); }, SZ, runHealth: () => { openSettings("health"); setTimeout(() => $("#hcRun").click(), 50); }, restartSrc, setDemo, openQuality, openSync, addChat, dupItem, copyItem, pasteItem, openProps, get demo() { return DEMO; }, setPaused, openTests, runTest, get perf() { return perfEff(); }, set perfCfg(v) { PERF = { ...PERF, ...v }; savePerf(); renderCanvases(); syncPreviewCfg(); }, get bounds() { return BNDS; }, vis: (id) => { const it = items().find((i) => i.id === id); return it ? vis(it) : null; },
+    undo, redo, itemCmd, panic, get panicOn() { return !!PANIC; }, srcVis, runRule, openWorkspace, wsApply, chatCfg, renderPrivacy: () => openSettings("priv"), openSetup: () => openSetup(true), applyLayout: (id, o) => applyLayout(B6L.LAYOUTS.find((l) => l.id === id), o), smartLayout, openViewer, get proposal() { return PROPOSAL; }, zoneHit: (id) => { const it = items().find((i) => i.id === id); return it && zoneHit(it); }, SZ, runHealth: () => { openSettings("health"); setTimeout(() => $("#hcRun").click(), 50); }, restartSrc, setDemo, openQuality, openSync, addChat, dupItem, copyItem, pasteItem, openProps, get demo() { return DEMO; }, setPaused, openTests, runTest, get perf() { return perfEff(); }, set perfCfg(v) { PERF = { ...PERF, ...v }; savePerf(); renderCanvases(); syncPreviewCfg(); }, get bounds() { return BNDS; }, vis: (id) => { const it = items().find((i) => i.id === id); return it ? vis(it) : null; },
     get studio() { return studio; }, get drafts() { return DR; }, items: () => items(), get hist() { return { undo: HU.length, redo: HR.length }; },
     dragTick: (dx) => { const it = items().find((i) => i.id === SEL) || items()[items().length - 1]; if (!it) return; it.x += dx; if (perfEff().mode === "legacy") { const d = { state: clean(), overlayToken: SES && SES.overlayToken, program: ST.program }; for (const cv of cvOn()) stageSend(cv, "program", "state", d); } else liveXf(it); drawSel(); },
     probe, metrics: () => ({ uiFps: UIFPS, pv: PVSTAT, pg: PGSTAT, stats: STATS, live: LIVE, mode: perfEff().mode }) };
