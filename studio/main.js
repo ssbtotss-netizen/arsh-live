@@ -2,7 +2,7 @@
 // والبرنامج يضيف القدرات المحلية: التقاط الشاشة/النوافذ/الكاميرا/الصوت، تركيب المشهد خارج الشاشة (Offscreen)،
 // الترميز بـ NVENC/AMF/QuickSync/x264 والبث لعدة منصات والتسجيل، مراقبة الأداء، الاختصارات العامة، والتحديث الآمن.
 "use strict";
-const { app, BrowserWindow, ipcMain, desktopCapturer, session, protocol, net, dialog, shell, globalShortcut, Menu, powerSaveBlocker } = require("electron");
+const { app, BrowserWindow, ipcMain, desktopCapturer, session, protocol, net, dialog, shell, globalShortcut, Menu, powerSaveBlocker, screen } = require("electron");
 const path = require("path"), fs = require("fs"), os = require("os"), { spawn } = require("child_process"), { pathToFileURL } = require("url");
 const F = require("./ffargs.js");
 const { Timeline } = require("./avsync.js");
@@ -288,10 +288,12 @@ app.on("window-all-closed", () => app.quit());
 if (process.defaultApp) app.setAsDefaultProtocolClient("b6o6studio", process.execPath, [path.resolve(process.argv[1] || ".")]); else app.setAsDefaultProtocolClient("b6o6studio");
 
 async function colorPhase(js, sleep, step) { const C = require("./color.js"), R = {};
-  const chart = new BrowserWindow({ width: 960, height: 540, useContentSize: true, frame: false, resizable: false, show: true, alwaysOnTop: true, title: "B6O6 Color Chart", webPreferences: { backgroundThrottling: false } });
-  await chart.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(C.chartHtml())); chart.setTitle("B6O6 Color Chart"); await sleep(1500);
-  const ws = await desktopCapturer.getSources({ types: ["window"] }); const w = ws.find((x) => /B6O6 Color Chart/.test(x.name)); if (!w) return { error: "chart window not found", windows: ws.map((x) => x.name).slice(0, 10) };
-  await js(`(async () => { const S = B6Studio, st = S.state; st.sources.colsrc = { id: 'colsrc', type: 'window', name: 'لوحة الألوان', settings: { sourceId: ${JSON.stringify(w.id)}, fps: 30 } }; st.scenes.push({ id: 'sc_color', name: 'ألوان', items: { h: [{ id: 'colit', src: 'colsrc', x: 0, y: 0, w: 1920, h: 1080, fit: 'fill' }], v: [] } }); st.program = 'sc_color'; S.state = st; await S.save(); return true; })()`);
+  // لوحة الألوان في زاوية الشاشة (0,0) فوق كل شي، ونلتقط الشاشة الحقيقية ونقص منطقة اللوحة (نفس مسار «التقاط الشاشة» عند صانع المحتوى)
+  const chart = new BrowserWindow({ x: 0, y: 0, width: 960, height: 540, useContentSize: true, frame: false, resizable: false, show: true, focusable: false, skipTaskbar: true, title: "B6O6 Color Chart", webPreferences: { backgroundThrottling: false } });
+  chart.setAlwaysOnTop(true, "screen-saver"); chart.setPosition(0, 0); await chart.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(C.chartHtml())); await sleep(1500);
+  const D = screen.getPrimaryDisplay(), W = D.size.width, H = D.size.height, scr = (await desktopCapturer.getSources({ types: ["screen"] }))[0]; if (!scr) return { error: "no screen source" };
+  const crop = { l: 0, t: 0, r: Math.max(0, 1 - 960 / W), b: Math.max(0, 1 - 540 / H) }; const R0 = { screen: W + "x" + H + "@" + D.scaleFactor, crop };
+  await js(`(async () => { const S = B6Studio, st = S.state; st.sources.colsrc = { id: 'colsrc', type: 'display', name: 'لوحة الألوان', settings: { sourceId: ${JSON.stringify(scr.id)}, fps: 30 } }; st.scenes.push({ id: 'sc_color', name: 'ألوان', items: { h: [{ id: 'colit', src: 'colsrc', x: 0, y: 0, w: 1920, h: 1080, fit: 'fill', crop: ${JSON.stringify(crop)} }], v: [] } }); st.program = 'sc_color'; S.state = st; await S.save(); return true; })()`); Object.assign(R, R0);
   await sleep(5000);
   // 1) الإطار اللي يوصل لـFFmpeg بالضبط (بعد الالتقاط والدمج في المسرح، قبل الترميز)
   const img = frames.h; if (img) { const sz = img.getSize(); R.capture = C.measure(img.toBitmap(), sz.width, sz.height, 4, true); R.capture.size = sz; }
