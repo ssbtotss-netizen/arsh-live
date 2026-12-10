@@ -19,6 +19,7 @@
     bg: { ar: "خلفية متحركة", en: "Animated Background", video: 1, icon: "bg" },
     plugin: { ar: "إضافة بطوط ستريم", en: "B6O6 Plugin", video: 1, audio: 1, icon: "b6" },
     blur: { ar: "منطقة خصوصية (تغبيش)", en: "Privacy Blur", video: 1, icon: "blur" },
+    avatar: { ar: "شخصية تفاعلية", en: "Interactive Avatar", video: 1, icon: "avatar" },
   };
   const TRANSITIONS = { cut: "قطع", fade: "تلاشي", slide: "انزلاق", zoom: "تكبير", swipe: "مسح" };
   const BG_PRESETS = {

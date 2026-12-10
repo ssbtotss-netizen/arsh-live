@@ -233,6 +233,20 @@ let ocrDone = function (q, j) { const a = PCFG.auto || {}, r = PRIV.findPrivate(
 function pboxSend(src) { const boxes = PCFG.auto && PCFG.auto.on ? pmem.all(Date.now()) : {}, d = { boxes, src };
   for (const w of [...Object.values(stages), ...Object.values(previews)]) if (w && !w.isDestroyed()) try { w.webContents.send("b6", "pbox", d); } catch {} toUI("stage", { canvas: "h", role: "program", t: "pbox", d }); }
 
+/* ---------------- B6O6 AVATARS: مدخلات الكيبورد والماوس للشخصيات التفاعلية ----------------
+   خصوصية: ما نسجّل ولا نرسل أي حرف أو نص — فقط «عدد الضغطات» و«نوعها» (اتجاه WASD / مسافة) ومكان الماوس، ومحلياً داخل البرنامج فقط.
+   بدون حقن داخل الألعاب: خطّاف إدخال عام من ويندوز (uiohook) مثل برامج Push-to-talk، والماوس من موقع المؤشر في النظام. */
+let AVIN = { on: false, keys: 0, dir: null, space: 0, hook: null, poll: null, mode: "" };
+function avSend(d) { for (const w of [...Object.values(stages), ...Object.values(previews)]) if (w && !w.isDestroyed()) try { w.webContents.send("b6", "avin", d); } catch {} toUI("avin", d); }
+function avInput(on) { if (on === AVIN.on) return AVIN.mode; AVIN.on = on;
+  if (!on) { clearInterval(AVIN.poll); AVIN.poll = null; try { AVIN.hook && AVIN.hook.stop(); } catch {} AVIN.hook = null; return "off"; }
+  try { const { uIOhook, UiohookKey: K } = require("uiohook-napi"), DIR = { [K.W]: "w", [K.A]: "a", [K.S]: "s", [K.D]: "d" };
+    uIOhook.on("keydown", (e) => { AVIN.keys++; if (e.keycode === K.Space) AVIN.space = 1; if (DIR[e.keycode]) AVIN.dir = DIR[e.keycode]; });
+    uIOhook.on("keyup", (e) => { if (DIR[e.keycode] && AVIN.dir === DIR[e.keycode]) AVIN.dir = null; }); uIOhook.start(); AVIN.hook = uIOhook; AVIN.mode = "keyboard+mouse"; } catch (e) { AVIN.mode = "mouse"; }
+  let last = ""; AVIN.poll = setInterval(() => { let mx = 0, my = 0; try { const p = screen.getCursorScreenPoint(), D = screen.getDisplayNearestPoint(p).bounds; mx = ((p.x - D.x) / D.width - .5) * 2; my = ((p.y - D.y) / D.height - .5) * 2; } catch {}
+    const d = { keys: AVIN.keys, space: AVIN.space, dir: AVIN.dir, mx: Math.round(mx * 100) / 100, my: Math.round(my * 100) / 100 }; AVIN.keys = 0; AVIN.space = 0; const k = JSON.stringify(d); if (k === last && !d.keys) return; last = k; avSend(d); }, 40);
+  return AVIN.mode; }
+
 /* ---------------- V31: الشات العائم فوق الألعاب (Always On Top) + Click Through — إمكانيات ويندوز الرسمية فقط ---------------- */
 let chatWin = null, CW = {};
 function applyChatWin() { const w = chatWin; if (!w || w.isDestroyed()) return; const c = CW;
@@ -243,6 +257,7 @@ handle("studio:synctest", (o) => runSyncTest(o));
 handle("studio:privacy", (c) => { PCFG = c && typeof c === "object" ? c : {}; if (PCFG.auto && PCFG.auto.on) ocrStart(); else { ocrStop(); pmem.m = {}; pboxSend(); } return ocrInfo; });
 handle("studio:privacyInfo", () => ocrInfo);
 handle("studio:chatwin", (c) => { if (c && typeof c === "object") { CW = { ...CW, ...c }; applyChatWin(); } return { open: !!(chatWin && !chatWin.isDestroyed()), cfg: CW }; });
+handle("studio:avinput", (on) => avInput(!!on));
 handle("studio:displays", () => { try { const P = screen.getPrimaryDisplay().id; return screen.getAllDisplays().map((d, i) => ({ id: String(d.id), name: "شاشة " + (i + 1) + (d.id === P ? " (الرئيسية)" : "") + " — " + d.size.width + "×" + d.size.height })); } catch { return []; } });
 /* V31.1 فحص صحة البرنامج — قياسات حقيقية من الجهاز (المساحة، الوصول لخوادم البث، المرمّز، الإصدار) */
 handle("studio:health", async () => { const out = { version: app.getVersion(), os: os.release(), platform: process.platform, cores: os.cpus().length, ramFreeMB: Math.round(os.freemem() / 1048576), ramTotMB: Math.round(os.totalmem() / 1048576) };
@@ -315,7 +330,7 @@ app.whenReady().then(async () => {
   if (!SELFTEST) { setTimeout(() => updater("check"), 8000); setInterval(() => updater("check"), 3 * 3600e3); }
 });
 app.on("second-instance", () => { if (ui) { if (ui.isMinimized()) ui.restore(); ui.focus(); } });
-app.on("before-quit", () => { app.isQuitting = true; stopAll(); globalShortcut.unregisterAll(); ocrStop(); });
+app.on("before-quit", () => { app.isQuitting = true; stopAll(); globalShortcut.unregisterAll(); ocrStop(); avInput(false); });
 app.on("window-all-closed", () => app.quit());
 if (process.defaultApp) app.setAsDefaultProtocolClient("b6o6studio", process.execPath, [path.resolve(process.argv[1] || ".")]); else app.setAsDefaultProtocolClient("b6o6studio");
 

@@ -79,7 +79,7 @@
   const fileUrl = (s) => s.url || (s.path ? "b6o6file:///" + encodeURI(String(s.path).replace(/\\/g, "/")).replace(/^\/+/, "") : "");
 
   /* ---------------- عناصر المصادر ---------------- */
-  function sig(src) { const s = src.settings || {}; return src.type + "|" + JSON.stringify(src.type === "text" ? {} : { u: s.url, p: s.path, d: s.deviceId, i: s.sourceId, r: s.res, w: s.bw, h: s.bh, wid: s.wid, lid: s.lid, pw: s.pw, bg: s.preset, ck: !!(s.fx && s.fx.chroma && s.fx.chroma.on) }); }
+  function sig(src) { const s = src.settings || {}; return src.type + "|" + JSON.stringify(src.type === "text" ? {} : src.type === "avatar" ? s : { u: s.url, p: s.path, d: s.deviceId, i: s.sourceId, r: s.res, w: s.bw, h: s.bh, wid: s.wid, lid: s.lid, pw: s.pw, bg: s.preset, ck: !!(s.fx && s.fx.chroma && s.fx.chroma.on) }); }
   const VIS = { camera: 1, display: 1, window: 1, game: 1, image: 1, gif: 1, video: 1 };
   /* ---------------- مفتاح الكروما (الخلفية الخضراء) بكرت الشاشة WebGL ---------------- */
   function chromaCanvas(video) { const cv = document.createElement("canvas"); cv.className = "media"; const gl = cv.getContext("webgl", { premultipliedAlpha: true, alpha: true, preserveDrawingBuffer: true });
@@ -133,6 +133,7 @@
     else if (t === "text") { el = document.createElement("div"); el.className = "txt2"; el.appendChild(document.createElement("span")); }
     else if (t === "bg") { el = document.createElement("div"); el.className = "bgfx"; }
     else if (t === "blur") { el = document.createElement("div"); el.className = "pblur"; }
+    else if (t === "avatar" && window.B6A) { el = document.createElement("div"); el.className = "avwrap"; const st = src.settings || {}; el.innerHTML = B6A.svg(st); el.__av = B6A.animate(el.firstChild, { eco: !!st.eco, speed: st.speed, celebrate: st.celebrate !== false, force: OUTPUT }); AVS.add(el); }
     else if (t === "browser" || t === "plugin") {
       el = document.createElement("iframe"); el.className = "frame"; el.setAttribute("allow", "autoplay"); el.setAttribute("scrolling", "no");
       el.src = src.type === "plugin" ? pluginUrl(src) : s.url || "about:blank";
@@ -145,7 +146,7 @@
     if (el.tagName === "VIDEO" && s.fx && s.fx.chroma && s.fx.chroma.on) { const c = chromaCanvas(el); if (c) { $hidden.appendChild(el); c.__set(s.fx.chroma); return c; } }
     return el;
   }
-  const CAMF = {}; let MICLAT = null, PBOX = {};
+  const CAMF = {}, AVS = new Set(); let MICLAT = null, PBOX = {};
   // زمن الكاميرا الحقيقي (من وقت الالتقاط إلى العرض) والمايك — للمزامنة التلقائية في محرك البث فقط
   const med = (a) => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; };
   if (OUTPUT && AUDIO_HOST) setInterval(() => { let cam = null; for (const id in CAMF) { const c = CAMF[id]; if (c.lat && c.lat.length > 10 && (cam == null || c.type === "camera")) { cam = Math.round(med(c.lat)); if (c.type === "camera") break; } }
@@ -300,7 +301,10 @@
   function meters() { const out = {}; const buf = new Float32Array(1024);
     for (const [id, c] of chans) { c.an.getFloatTimeDomainData(buf); let pk = 0, s = 0; for (let k = 0; k < buf.length; k++) { const v = Math.abs(buf[k]); if (v > pk) pk = v; s += buf[k] * buf[k]; }
       out[id] = { rms: 20 * Math.log10(Math.sqrt(s / buf.length) + 1e-9), peak: 20 * Math.log10(pk + 1e-9) }; }
-    bridge.send("meters", out); }
+    bridge.send("meters", out); avMic(out); }
+  // الشخصيات: مستوى صوت المايك (محلياً في مسرح الصوت) + المدخلات والأحداث الواصلة من البرنامج
+  function avMic(M) { if (!AVS.size) return; let best = -100; for (const [id, m] of Object.entries(M)) { const s = S.sources[id]; if (s && s.type === "mic" && !(S.audio[id] || {}).mute) best = Math.max(best, m.rms); } avFeed({ mic: Math.max(0, Math.min(1, (best + 48) / 34)) }); }
+  function avFeed(e) { for (const el of AVS) { if (!el.isConnected) { if (el.__av) el.__av.stop(); AVS.delete(el); continue; } if (el.__av) el.__av.input(e); } }
 
   /* ---------------- أوامر البرنامج ---------------- */
   /* ---------------- تعديل سريع أثناء السحب (بدون إعادة بناء المشهد) ---------------- */
@@ -403,6 +407,8 @@
     for (const id in ocrBusy) if (ocrBusy[id] && Date.now() - ocrBusy[id] > 8000) ocrBusy[id] = 0; }
   if (OUTPUT && AUDIO_HOST) setInterval(ocrTick, 1200);
   bridge.on((t, d) => {
+    if (t === "avin") { if (!(AUDIO_HOST && OUTPUT && d && d.mic != null)) avFeed(d || {}); else avFeed({ ...d, mic: undefined }); return; }
+    if (t === "avev") { for (const el of AVS) if (el.__av) el.__av.event(d && d.kind); return; }
     if (t === "pbox") { PBOX = (d && d.boxes) || {}; if (d && d.src) ocrBusy[d.src] = 0; applyPbox(); return; }
     if (t === "state") { S = B6S.normState(d.state); S.overlayToken = d.overlayToken || S.overlayToken; if (program == null || !S.scenes.some((x) => x.id === program)) program = d.program || S.program; render(); }
     else if (t === "program") setProgram(d.id, d.transition);

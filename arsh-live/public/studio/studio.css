@@ -154,3 +154,6 @@ body.simple .pro{display:none!important}
 .colrz{position:absolute;top:0;bottom:0;width:6px;cursor:col-resize;z-index:20}.colrz:hover{background:rgba(255,209,102,.25)}.docks{position:relative}.docks.start .colrz{inset-inline-end:-6px}.docks.end .colrz{inset-inline-start:-6px}
 .chatdock .chatbody{display:flex;flex-direction:column;min-height:240px}.chatdock.below{resize:vertical;overflow:auto;height:280px}
 .hkk{display:inline-block;min-width:70px;padding:6px 10px;border:1px solid var(--ln2);border-radius:8px;cursor:pointer;text-align:center}.hkk.rec{border-color:#ffd166;color:#ffd166}.rulesbox{margin-top:14px}
+
+.avgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}.avgrid .b6av{width:100%;height:150px}.avprev{height:170px;display:flex;justify-content:center;background:repeating-conic-gradient(#1b2232 0 25%,#141a27 0 50%) 0 0/20px 20px;border-radius:10px;margin-bottom:8px}.avprev svg{height:100%}
+input.inp[type=color]{height:38px;padding:3px;cursor:pointer}

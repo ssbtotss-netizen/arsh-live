@@ -8,7 +8,7 @@
   "license": "UNLICENSED",
   "scripts": { "start": "electron .", "dist": "electron-builder --win nsis --x64 --publish never" },
   "devDependencies": { "electron": "^33.0.0", "electron-builder": "^25.1.8" },
-  "dependencies": { "electron-updater": "^6.3.9" },
+  "dependencies": { "electron-updater": "^6.3.9", "uiohook-napi": "^1.5.4" },
   "build": {
     "appId": "com.b6o6.studio",
     "productName": "B6O6 Studio",
