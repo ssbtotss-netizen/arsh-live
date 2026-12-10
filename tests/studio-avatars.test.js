@@ -26,5 +26,11 @@ const B = process.env.STUDIO_URL || 'http://127.0.0.1:8790', SH = process.env.SH
   ok((await fr()).fx > 10, 'celebrates on gift/donation (confetti)'); await shot('av-02-scene');
   // التخصيص
   await p.evaluate(() => { const S = B6Studio.state, src = Object.values(S.sources).find((x) => x.type === 'avatar').id; for (const sc of S.scenes) for (const L of Object.values(sc.items)) for (const it of L) if (it.src === src) return B6Studio.itemCmd('props', it.id); }); await p.waitForTimeout(500); ok(await p.locator('[data-ps="char"]').count() === 1 && await p.locator('[data-ps="hair"]').count() === 1 && await p.locator('[data-pc="eco"]').count() === 1, 'customization: character, mode, hair/clothes/eyes/keyboard colors, headset, economy'); await shot('av-03-props');
+  await p.evaluate(() => document.querySelector('[data-close]') && document.querySelector('[data-close]').click());
+  const r = await p.evaluate(async () => { const sc = await B6Studio.applyLayout('g_classic', { cvs: ['h'], avatar: 'robot' }); const S = B6Studio.state, srcs = sc.items.h.map((i) => S.sources[i.src]); return { av: srcs.some((x) => x.type === 'avatar' && x.settings.char === 'robot'), cam: srcs.some((x) => x.type === 'camera') }; });
+  ok(r.av && !r.cam, 'layout with an avatar instead of the camera (setup wizard option)');
+  await p.evaluate(() => { B6Studio.openSetup(); }); await p.waitForTimeout(400);
+  await p.click('[data-wz="next"]'); await p.waitForTimeout(200); await p.click('[data-ori="v"]'); await p.waitForTimeout(200); await p.click('[data-cat="gaming"]'); await p.waitForTimeout(200); await p.locator('.wzcard[data-lay]').first().click(); await p.waitForTimeout(400);
+  ok(await p.locator('[data-wzav]').count() === 11, 'wizard camera step offers 10 avatars as a camera alternative'); await p.click('[data-wzav="anime"]'); await p.waitForTimeout(300); ok(await p.locator('[data-wzav="anime"].on').count() === 1, 'avatar choice selectable in the wizard'); await shot('av-04-wizard');
   ok(!errs.length, 'no page errors ' + errs.join(' | '));
   console.log(`${okN} passed, ${badN} failed`); await b.close(); process.exit(badN ? 1 : 0); })();
