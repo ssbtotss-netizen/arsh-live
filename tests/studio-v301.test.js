@@ -60,7 +60,7 @@ const IMG = 'data:image/png;base64,' + fs.readFileSync(process.env.IMG || '/tmp/
   await hideM();
   // ===== المناطق الآمنة للطولي =====
   await p.evaluate(() => { const st = B6Studio.state; st.canvases.v.on = true; B6Studio.state = st; B6Studio.perfCfg = { safe: true }; }); await p.waitForTimeout(300); await p.click('[data-cvt="v"]'); await p.waitForTimeout(500);
-  ok(await p.locator('.edit[data-cv="v"] .safez').count() === 3, 'TikTok safe zones shown on the vertical preview (editor only, not in the stream)');
+  ok(await p.locator('.edit[data-cv="v"] .safez.red').count() >= 3, 'TikTok safe zones shown on the vertical preview (editor only, not in the stream)');
   ok(await p.evaluate(() => !document.querySelector('iframe.stagefr[data-cv="v"]').contentDocument.querySelector('.safez')), 'safe zones are not part of the stream output');
   // ===== فحص جودة البث =====
   await p.evaluate(() => B6Studio.openQuality()); await p.waitForTimeout(1300); const q = await p.locator('#qbody').innerText();

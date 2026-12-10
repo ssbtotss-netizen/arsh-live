@@ -37,7 +37,7 @@
       <div class="canvases" id="canvases"></div>
       <div class="bar">
         <div class="cvtabs" id="cvTabs"></div>
-        <div class="pvtools"><button class="btn sm" id="pvDemo">🧪 بيانات تجريبية</button><button class="btn sm" id="pvTest">⚡ اختبار الإضافات</button><button class="btn sm" id="pvPause" title="إيقاف المعاينة مؤقتاً">⏸</button></div>
+        <div class="pvtools"><button class="btn sm" id="pvDemo">🧪 بيانات تجريبية</button><button class="btn sm" id="pvTest">⚡ اختبار الإضافات</button><button class="btn sm" id="pvSetup" title="معالج الإعداد الذكي">✨ الإعداد الذكي</button><button class="btn sm" id="pvSafe" title="يوضح الأماكن اللي ممكن تغطيها واجهة المنصة عند المشاهد">🛡 إظهار حدود البث</button><button class="btn sm" id="pvSafeCfg" title="خيارات الحدود">⚙</button><button class="btn sm" id="pvViewer">📱 شاهد بثك مثل المشاهد</button><button class="btn sm" id="pvSmart">✨ رتّب بثي تلقائياً</button><button class="btn sm" id="pvPause" title="إيقاف المعاينة مؤقتاً">⏸</button></div>
         <div class="tr"><label data-i="transition">الانتقال</label><select id="trType"></select><input type="number" id="trMs" min="0" max="5000" step="50"><span>ms</span><button class="btn" id="btnTransition" hidden data-i="transitionNow">تطبيق على البث ⇢</button></div>
       </div>
       <div class="mixer" id="mixer"><div class="dh"><b data-i="mixer">مكسر الصوت</b><button class="btn sm" id="btnSync" title="مزامنة الصوت والصورة">⏱ مزامنة الصوت والصورة</button><span class="muted small" data-i="mixerHint">كل مصدر مستقل — الإضافة تُسمع مرة وحدة مهما تكررت</span></div><div class="chans" id="chans"></div></div>
@@ -61,6 +61,7 @@
 <div id="modal" class="modal" hidden><div class="mbox" id="mbox"></div></div>
 <div id="toast" class="toast"></div>
 <script src="core.js"></script>
+<script src="layouts.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

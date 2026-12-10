@@ -6,7 +6,8 @@ const B = process.env.STUDIO_URL || 'http://127.0.0.1:8790';
   const p = await b.newPage({ viewport: { width: 1600, height: 960 } }); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept(d.type() === 'prompt' ? 'مشهد السوالف' : undefined));
   await p.goto(B + '/studio/app.html'); await p.waitForSelector('#app:not([hidden])', { timeout: 8000 });
   ok(await p.locator('#subChip').innerText().then(t => /باقي 9 يوم/.test(t)), 'subscription shown from the server (days left)');
-  // أول تشغيل: نافذة المشاهد الجاهزة
+  // أول تشغيل: معالج الإعداد الذكي (V32.1) — نتخطاه ونفتح المشاهد الجاهزة (لسا متاحة)
+  await p.waitForSelector('.wzhello', { timeout: 4000 }); ok(await p.locator('.wzhello h2', { hasText: 'يا هلا والله' }).count() === 1, 'first run opens B6O6 Smart Setup'); await p.click('[data-wz="skip"]'); await p.waitForTimeout(300); await p.click('#readyScenes');
   await p.waitForSelector('[data-ready]', { timeout: 3000 }); ok(await p.locator('[data-ready]').count() === 10, 'first run offers 10 ready-made scenes');
   await p.click('[data-ready="subathon"]'); await p.waitForTimeout(1500);
   const st = await p.evaluate(() => B6Studio.state);
