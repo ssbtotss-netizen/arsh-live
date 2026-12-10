@@ -132,6 +132,7 @@
     else if (t === "video") { el = document.createElement("video"); el.className = "media"; el.crossOrigin = "anonymous"; el.loop = s.loop !== false; el.playsInline = true; el.muted = !AUDIO_HOST; el.src = fileUrl(s); }
     else if (t === "text") { el = document.createElement("div"); el.className = "txt2"; el.appendChild(document.createElement("span")); }
     else if (t === "bg") { el = document.createElement("div"); el.className = "bgfx"; }
+    else if (t === "blur") { el = document.createElement("div"); el.className = "pblur"; }
     else if (t === "browser" || t === "plugin") {
       el = document.createElement("iframe"); el.className = "frame"; el.setAttribute("allow", "autoplay"); el.setAttribute("scrolling", "no");
       el.src = src.type === "plugin" ? pluginUrl(src) : s.url || "about:blank";
@@ -144,7 +145,7 @@
     if (el.tagName === "VIDEO" && s.fx && s.fx.chroma && s.fx.chroma.on) { const c = chromaCanvas(el); if (c) { $hidden.appendChild(el); c.__set(s.fx.chroma); return c; } }
     return el;
   }
-  const CAMF = {}; let MICLAT = null;
+  const CAMF = {}; let MICLAT = null, PBOX = {};
   // زمن الكاميرا الحقيقي (من وقت الالتقاط إلى العرض) والمايك — للمزامنة التلقائية في محرك البث فقط
   const med = (a) => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; };
   if (OUTPUT && AUDIO_HOST) setInterval(() => { let cam = null; for (const id in CAMF) { const c = CAMF[id]; if (c.lat && c.lat.length > 10 && (cam == null || c.type === "camera")) { cam = Math.round(med(c.lat)); if (c.type === "camera") break; } }
@@ -161,6 +162,7 @@
     if (src.type === "text" && el.classList.contains("txt2")) textStyle(el, s);
     if (VIS[src.type]) { const fx = s.fx || {}; const f = []; if (fx.bright != null && +fx.bright !== 1) f.push(`brightness(${+fx.bright})`); if (fx.contrast != null && +fx.contrast !== 1) f.push(`contrast(${+fx.contrast})`); if (fx.sat != null && +fx.sat !== 1) f.push(`saturate(${+fx.sat})`); if (+fx.sharp > 0) f.push(`url(#b6sharp${Math.min(5, Math.round(+fx.sharp))})`);
       el.style.filter = f.join(" "); const mx = (src.type === "camera" && !!s.mirror) !== !!fx.flipH; el.style.transform = mx || fx.flipV ? `scale(${mx ? -1 : 1},${fx.flipV ? -1 : 1})` : ""; if (el.__set && fx.chroma) el.__set(fx.chroma); }
+    if (src.type === "blur") pblurStyle(el, s);
     if (src.type === "bg") { const P = B6S.BG_PRESETS[s.preset] || B6S.BG_PRESETS.aurora; el.style.backgroundImage = s.css || P.css; el.style.animationDuration = (s.speed || 12) + "s"; }
     if (src.type === "browser" || src.type === "plugin") { const bw = +s.bw || 800, bh = +s.bh || 600; el.style.width = bw + "px"; el.style.height = bh + "px"; el.dataset.bw = bw; el.dataset.bh = bh; }
   }
@@ -188,7 +190,7 @@
         if (rec.box.parentNode !== se) se.appendChild(rec.box); rec.box.style.zIndex = String(z + 1); rec.scene = sc.id;
         const el = rec.inner.firstChild; if (el) styleContent(el, src); layoutItem(rec.box, rec.inner, it, src); }); }
     for (const [id, rec] of itemEls) if (!live.has(id)) { rec.box.remove(); itemEls.delete(id); dropItemAudio(id); }
-    clearTimeout(render.gc); render.gc = setTimeout(gcStreams, 3000); if (DEAD.size) camFb();
+    clearTimeout(render.gc); render.gc = setTimeout(gcStreams, 3000); if (DEAD.size) camFb(); if (Object.keys(PBOX).length) applyPbox();
     for (const id of [...DEAD]) { const r = REC[id]; if (r && r.waitShow && visibleUse(id)) { r.waitShow = 0; scheduleRecover(id, true); } }
     for (const [id, e] of sceneEls) if (!S.scenes.some((x) => x.id === id)) { e.remove(); sceneEls.delete(id); }
     for (const [id, e] of sceneEls) if (!transitioning) e.style.display = id === program ? "" : "none";
@@ -379,7 +381,29 @@
     setInterval(() => { const cams = []; for (const id in CAMF) { if (!itemEls.has(id)) { delete CAMF[id]; continue; } cams.push({ id, type: CAMF[id].type, name: CAMF[id].name, fps: CAMF[id].n }); CAMF[id].fpsLast = CAMF[id].n; CAMF[id].n = 0; }
       bridge.send("perf", { fps: fr, lagMax: Math.round(lagMax), lagAvg: Math.round(lagSum / Math.max(1, lagN)), items: itemEls.size, cams }); fr = 0; lagMax = 0; lagSum = 0; lagN = 0; }, 1000); }
 
+  /* ---------------- V31 الخصوصية: منطقة تغبيش + تغبيش تلقائي للمعلومات الشخصية المكتشفة محلياً ---------------- */
+  function pblurStyle(el, s) { const k = Math.max(2, Math.min(120, +s.strength || 28)), m = s.mode || "blur";
+    el.style.backdropFilter = el.style.webkitBackdropFilter = m === "blur" ? `blur(${k}px) saturate(.9)` : "";
+    el.style.background = m === "solid" ? (s.color || "#0b0f19") : m === "image" && (s.path || s.url) ? `center/cover no-repeat url("${fileUrl(s)}")` : m === "blur" ? "rgba(10,14,25,.08)" : "";
+    el.style.borderRadius = (+s.radius || 0) + "px"; }
+  const pbCfg = () => (S.privacy && S.privacy.auto) || {};
+  function applyPbox() { for (const [id, rec] of itemEls) { const L = PBOX[rec.src] || [], f = findItem(id); let ov = rec.inner.querySelector(":scope > .pbov");
+      if (!L.length || !f) { if (ov) ov.remove(); continue; } if (!ov) { ov = document.createElement("div"); ov.className = "pbov"; rec.inner.appendChild(ov); }
+      const it = f.L[f.i], el = rec.inner.firstChild, iw = parseFloat(rec.inner.style.width) || it.w, ih = parseFloat(rec.inner.style.height) || it.h, nw = (el && el.videoWidth) || iw, nh = (el && el.videoHeight) || ih;
+      const r = it.fit === "contain" || it.fit === "cover" ? B6S.fitRect(nw, nh, iw, ih, it.fit) : { x: 0, y: 0, w: iw, h: ih }, k = Math.max(6, Math.min(80, +pbCfg().strength || 26));
+      ov.style.cssText = `position:absolute;left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px;pointer-events:none;z-index:5`;
+      ov.innerHTML = L.map((b) => `<i style="position:absolute;left:${(b.x * 100).toFixed(3)}%;top:${(b.y * 100).toFixed(3)}%;width:${(b.w * 100).toFixed(3)}%;height:${(b.h * 100).toFixed(3)}%;border-radius:6px;backdrop-filter:blur(${k}px);-webkit-backdrop-filter:blur(${k}px);background:rgba(8,12,22,.35)"></i>`).join(""); } }
+  // قراءة النص من إطار المصدر تتم محلياً في البرنامج (Windows OCR) — ما تطلع أي صورة من الجهاز
+  const ocrBusy = {}, OCR_TYPES = { display: 1, window: 1, game: 1, camera: 1 };
+  function ocrTick() { const c = pbCfg(); if (!c.on) { if (Object.keys(PBOX).length) { PBOX = {}; applyPbox(); } return; }
+    const done = new Set(); for (const [, rec] of itemEls) { const src = S.sources[rec.src]; if (!src || !OCR_TYPES[src.type] || done.has(src.id) || ocrBusy[src.id]) continue; if (src.type === "camera" && !c.cam) continue; if (rec.box.style.display === "none") continue;
+      const v = rec.inner.firstChild; if (!v || v.tagName !== "VIDEO" || !v.videoWidth) continue; done.add(src.id);
+      const k = Math.min(1, 1920 / v.videoWidth), cw = Math.round(v.videoWidth * k), ch = Math.round(v.videoHeight * k), cv = document.createElement("canvas"); cv.width = cw; cv.height = ch; cv.getContext("2d").drawImage(v, 0, 0, cw, ch);
+      ocrBusy[src.id] = Date.now(); cv.toBlob((b) => { if (!b) { ocrBusy[src.id] = 0; return; } b.arrayBuffer().then((ab) => bridge.send("ocr", { src: src.id, w: cw, h: ch, png: new Uint8Array(ab) })); }, "image/png"); }
+    for (const id in ocrBusy) if (ocrBusy[id] && Date.now() - ocrBusy[id] > 8000) ocrBusy[id] = 0; }
+  if (OUTPUT && AUDIO_HOST) setInterval(ocrTick, 1200);
   bridge.on((t, d) => {
+    if (t === "pbox") { PBOX = (d && d.boxes) || {}; if (d && d.src) ocrBusy[d.src] = 0; applyPbox(); return; }
     if (t === "state") { S = B6S.normState(d.state); S.overlayToken = d.overlayToken || S.overlayToken; if (program == null || !S.scenes.some((x) => x.id === program)) program = d.program || S.program; render(); }
     else if (t === "program") setProgram(d.id, d.transition);
     else if (t === "audio") { S.audio = d; for (const id of Object.keys(d)) applyChan(id); applyMaster(); }

@@ -5,6 +5,7 @@
 const { app, BrowserWindow, ipcMain, desktopCapturer, session, protocol, net, dialog, shell, globalShortcut, Menu, powerSaveBlocker, screen } = require("electron");
 const path = require("path"), fs = require("fs"), os = require("os"), { spawn } = require("child_process"), { pathToFileURL } = require("url");
 const F = require("./ffargs.js");
+const PRIV = require("./privacy.js");
 const { Timeline } = require("./avsync.js");
 const cfg = require("./config.json");
 // B6O6_URL يُستخدم فقط في الفحص الذاتي (B6O6_SELFTEST) لتشغيل البرنامج على خادم اختبار محلي
@@ -42,6 +43,7 @@ function createUI() {
   ui.webContents.setWindowOpenHandler(({ url }) => { if (sameOrigin(url) && /[?&]b6pop=1/.test(url)) return { action: "allow", overrideBrowserWindowOptions: { width: 420, height: 720, minWidth: 260, minHeight: 300, autoHideMenuBar: true, backgroundColor: "#070b14", title: "شات بطوط ستوديو", webPreferences: { partition: PART, contextIsolation: true, sandbox: true } } };
     shell.openExternal(url); return { action: "deny" }; });
   ui.webContents.on("will-navigate", (e, u) => { if (!sameOrigin(u)) { e.preventDefault(); shell.openExternal(u); } });
+  ui.webContents.on("did-create-window", (w, d) => { if (!/[?&]b6pop=1/.test((d && d.url) || "")) return; chatWin = w; applyChatWin(); w.on("closed", () => { if (chatWin === w) chatWin = null; toUI("chatwin", { open: false }); }); toUI("chatwin", { open: true }); });
   ui.on("close", (e) => { if ((live.streaming || live.recording) && !app.isQuitting) { const r = dialog.showMessageBoxSync(ui, { type: "warning", buttons: ["إيقاف البث والخروج", "رجوع"], defaultId: 1, cancelId: 1, message: "البث أو التسجيل شغّال الحين", detail: "الخروج يوقف البث والتسجيل." }); if (r !== 0) { e.preventDefault(); return; } stopAll(); } });
   ui.on("closed", () => { ui = null; for (const k of Object.keys(stages)) closeStage(k); for (const k of Object.keys(previews)) closePreview(k); app.quit(); });
 }
@@ -211,8 +213,37 @@ const normP = (p) => path.resolve(String(p || "")).replace(/\\/g, "/").toLowerCa
 function serveLocal(req) { let p = decodeURIComponent(req.url.replace(/^b6o6file:\/+/, "")); p = /^[a-zA-Z]:/.test(p) ? p : "/" + p; const n = normP(p);
   if (!MEDIA_EXT.test(n) || !ALLOWED.has(n)) return new Response("forbidden", { status: 403 }); return net.fetch(pathToFileURL(p).toString()); }
 function guardIpc(e) { const u = e.senderFrame && e.senderFrame.url || ""; return sameOrigin(u); }
+/* ---------------- V31: الخصوصية — قراءة نص الشاشة محلياً (Windows OCR) وتغبيش أرقام الجوال والمعلومات الشخصية ----------------
+   الصورة تنكتب ملف مؤقت على نفس الجهاز وتنقرأ بقارئ ويندوز المدمج وتنحذف فوراً. ما يطلع شي من الجهاز. */
+let PCFG = {}, ocrP = null, ocrQ = [], ocrInfo = { state: "off" }; const pmem = new PRIV.BoxMemory(4000), ocrDir = path.join(os.tmpdir(), "b6o6-ocr");
+function ocrStart() { if (ocrP) return; if (process.platform !== "win32") { ocrInfo = { state: "unsupported" }; return; }
+  try { fs.mkdirSync(ocrDir, { recursive: true }); const ps1 = path.join(ocrDir, "ocr.ps1"); fs.writeFileSync(ps1, "\ufeff" + PRIV.OCR_PS, "utf8");
+    ocrP = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", ps1], { windowsHide: true }); ocrInfo = { state: "starting" }; let buf = "";
+    ocrP.stdout.on("data", (c) => { buf += c.toString("utf8"); let i; while ((i = buf.indexOf("\n")) >= 0) { const ln = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!ln) continue; let j; try { j = JSON.parse(ln.replace(/^\ufeff/, "")); } catch { continue; }
+      if (j.ready) { ocrInfo = { state: "ready", langs: j.langs || [] }; continue; } const q = ocrQ.shift(); if (!q) continue; try { fs.unlinkSync(q.file); } catch {} if (j.error) { ocrInfo.lastError = j.error; pboxSend(q.src); continue; } ocrDone(q, j); } });
+    ocrP.stderr.on("data", (c) => { ocrInfo.lastError = String(c).slice(0, 300); }); ocrP.on("exit", () => { ocrP = null; ocrQ.forEach((q) => { try { fs.unlinkSync(q.file); } catch {} }); ocrQ = []; if (ocrInfo.state !== "unsupported") ocrInfo = { state: "stopped", lastError: ocrInfo.lastError }; });
+  } catch (e) { ocrInfo = { state: "error", lastError: String(e.message || e) }; ocrP = null; } }
+function ocrStop() { if (ocrP) try { ocrP.kill(); } catch {} ocrP = null; }
+function ocrFrame(d) { if (!d || !d.png || !(PCFG.auto && PCFG.auto.on)) return pboxSend(d && d.src); ocrStart(); if (!ocrP || ocrQ.length > 2) return pboxSend(d.src);
+  const file = path.join(ocrDir, "f" + Date.now() + "-" + Math.random().toString(36).slice(2, 7) + ".png"); try { fs.writeFileSync(file, Buffer.from(d.png)); } catch { return pboxSend(d.src); }
+  ocrQ.push({ file, src: d.src, at: Date.now() }); ocrP.stdin.write(file + "\n"); }
+function ocrDone(q, j) { const a = PCFG.auto || {}, r = PRIV.findPrivate(j, { phone: a.phone !== false, email: a.email !== false, iban: a.iban !== false, words: a.words || [] });
+  ocrInfo.lastMs = Date.now() - q.at; ocrInfo.reads = (ocrInfo.reads || 0) + 1; if (r.boxes.length) { ocrInfo.found = (ocrInfo.found || 0) + r.boxes.length; toUI("privacy", { hits: r.hits.map((h) => h.kind), src: q.src }); }
+  pmem.update(q.src, r.boxes, Date.now()); pboxSend(q.src); }
+function pboxSend(src) { const boxes = PCFG.auto && PCFG.auto.on ? pmem.all(Date.now()) : {}, d = { boxes, src };
+  for (const w of [...Object.values(stages), ...Object.values(previews)]) if (w && !w.isDestroyed()) try { w.webContents.send("b6", "pbox", d); } catch {} toUI("stage", { canvas: "h", role: "program", t: "pbox", d }); }
+
+/* ---------------- V31: الشات العائم فوق الألعاب (Always On Top) + Click Through — إمكانيات ويندوز الرسمية فقط ---------------- */
+let chatWin = null, CW = {};
+function applyChatWin() { const w = chatWin; if (!w || w.isDestroyed()) return; const c = CW;
+  try { w.setAlwaysOnTop(!!c.top, "screen-saver"); w.setVisibleOnAllWorkspaces(!!c.top, { visibleOnFullScreen: true }); w.setIgnoreMouseEvents(!!c.click, { forward: true }); w.setOpacity(Math.max(.2, Math.min(1, +c.opacity || 1))); w.setMovable(!c.lockPos && !c.click); w.setResizable(!c.lockSize && !c.click); w.setFocusable(!c.click); w.setSkipTaskbar(!!c.click);
+    if (c.display != null && c.display !== "") { const D = screen.getAllDisplays().find((x) => String(x.id) === String(c.display)); if (D) { const b = w.getBounds(), wa = D.workArea; if (b.x < wa.x || b.y < wa.y || b.x >= wa.x + wa.width || b.y >= wa.y + wa.height) w.setBounds({ x: wa.x + wa.width - b.width - 24, y: wa.y + 80, width: b.width, height: b.height }); } } } catch {} }
 const handle = (ch, fn) => ipcMain.handle(ch, async (e, ...a) => { if (!guardIpc(e)) throw new Error("denied"); return fn(...a); });
 handle("studio:synctest", (o) => runSyncTest(o));
+handle("studio:privacy", (c) => { PCFG = c && typeof c === "object" ? c : {}; if (PCFG.auto && PCFG.auto.on) ocrStart(); else { ocrStop(); pmem.m = {}; pboxSend(); } return ocrInfo; });
+handle("studio:privacyInfo", () => ocrInfo);
+handle("studio:chatwin", (c) => { if (c && typeof c === "object") { CW = { ...CW, ...c }; applyChatWin(); } return { open: !!(chatWin && !chatWin.isDestroyed()), cfg: CW }; });
+handle("studio:displays", () => { try { const P = screen.getPrimaryDisplay().id; return screen.getAllDisplays().map((d, i) => ({ id: String(d.id), name: "شاشة " + (i + 1) + (d.id === P ? " (الرئيسية)" : "") + " — " + d.size.width + "×" + d.size.height })); } catch { return []; } });
 /* V31.1 فحص صحة البرنامج — قياسات حقيقية من الجهاز (المساحة، الوصول لخوادم البث، المرمّز، الإصدار) */
 handle("studio:health", async () => { const out = { version: app.getVersion(), os: os.release(), platform: process.platform, cores: os.cpus().length, ramFreeMB: Math.round(os.freemem() / 1048576), ramTotMB: Math.round(os.totalmem() / 1048576) };
   const r = ST.rec || {}, dir = r.dir || path.join(app.getPath("videos"), "B6O6 Studio"); try { fs.mkdirSync(dir, { recursive: true }); const st = fs.statfsSync(dir); out.disk = { dir, freeGB: +(st.bavail * st.bsize / 1073741824).toFixed(1), totGB: +(st.blocks * st.bsize / 1073741824).toFixed(1) }; } catch (e) { out.disk = { dir, error: String(e.message || e) }; }
@@ -249,6 +280,7 @@ ipcMain.on("stage:msg", (e, cv, role, t, d) => {
   if (t === "pcm") { const b = Buffer.from(d), now = performance.now(); for (const p of live.procs) { if (p.legacy) { if (p.audio && p.audio.writable && !p.audio.writableNeedDrain) p.audio.write(b); } else if (p.tl) p.tl.pushPCM(b, now); } return; }
   if (t === "lat" && role === "program") { LAT = { cam: d && d.cam != null ? +d.cam : null, mic: d && d.mic != null ? +d.mic : null, at: Date.now() }; applySync(); }
   if (t === "synctest-done" && SYNCT) SYNCT.shown = d;
+  if (t === "ocr") { if (role === "program") ocrFrame(d); return; }
   toUI("stage", { canvas: cv, role, t, d }); });
 
 /* ---------------- التحديث التلقائي الآمن ---------------- */
@@ -283,7 +315,7 @@ app.whenReady().then(async () => {
   if (!SELFTEST) { setTimeout(() => updater("check"), 8000); setInterval(() => updater("check"), 3 * 3600e3); }
 });
 app.on("second-instance", () => { if (ui) { if (ui.isMinimized()) ui.restore(); ui.focus(); } });
-app.on("before-quit", () => { app.isQuitting = true; stopAll(); globalShortcut.unregisterAll(); });
+app.on("before-quit", () => { app.isQuitting = true; stopAll(); globalShortcut.unregisterAll(); ocrStop(); });
 app.on("window-all-closed", () => app.quit());
 if (process.defaultApp) app.setAsDefaultProtocolClient("b6o6studio", process.execPath, [path.resolve(process.argv[1] || ".")]); else app.setAsDefaultProtocolClient("b6o6studio");
 

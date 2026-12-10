@@ -13,7 +13,7 @@
     "appId": "com.b6o6.studio",
     "productName": "B6O6 Studio",
     "artifactName": "B6O6-Studio-Setup.${ext}",
-    "files": ["main.js", "preload.js", "preload-stage.js", "ffargs.js", "avsync.js", "color.js", "config.json", "icon.png", "LICENSES.txt"],
+    "files": ["main.js", "preload.js", "preload-stage.js", "ffargs.js", "avsync.js", "color.js", "privacy.js", "config.json", "icon.png", "LICENSES.txt"],
     "extraResources": [{ "from": "ffmpeg", "to": "ffmpeg", "filter": ["**/*"] }],
     "protocols": [{ "name": "B6O6 Studio", "schemes": ["b6o6studio"] }],
     "win": { "target": "nsis", "icon": "icon.png" },
