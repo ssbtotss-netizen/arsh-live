@@ -296,7 +296,8 @@ async function colorPhase(js, sleep, step) { const C = require("./color.js"), R 
   await js(`(async () => { const S = B6Studio, st = S.state; st.sources.colsrc = { id: 'colsrc', type: 'display', name: 'لوحة الألوان', settings: { sourceId: ${JSON.stringify(scr.id)}, fps: 30 } }; st.scenes.push({ id: 'sc_color', name: 'ألوان', items: { h: [{ id: 'colit', src: 'colsrc', x: 0, y: 0, w: 1920, h: 1080, fit: 'fill', crop: ${JSON.stringify(crop)} }], v: [] } }); st.program = 'sc_color'; S.state = st; await S.save(); return true; })()`); Object.assign(R, R0);
   await sleep(5000);
   // 1) الإطار اللي يوصل لـFFmpeg بالضبط (بعد الالتقاط والدمج في المسرح، قبل الترميز)
-  const img = frames.h; if (img) { const sz = img.getSize(); R.capture = C.measure(img.toBitmap(), sz.width, sz.height, 4, true); R.capture.size = sz; }
+  const img = frames.h; if (img) { const sz = img.getSize(); R.capture = C.measure(img.toBitmap(), sz.width, sz.height, 4, true); R.capture.size = sz; try { fs.writeFileSync(path.join(SELFTEST, "color-1-engine-input.png"), img.toPNG()); } catch {} }
+  try { const t = (await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: W, height: H } }))[0]; if (t) fs.writeFileSync(path.join(SELFTEST, "color-0-screen.png"), t.thumbnail.toPNG()); } catch {}
   // 2) تسجيلين متوازيين 5 ثواني: المحرك الجديد (Rec.709 موسوم) والقديم (BT.601 بدون وسم)
   const enc = F.pickEncoder("auto", encoders), files = { newEngine: path.join(SELFTEST, "color-new.mkv"), legacy: path.join(SELFTEST, "color-legacy.mkv") }, ps = [];
   for (const [k, f] of Object.entries(files)) ps.push([k, f, spawnGroup("h", { enc, bitrate: 8000, fps: 30, color: k === "legacy" ? "legacy601" : "", targets: [{ file: f, fileFmt: "matroska" }] }, "color")]);
@@ -306,8 +307,9 @@ async function colorPhase(js, sleep, step) { const C = require("./color.js"), R 
   // 3) فك الترميز مثل مشغّل حقيقي: يحترم وسم المصفوفة، ولو ما فيه وسم يفترض BT.709 لفيديو HD (سلوك المتصفحات والمشغلات)
   for (const [k, f] of Object.entries(files)) { const info = await new Promise((r) => { let e = ""; const p = spawn(ffmpegPath(), ["-hide_banner", "-i", f], { windowsHide: true }); p.stderr.on("data", (c) => e += c); p.on("close", () => r(e)); });
     const m = /Video: [^\n]*?(?:yuv|nv)\w*\(([^)]*)\)/.exec(info), tags = m ? m[1] : "", mat = /bt470bg|smpte170m|bt601/.test(tags) ? "bt601" : "bt709";
-    const raw = await new Promise((r) => { const ch = []; const p = spawn(ffmpegPath(), ["-hide_banner", "-loglevel", "error", "-ss", "3", "-i", f, "-frames:v", "1", "-vf", `scale=in_color_matrix=${mat}:in_range=tv:out_range=pc,format=rgb24`, "-f", "rawvideo", "-"], { windowsHide: true }); p.stdout.on("data", (c) => ch.push(c)); p.on("close", () => r(Buffer.concat(ch))); });
-    if (raw.length >= 1920 * 1080 * 3) { R[k] = C.measure(raw, 1920, 1080, 3, false); R[k].tags = tags; R[k].decodeMatrix = mat; } else R[k] = { error: "decode " + raw.length, tags }; }
+    spawn(ffmpegPath(), ["-hide_banner", "-loglevel", "error", "-y", "-ss", "2", "-i", f, "-frames:v", "1", "-vf", `scale=in_color_matrix=${mat}:in_range=tv:out_range=pc`, path.join(SELFTEST, `color-2-${k}.png`)], { windowsHide: true });
+    let derr = ""; const raw = await new Promise((r) => { const ch = []; const p = spawn(ffmpegPath(), ["-hide_banner", "-loglevel", "error", "-ss", "2", "-i", f, "-frames:v", "1", "-vf", `scale=in_color_matrix=${mat}:in_range=tv:out_range=pc,format=rgb24`, "-f", "rawvideo", "-"], { windowsHide: true }); p.stdout.on("data", (c) => ch.push(c)); p.stderr.on("data", (c) => derr += c); p.on("close", () => r(Buffer.concat(ch))); });
+    if (raw.length >= 1920 * 1080 * 3) { R[k] = C.measure(raw, 1920, 1080, 3, false); R[k].tags = tags; R[k].decodeMatrix = mat; } else R[k] = { error: "decode " + raw.length, tags, derr: derr.slice(0, 400), info: info.slice(-600) }; }
   chart.destroy(); return R; }
 /* ---------------- الفحص الذاتي على ويندوز (CI فقط: B6O6_SELFTEST=مجلد النتائج) ----------------
    يشغّل البرنامج الحقيقي على خادم اختبار محلي: مشهد فيه خلفية متحركة + إضافات + نص + التقاط الشاشة، تسجيل فعلي بـ FFmpeg،
