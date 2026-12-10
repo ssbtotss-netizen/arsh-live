@@ -72,6 +72,7 @@ jobs:
           "sync-unified: " + ($j.sync.unified | ConvertTo-Json -Compress -Depth 4)
           "color: " + ($j.color | ConvertTo-Json -Compress -Depth 5)
           "ocr: " + ($j.ocr | ConvertTo-Json -Compress -Depth 5)
+          "avdeck: " + ($j.avdeck | ConvertTo-Json -Compress -Depth 5)
           Get-ChildItem selftest -Filter *.mkv | Remove-Item
           if ($j.recFileBytes -lt 100000) { throw "recording failed" }
       - name: صور الفحص الذاتي (base64 للتقرير)

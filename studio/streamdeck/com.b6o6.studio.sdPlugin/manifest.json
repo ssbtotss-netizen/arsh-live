@@ -1,0 +1,244 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "Name": "B6O6 Studio Control",
+  "Version": "1.0.0.0",
+  "Author": "B6O6 Streaming",
+  "Description": "تحكم ببرنامج B6O6 Studio من Stream Deck: البث، التسجيل، المشاهد، المايك، المصادر، وضع الخصوصية، السابثون، الأليرتات، الشخصية التفاعلية والشات العائم — مع حالة حيّة على الأزرار. الاتصال محلي على جهازك فقط.",
+  "Category": "B6O6 Studio",
+  "CategoryIcon": "images/category",
+  "Icon": "images/plugin",
+  "URL": "https://b6o6-streaming.onrender.com/studio/streamdeck.html",
+  "CodePath": "plugin.html",
+  "SDKVersion": 2,
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    },
+    {
+      "Platform": "mac",
+      "MinimumVersion": "10.15"
+    }
+  ],
+  "Software": {
+    "MinimumVersion": "6.0"
+  },
+  "Actions": [
+    {
+      "UUID": "com.b6o6.studio.stream",
+      "Name": "بدء/إيقاف البث",
+      "Tooltip": "Start/stop the live stream",
+      "Icon": "images/stream_list",
+      "States": [
+        {
+          "Image": "images/stream_off",
+          "TitleAlignment": "bottom",
+          "FontSize": "11"
+        },
+        {
+          "Image": "images/stream_on",
+          "TitleAlignment": "bottom",
+          "FontSize": "11"
+        }
+      ],
+      "PropertyInspectorPath": "pi.html",
+      "SupportedInMultiActions": true,
+      "DisableAutomaticStates": true
+    },
+    {
+      "UUID": "com.b6o6.studio.record",
+      "Name": "بدء/إيقاف التسجيل",
+      "Tooltip": "Start/stop recording",
+      "Icon": "images/record_list",
+      "States": [
+        {
+          "Image": "images/record_off",
+          "TitleAlignment": "bottom",
+          "FontSize": "11"
+        },
+        {
+          "Image": "images/record_on",
+          "TitleAlignment": "bottom",
+          "FontSize": "11"
+        }
+      ],
+      "PropertyInspectorPath": "pi.html",
+      "SupportedInMultiActions": true,
+      "DisableAutomaticStates": true
+    },
+    {
+      "UUID": "com.b6o6.studio.scene",
+      "Name": "تبديل المشهد",
+      "Tooltip": "Switch to a scene",
+      "Icon": "images/scene_list",
+      "States": [
+        {
+          "Image": "images/scene_off",
+          "TitleAlignment": "bottom",
+          "FontSize": "11"
+        },
+        {
+          "Image": "images/scene_on",
+          "TitleAlignment": "bottom",
+          "FontSize": "11"
+        }
+      ],
+      "PropertyInspectorPath": "pi.html",
+      "SupportedInMultiActions": true,
+      "DisableAutomaticStates": true
+    },
+    {
+      "UUID": "com.b6o6.studio.mic",
+      "Name": "كتم المايك",
+      "Tooltip": "Mute/unmute the microphone",
+      "Icon": "images/mic_list",
+      "States": [
+        {
+          "Image": "images/mic_off",
+          "TitleAlignment": "bottom",
+          "FontSize": "11"
+        },
+        {
+          "Image": "images/mic_on",
+          "TitleAlignment": "bottom",
+          "FontSize": "11"
+        }
+      ],
+      "PropertyInspectorPath": "pi.html",
+      "SupportedInMultiActions": true,
+      "DisableAutomaticStates": true
+    },
+    {
+      "UUID": "com.b6o6.studio.micvol",
+      "Name": "صوت المايك",
+      "Tooltip": "Mic volume up/down",
+      "Icon": "images/micVol_list",
+      "States": [
+        {
+          "Image": "images/micVol_on",
+          "TitleAlignment": "bottom",
+          "FontSize": "11"
+        }
+      ],
+      "PropertyInspectorPath": "pi.html",
+      "SupportedInMultiActions": true,
+      "DisableAutomaticStates": true
+    },
+    {
+      "UUID": "com.b6o6.studio.src",
+      "Name": "إظهار/إخفاء مصدر",
+      "Tooltip": "Show/hide a source",
+      "Icon": "images/src_list",
+      "States": [
+        {
+          "Image": "images/src_off",
+          "TitleAlignment": "bottom",
+          "FontSize": "11"
+        },
+        {
+          "Image": "images/src_on",
+          "TitleAlignment": "bottom",
+          "FontSize": "11"
+        }
+      ],
+      "PropertyInspectorPath": "pi.html",
+      "SupportedInMultiActions": true,
+      "DisableAutomaticStates": true
+    },
+    {
+      "UUID": "com.b6o6.studio.panic",
+      "Name": "وضع الخصوصية",
+      "Tooltip": "Privacy mode (panic)",
+      "Icon": "images/panic_list",
+      "States": [
+        {
+          "Image": "images/panic_off",
+          "TitleAlignment": "bottom",
+          "FontSize": "11"
+        },
+        {
+          "Image": "images/panic_on",
+          "TitleAlignment": "bottom",
+          "FontSize": "11"
+        }
+      ],
+      "PropertyInspectorPath": "pi.html",
+      "SupportedInMultiActions": true,
+      "DisableAutomaticStates": true
+    },
+    {
+      "UUID": "com.b6o6.studio.subathon",
+      "Name": "السابثون",
+      "Tooltip": "Subathon timer controls",
+      "Icon": "images/subathon_list",
+      "States": [
+        {
+          "Image": "images/subathon_off",
+          "TitleAlignment": "bottom",
+          "FontSize": "11"
+        }
+      ],
+      "PropertyInspectorPath": "pi.html",
+      "SupportedInMultiActions": true,
+      "DisableAutomaticStates": true
+    },
+    {
+      "UUID": "com.b6o6.studio.alert",
+      "Name": "تجربة أليرت",
+      "Tooltip": "Test an alert in the preview",
+      "Icon": "images/alert_list",
+      "States": [
+        {
+          "Image": "images/alert_on",
+          "TitleAlignment": "bottom",
+          "FontSize": "11"
+        }
+      ],
+      "PropertyInspectorPath": "pi.html",
+      "SupportedInMultiActions": true,
+      "DisableAutomaticStates": true
+    },
+    {
+      "UUID": "com.b6o6.studio.avatar",
+      "Name": "الشخصية التفاعلية",
+      "Tooltip": "Show/hide the interactive avatar",
+      "Icon": "images/avatar_list",
+      "States": [
+        {
+          "Image": "images/avatar_off",
+          "TitleAlignment": "bottom",
+          "FontSize": "11"
+        },
+        {
+          "Image": "images/avatar_on",
+          "TitleAlignment": "bottom",
+          "FontSize": "11"
+        }
+      ],
+      "PropertyInspectorPath": "pi.html",
+      "SupportedInMultiActions": true,
+      "DisableAutomaticStates": true
+    },
+    {
+      "UUID": "com.b6o6.studio.chat",
+      "Name": "الشات العائم",
+      "Tooltip": "Floating chat always-on-top",
+      "Icon": "images/chat_list",
+      "States": [
+        {
+          "Image": "images/chat_off",
+          "TitleAlignment": "bottom",
+          "FontSize": "11"
+        },
+        {
+          "Image": "images/chat_on",
+          "TitleAlignment": "bottom",
+          "FontSize": "11"
+        }
+      ],
+      "PropertyInspectorPath": "pi.html",
+      "SupportedInMultiActions": true,
+      "DisableAutomaticStates": true
+    }
+  ]
+}

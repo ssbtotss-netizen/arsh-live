@@ -652,3 +652,11 @@
 - البرنامج: `studio:avinput` → uiohook-napi (تحميل كسول) لعدّ الضغطات ونوعها فقط بدون محتوى + `screen.getCursorScreenPoint`. إذا تعذّر تحميله: ماوس + صوت فقط مع تنبيه.
 - الرسم يتوقف إذا الشخصية مخفية. اختبار: `tests/studio-avatars.test.js` (9/9).
 - ملاحظة: `studio-v301` فيه فشلان موجودان قبل التغيير (معاينة الشات التجريبية).
+
+## Stream Deck — B6O6 Studio Control
+- `studio/deck.js`: خادم WebSocket محلي (127.0.0.1 فقط) برمز سري يولَّد على الجهاز (`streamdeck.json` في userData)، رفض Origin http/https، قائمة أوامر مسموحة، حد 30 أمر/ث، تغيير الرمز يفصل الأجهزة.
+- البرنامج: `studio:deck` (تفعيل/إظهار/رمز جديد) و`studio:deckState` (حالة حيّة كل 400ms عند التغيّر فقط).
+- الواجهة: قسم Stream Deck في «الاختصارات والأجهزة» + `deckRun` لـ11 زر (بث، تسجيل، مشهد، كتم، صوت المايك، مصدر، خصوصية، سابثون، أليرت تجريبي، شخصية، شات عائم).
+- الإضافة: `studio/streamdeck/com.b6o6.studio.sdPlugin` (SDK 2 HTML، أيقونات بحالتين، إعدادات الزر) + الحزمة `public/studio/downloads/B6O6-Studio-Control.streamDeckPlugin` + صفحة `public/studio/streamdeck.html`.
+- اختبارات: `studio-deck.test.js` (10) + `studio-deck-plugin.test.js` (9، محاكاة بروتوكول Stream Deck — **ما جُرّبت على جهاز حقيقي**).
+- الفحص الذاتي على ويندوز يطبع `avdeck:` (تحميل uiohook + تشغيل الخادم).

@@ -1,0 +1,30 @@
+<!DOCTYPE html><html dir="rtl"><head><meta charset="utf-8"><title>B6O6</title>
+<style>body{background:#2d2d2d;color:#d8d8d8;font:12px system-ui,sans-serif;margin:0;padding:8px}label{display:block;margin:8px 0 3px;color:#9a9a9a}input,select{width:100%;box-sizing:border-box;background:#3d3d3d;color:#eee;border:1px solid #555;border-radius:3px;padding:5px}.st{margin-top:10px;padding:6px;border-radius:4px;background:#3a2a2a}.st.ok{background:#21402f}button{margin-top:8px;background:#444;color:#eee;border:0;border-radius:3px;padding:5px 10px;cursor:pointer}small{color:#888}</style></head>
+<body><div id="act"></div>
+<label>الرمز السري (من B6O6 Studio ← الإعدادات ← الاختصارات والأجهزة)</label><input id="token" type="password" dir="ltr" autocomplete="off">
+<label>المنفذ</label><input id="port" type="number" value="47821" dir="ltr">
+<div id="st" class="st">غير متصل</div><button id="re">تحديث القوائم</button>
+<p><small>الاتصال محلي على هذا الجهاز فقط (127.0.0.1). ما نطلب كلمة مرور أي حساب.</small></p>
+<script>
+"use strict"; let SD, UUID, ACTION = "", S = {}, G = {}, INFO = { scenes: [], sources: [] };
+const $ = (id) => document.getElementById(id), send = (m) => SD && SD.readyState === 1 && SD.send(JSON.stringify(m)), esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+function save() { send({ event: "setSettings", context: UUID, payload: S }); }
+function saveG() { G = { token: $("token").value.trim(), port: +$("port").value || 47821 }; send({ event: "setGlobalSettings", context: UUID, payload: G }); }
+function sel(k, opts, def) { return `<select data-k="${k}">${opts.map(([v, n]) => `<option value="${esc(v)}" ${(S[k] || def) === v ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`; }
+function draw() { const a = ACTION; let h = "";
+  if (a === "scene") h = `<label>المشهد</label>` + sel("sceneId", [["", "— اختر —"], ...INFO.scenes.map((x) => [x.id, x.name])], "");
+  if (a === "src") h = `<label>المصدر</label>` + sel("srcId", [["", "— اختر —"], ...INFO.sources.map((x) => [x.id, x.name])], "");
+  if (a === "subathon") h = `<label>الأمر</label>` + sel("op", [["sa_add1", "+1 دقيقة"], ["sa_add5", "+5 دقائق"], ["sa_sub1", "−1 دقيقة"], ["sa_pause", "إيقاف/استكمال"], ["sa_shield", "حماية الدقائق الأخيرة"]], "sa_add1");
+  if (a === "alert") h = `<label>الأليرت (يظهر في المعاينة فقط)</label>` + sel("kind", [["follow", "فولو"], ["donation", "دونيشن"], ["gift", "هدية"], ["likes", "لايكات"], ["tts", "صوت الدونيشن"]], "follow");
+  if (a === "micvol") h = `<label>التغيير لكل ضغطة (dB)</label>` + sel("step", [["3", "+3 dB"], ["6", "+6 dB"], ["-3", "−3 dB"], ["-6", "−6 dB"]], "3");
+  $("act").innerHTML = h; }
+document.addEventListener("change", (e) => { const k = e.target.dataset.k; if (k) { S[k] = e.target.value; save(); } if (e.target.id === "token" || e.target.id === "port") saveG(); });
+$("re").onclick = () => send({ action: "", event: "sendToPlugin", context: UUID, payload: { t: "refresh" } });
+function connectElgatoStreamDeckSocket(port, uuid, reg, info, actInfo) { UUID = uuid; const ai = JSON.parse(actInfo || "{}"); ACTION = String(ai.action || "").split(".").pop(); S = (ai.payload && ai.payload.settings) || {};
+  SD = new WebSocket("ws://127.0.0.1:" + port); SD.onopen = () => { send({ event: reg, uuid }); send({ event: "getGlobalSettings", context: uuid }); $("re").onclick = () => send({ action: ai.action, event: "sendToPlugin", context: uuid, payload: { t: "refresh" } }); $("re").click(); };
+  SD.onmessage = (e) => { const m = JSON.parse(e.data), p = m.payload || {};
+    if (m.event === "didReceiveGlobalSettings") { G = p.settings || {}; $("token").value = G.token || ""; $("port").value = G.port || 47821; }
+    if (m.event === "sendToPropertyInspector" && p.t === "info") { INFO = p; $("st").textContent = p.connected ? "✓ متصل ببرنامج B6O6 Studio" : "غير متصل — تأكد أن البرنامج شغّال واتصال Stream Deck مفعّل والرمز صحيح"; $("st").className = "st" + (p.connected ? " ok" : ""); draw(); } };
+  draw(); }
+window.connectElgatoStreamDeckSocket = connectElgatoStreamDeckSocket;
+</script></body></html>

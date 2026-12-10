@@ -6,6 +6,7 @@ const { app, BrowserWindow, ipcMain, desktopCapturer, session, protocol, net, di
 const path = require("path"), fs = require("fs"), os = require("os"), { spawn } = require("child_process"), { pathToFileURL } = require("url");
 const F = require("./ffargs.js");
 const PRIV = require("./privacy.js");
+const DECK = require("./deck.js");
 const { Timeline } = require("./avsync.js");
 const cfg = require("./config.json");
 // B6O6_URL يُستخدم فقط في الفحص الذاتي (B6O6_SELFTEST) لتشغيل البرنامج على خادم اختبار محلي
@@ -233,6 +234,16 @@ let ocrDone = function (q, j) { const a = PCFG.auto || {}, r = PRIV.findPrivate(
 function pboxSend(src) { const boxes = PCFG.auto && PCFG.auto.on ? pmem.all(Date.now()) : {}, d = { boxes, src };
   for (const w of [...Object.values(stages), ...Object.values(previews)]) if (w && !w.isDestroyed()) try { w.webContents.send("b6", "pbox", d); } catch {} toUI("stage", { canvas: "h", role: "program", t: "pbox", d }); }
 
+/* ---------------- Stream Deck: B6O6 Studio Control (خادم محلي 127.0.0.1 + رمز سري) ---------------- */
+const DECK_FILE = () => path.join(app.getPath("userData"), "streamdeck.json");
+let deckCfg = null, deckSrv = null;
+function deckLoad() { if (deckCfg) return deckCfg; try { deckCfg = JSON.parse(fs.readFileSync(DECK_FILE(), "utf8")); } catch { deckCfg = {}; } if (!deckCfg.token) deckCfg.token = require("crypto").randomBytes(24).toString("base64url"); deckCfg.port = +deckCfg.port || 47821; try { fs.writeFileSync(DECK_FILE(), JSON.stringify(deckCfg)); } catch {} return deckCfg; }
+function deckSave() { try { fs.writeFileSync(DECK_FILE(), JSON.stringify(deckCfg)); } catch {} }
+async function deckApply() { const c = deckLoad(); if (!c.on) { if (deckSrv) deckSrv.stop(); return { on: false, port: c.port, clients: 0 }; }
+  if (!deckSrv) deckSrv = DECK.createDeckServer({ port: c.port, token: c.token, onAct: (a) => toUI("deck", a) });
+  try { await deckSrv.start(); return { on: true, port: c.port, clients: deckSrv.clients }; } catch (e) { return { on: true, port: c.port, error: e.code === "EADDRINUSE" ? "المنفذ مستخدم من برنامج ثاني" : String(e.message || e) }; } }
+
+
 /* ---------------- B6O6 AVATARS: مدخلات الكيبورد والماوس للشخصيات التفاعلية ----------------
    خصوصية: ما نسجّل ولا نرسل أي حرف أو نص — فقط «عدد الضغطات» و«نوعها» (اتجاه WASD / مسافة) ومكان الماوس، ومحلياً داخل البرنامج فقط.
    بدون حقن داخل الألعاب: خطّاف إدخال عام من ويندوز (uiohook) مثل برامج Push-to-talk، والماوس من موقع المؤشر في النظام. */
@@ -258,6 +269,12 @@ handle("studio:privacy", (c) => { PCFG = c && typeof c === "object" ? c : {}; if
 handle("studio:privacyInfo", () => ocrInfo);
 handle("studio:chatwin", (c) => { if (c && typeof c === "object") { CW = { ...CW, ...c }; applyChatWin(); } return { open: !!(chatWin && !chatWin.isDestroyed()), cfg: CW }; });
 handle("studio:avinput", (on) => avInput(!!on));
+handle("studio:deck", async (q) => { const c = deckLoad(); q = q || {};
+  if (q.on != null) { c.on = !!q.on; deckSave(); }
+  if (q.regen) { c.token = require("crypto").randomBytes(24).toString("base64url"); deckSave(); if (deckSrv) deckSrv.setToken(c.token); }
+  const st = await deckApply(); return { ...st, token: q.reveal ? c.token : c.token.slice(0, 4) + "••••••••", running: !!(deckSrv && deckSrv.running), clients: deckSrv ? deckSrv.clients : 0 }; });
+handle("studio:deckState", (s) => { if (deckSrv) deckSrv.state(s); return true; });
+app.whenReady().then(() => { if (deckLoad().on) deckApply(); });
 handle("studio:displays", () => { try { const P = screen.getPrimaryDisplay().id; return screen.getAllDisplays().map((d, i) => ({ id: String(d.id), name: "شاشة " + (i + 1) + (d.id === P ? " (الرئيسية)" : "") + " — " + d.size.width + "×" + d.size.height })); } catch { return []; } });
 /* V31.1 فحص صحة البرنامج — قياسات حقيقية من الجهاز (المساحة، الوصول لخوادم البث، المرمّز، الإصدار) */
 handle("studio:health", async () => { const out = { version: app.getVersion(), os: os.release(), platform: process.platform, cores: os.cpus().length, ramFreeMB: Math.round(os.freemem() / 1048576), ramTotMB: Math.round(os.totalmem() / 1048576) };
@@ -330,7 +347,7 @@ app.whenReady().then(async () => {
   if (!SELFTEST) { setTimeout(() => updater("check"), 8000); setInterval(() => updater("check"), 3 * 3600e3); }
 });
 app.on("second-instance", () => { if (ui) { if (ui.isMinimized()) ui.restore(); ui.focus(); } });
-app.on("before-quit", () => { app.isQuitting = true; stopAll(); globalShortcut.unregisterAll(); ocrStop(); avInput(false); });
+app.on("before-quit", () => { app.isQuitting = true; stopAll(); globalShortcut.unregisterAll(); ocrStop(); avInput(false); if (deckSrv) deckSrv.stop(); });
 app.on("window-all-closed", () => app.quit());
 if (process.defaultApp) app.setAsDefaultProtocolClient("b6o6studio", process.execPath, [path.resolve(process.argv[1] || ".")]); else app.setAsDefaultProtocolClient("b6o6studio");
 
@@ -418,6 +435,7 @@ async function runSelftest() {
   await js("document.querySelector('[data-close]') && document.querySelector('[data-close]').click(); B6Studio.state.scenes; true");
   // V32: دقة الألوان للمسار الكامل — نافذة لوحة ألوان حقيقية ← التقاط النافذة ← الدمج ← الترميز (الجديد مقابل القديم) ← فك الترميز كمشغّل
   step("ocr"); try { out.ocr = await ocrPhase(sleep); } catch (e) { out.ocr = { error: String(e && e.stack || e) }; } step("ocr done " + JSON.stringify(out.ocr));
+  step("avatars+deck"); try { const mode = avInput(true); await sleep(300); avInput(false); const tok = "selftest-" + Date.now(), got = []; const D = DECK.createDeckServer({ port: 47830, token: tok, onAct: (x) => got.push(x) }); await D.start(); D.stop(); out.avdeck = { avin: mode, deck: "ok" }; } catch (e) { out.avdeck = { error: String(e && e.message || e) }; } step("avdeck " + JSON.stringify(out.avdeck));
   step("color"); try { out.color = await colorPhase(js, sleep, step); } catch (e) { out.color = { error: String(e && e.stack || e) }; } step("color done " + JSON.stringify(out.color && { cap: out.color.capture && out.color.capture.mean, nw: out.color.newEngine && out.color.newEngine.mean, old: out.color.legacy && out.color.legacy.mean, err: out.color.error }));
   stopRec(); await sleep(4000);
   try { out.recFileBytes = fs.statSync(live.recFile).size; } catch { out.recFileBytes = 0; }
