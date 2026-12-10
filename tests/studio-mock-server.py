@@ -49,4 +49,8 @@ class H(http.server.SimpleHTTPRequestHandler):
             if b.get('rev',0)!=STATE['rev']: return s.j(409,{'ok':False,'error':'conflict','current':{'data':STATE['data'],'rev':STATE['rev']}})
             STATE['data']=b['data']; STATE['rev']+=1; return s.j(200,{'ok':True,'rev':STATE['rev']})
         s.j(404,{})
+    def do_POST(s):
+        n=int(s.headers.get('content-length',0)); s.rfile.read(n)
+        if s.path=='/api/studio/speedtest': return s.j(200,{'ok':True,'bytes':n})
+        s.j(404,{})
 http.server.ThreadingHTTPServer(('127.0.0.1',PORT),H).serve_forever()

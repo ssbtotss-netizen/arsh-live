@@ -70,6 +70,7 @@ jobs:
           "recording: " + ($j.recording | ConvertTo-Json -Compress) + " bytes=" + $j.recFileBytes
           "sync-legacy: " + ($j.sync.legacy | ConvertTo-Json -Compress -Depth 4)
           "sync-unified: " + ($j.sync.unified | ConvertTo-Json -Compress -Depth 4)
+          "color: " + ($j.color | ConvertTo-Json -Compress -Depth 5)
           Get-ChildItem selftest -Filter *.mkv | Remove-Item
           if ($j.recFileBytes -lt 100000) { throw "recording failed" }
       - name: صور الفحص الذاتي (base64 للتقرير)

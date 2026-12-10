@@ -23,7 +23,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: "b6o6file", privileges: { standa
 
 let ui = null, stages = {}, previews = {}, live = { streaming: false, recording: false, procs: [], recProc: null, startedAt: 0, recAt: 0, retry: 0 };
 let ST = { canvases: { h: { on: true, w: 1920, h: 1080 }, v: { on: false, w: 1080, h: 1920 } }, outputs: [], rec: {}, fps: 30 };
-let encoders = ["x264"], blocker = null, frames = { h: null, v: null }, keys = {};
+let encoders = ["x264"], encCaps = { x264: { h264: true, hq: true } }, blocker = null, frames = { h: null, v: null }, keys = {};
 const sameOrigin = (u) => { try { return new URL(u).origin === new URL(BASE).origin; } catch { return false; } };
 const toUI = (ch, d) => { if (ui && !ui.isDestroyed()) ui.webContents.send(ch, d); };
 const ffmpegPath = () => { const p = path.join(process.resourcesPath || "", "ffmpeg", "ffmpeg.exe"); return fs.existsSync(p) ? p : "ffmpeg"; };
@@ -104,7 +104,8 @@ function applySync() { const d = syncDelay(); for (const p of live.procs) if (p.
 function spawnGroup(cv, g, kind) {
   // منفذ صوت محلي لكل عملية (TCP على 127.0.0.1 فقط)
   const port = 47100 + ((process.pid + portSeq++) % 800);
-  const c = ST.canvases[cv], args = F.buildArgs(g, { inW: c.w, inH: c.h, inFps: g.fps || 30, audioIn: `tcp://127.0.0.1:${port}?listen=1` });
+  const cap = encCaps[g.enc] || {}; g = { ...g, hq: g.hq !== false && cap.hq !== false, codec: g.codec && g.codec !== "h264" && cap[g.codec] ? g.codec : "h264" };
+  const c = ST.canvases[cv], args = F.buildArgs(g, { inW: c.w, inH: c.h, inFps: g.fps || 30, audioIn: `tcp://127.0.0.1:${port}?listen=1`, cores: os.cpus().length });
   const p = spawn(ffmpegPath(), args, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
   p.cv = cv; p.kind = kind; p.g = g; p.st = { at: Date.now(), drop0: 0, myDrop: 0, sent: 0 }; p.err = ""; p.audio = null;
   F.connectAudio(port).then((sock) => { if (p.exitCode != null) { sock.destroy(); return; } p.audio = sock; sock.on("error", () => {}); }).catch(() => { p.err += "\naudio input not connected"; });
@@ -142,7 +143,7 @@ function startRec() {
   const d = new Date(), stamp = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") + "_" + String(d.getHours()).padStart(2, "0") + "-" + String(d.getMinutes()).padStart(2, "0") + "-" + String(d.getSeconds()).padStart(2, "0");
   const ext = r.format === "mp4" ? "mp4" : "mkv", file = path.join(dir, `B6O6_${stamp}.${ext}`);
   if (!ST.canvases[cv].on) { ST.canvases[cv].on = true; syncStages(); }
-  const g = { enc: F.pickEncoder(r.enc || "auto", encoders), bitrate: r.bitrate || 12000, fps: r.fps || 30, res: F.resOf(r.res), targets: [{ file, fileFmt: ext === "mp4" ? "mp4" : "matroska" }] };
+  const g = { enc: F.pickEncoder(r.enc || "auto", encoders), bitrate: r.bitrate || 12000, fps: r.fps || 30, res: F.resOf(r.res), codec: r.codec || "h264", rc: r.rc || "cbr", cq: r.cq || 18, preset: r.preset || "", scaler: r.scaler || "lanczos", color: r.color || "", keyint: 2, targets: [{ file, fileFmt: ext === "mp4" ? "mp4" : "matroska" }] };
   const p = spawnGroup(cv, g, "rec"); live.recProc = p; live.procs.push(p); live.recording = true; live.recAt = Date.now(); live.recFile = file;
   blocker = blocker == null ? powerSaveBlocker.start("prevent-display-sleep") : blocker; toUI("live", pubLive()); return { ok: true, file };
 }
@@ -166,7 +167,7 @@ setInterval(sampleGpu, 4000);
 setInterval(() => { if (!ui) return; const outs = live.procs.map((p) => { const el = (Date.now() - p.st.at) / 1000; const kbps = p.st.bytes && el > 1 ? Math.round((p.st.bytes * 8 / 1000) / el) : p.st.kbps || 0;
     // معدل الإرسال الآني (آخر ثانية) بدل المتوسط من البداية — لفحص جودة البث
     const nowB = p.st.bytes || 0, kNow = p.__lb != null ? Math.max(0, Math.round((nowB - p.__lb) * 8 / 1000)) : kbps; p.__lb = nowB;
-    return { kind: p.kind, cv: p.cv, enc: F.ENCODERS[p.g.enc].label, encKey: p.g.enc, hw: p.g.enc !== "x264", fps: p.st.fps || 0, tFps: +p.g.fps || +ST.fps || 30, speed: p.st.speed || 0, kbps, kbpsNow: kNow, tKbps: +p.g.bitrate || 0, dup: p.st.dup || 0, drop: (p.st.drop || 0) + p.st.myDrop, ffDrop: p.st.drop || 0, appDrop: p.st.myDrop || 0, frames: p.st.frame || 0, ok: (p.st.speed || 0) > .92, retry: live.retry, upSec: Math.round(el), targets: p.kind === "stream" ? (p.g.targets || []).map((t) => t.platform || t.name || "") : [] }; });
+    const cvs = ST.canvases[p.cv] || {}; return { kind: p.kind, cv: p.cv, enc: F.ENCODERS[p.g.enc].label, encKey: p.g.enc, codec: (p.g.codec || "h264").toUpperCase(), outRes: p.g.res ? p.g.res.w + "×" + p.g.res.h : (cvs.w || "?") + "×" + (cvs.h || "?"), colorPath: F.colorPath(p.g, cvs.w, cvs.h), hq: p.g.hq !== false, hw: p.g.enc !== "x264", fps: p.st.fps || 0, tFps: +p.g.fps || +ST.fps || 30, speed: p.st.speed || 0, kbps, kbpsNow: kNow, tKbps: +p.g.bitrate || 0, dup: p.st.dup || 0, drop: (p.st.drop || 0) + p.st.myDrop, ffDrop: p.st.drop || 0, appDrop: p.st.myDrop || 0, frames: p.st.frame || 0, ok: (p.st.speed || 0) > .92, retry: live.retry, upSec: Math.round(el), targets: p.kind === "stream" ? (p.g.targets || []).map((t) => t.platform || t.name || "") : [] }; });
   const m = app.getAppMetrics(); const appCpu = Math.round(m.reduce((a, x) => a + (x.cpu ? x.cpu.percentCPUUsage : 0), 0));
   mainLagPub = { max: Math.round(mainLag.max), avg: Math.round(mainLag.sum / Math.max(1, mainLag.n)) }; mainLag = { max: 0, sum: 0, n: 0 };
   const sp = live.procs.find((p) => p.tl); const sync = { raw: !!AS.raw, auto: AS.auto, autoMs: autoDelay(), offset: AS.offset, minSrc: AS.minSrc, applied: syncDelay(), cam: LAT.cam, mic: LAT.mic, skew: sp ? sp.tl.skewMs() : null, queue: sp ? sp.tl.queueMs() : null, silence: sp ? Math.round(sp.tl.st.aSilence / 48) : 0, overflow: sp ? Math.round(sp.tl.st.aOverflow / 48) : 0, vDup: sp ? sp.tl.st.vDup : 0, vSkip: sp ? sp.tl.st.vSkip : 0 };
@@ -221,7 +222,7 @@ handle("studio:health", async () => { const out = { version: app.getVersion(), o
     sk.once("connect", () => end(true)); sk.once("timeout", () => end(false, "timeout")); sk.once("error", (e) => end(false, e.code || e.message)); })));
   out.update = updInfo; out.live = pubLive(); return out; });
 handle("studio:showfile", (f) => { if (typeof f === "string" && /B6O6-sync-test-\d+\.mkv$/.test(f)) shell.showItemInFolder(f); return true; });
-handle("studio:info", () => ({ version: app.getVersion(), encoders, encLabels: Object.fromEntries(encoders.map((k) => [k, F.ENCODERS[k].label])), platform: process.platform, gpu: gpuName, cores: os.cpus().length, memGB: Math.round(os.totalmem() / 1073741824), winBuild: winBuild(), ffmpeg: ffmpegPath() !== "ffmpeg", live: pubLive() }));
+handle("studio:info", () => ({ version: app.getVersion(), encoders, encCaps, encLabels: Object.fromEntries(encoders.map((k) => [k, F.ENCODERS[k].label])), platform: process.platform, gpu: gpuName, cores: os.cpus().length, memGB: Math.round(os.totalmem() / 1073741824), winBuild: winBuild(), ffmpeg: ffmpegPath() !== "ffmpeg", live: pubLive() }));
 handle("studio:config", (c) => { if (c && typeof c === "object") { if (c.canvases) ST.canvases = c.canvases; if (Array.isArray(c.outputs)) ST.outputs = c.outputs; if (c.rec) ST.rec = c.rec; if (c.audioSync && typeof c.audioSync === "object") { AS = { raw: !!c.audioSync.raw, auto: c.audioSync.auto !== false, offset: Math.max(-1000, Math.min(2000, +c.audioSync.offset || 0)), minSrc: Math.max(-2000, Math.min(0, +c.audioSync.minSrc || 0)) }; applySync(); } ST.fps = Math.max(...[30, ...(ST.outputs || []).map((o) => +o.fps || 30)]); syncStages(); } return { ok: true }; });
 handle("studio:stage", (cv, role, t, d) => { const w = role === "preview" ? previews[cv] : stages[cv]; if (w && !w.isDestroyed()) w.webContents.send("b6", t, d); return true; });
 handle("studio:studioMode", (on) => { PVC.studio = !!on; return true; }); // النسخ القديمة من الواجهة — المعاينة الآن من studio:previewCfg
@@ -272,8 +273,11 @@ app.whenReady().then(async () => {
   // صوت الكمبيوتر (Loopback) للمكسر
   ses.setDisplayMediaRequestHandler((req, cb) => { desktopCapturer.getSources({ types: ["screen"] }).then((s) => cb({ video: s[0], audio: "loopback" })).catch(() => cb({})); });
   // فحص المرمّزات المتاحة فعلياً على الجهاز
-  const probe = (k) => new Promise((r) => { const p = spawn(ffmpegPath(), F.probeArgs(k), { windowsHide: true }); p.on("error", () => r(false)); p.on("close", (c) => r(c === 0)); setTimeout(() => { try { p.kill(); } catch {} r(false); }, 8000); });
-  Promise.all(F.ORDER.map(async (k) => [k, await probe(k)])).then((r) => { encoders = r.filter((x) => x[1]).map((x) => x[0]); if (!encoders.length) encoders = ["x264"]; toUI("encoders", encoders); });
+  const probe = (k, codec, hq) => new Promise((r) => { const p = spawn(ffmpegPath(), F.probeArgs(k, codec, hq), { windowsHide: true }); p.on("error", () => r(false)); p.on("close", (c) => r(c === 0)); setTimeout(() => { try { p.kill(); } catch {} r(false); }, 10000); });
+  Promise.all(F.ORDER.map(async (k) => [k, await probe(k)])).then(async (r) => { encoders = r.filter((x) => x[1]).map((x) => x[0]); if (!encoders.length) encoders = ["x264"]; toUI("encoders", encoders);
+    // V32: الصيغ المدعومة فعلاً + إعدادات الجودة العالية لكل مرمّز (فحص حقيقي بنفس الخيارات — اللي يفشل ما ينعرض ولا يُستخدم)
+    const caps = { x264: { h264: true, hq: true } }; for (const k of encoders.filter((e) => e !== "x264")) { const hq = await probe(k, "h264", true); caps[k] = { h264: true, hq, hevc: await probe(k, "hevc", hq), av1: await probe(k, "av1", hq) }; }
+    encCaps = caps; toUI("enccaps", encCaps); });
   app.getGPUInfo("basic").then((g) => { gpuName = (g.gpuDevice || []).map((d) => d.deviceString || d.vendorId).filter(Boolean).join(" / "); }).catch(() => {});
   createUI(); syncStages();
   if (!SELFTEST) { setTimeout(() => updater("check"), 8000); setInterval(() => updater("check"), 3 * 3600e3); }
@@ -283,6 +287,26 @@ app.on("before-quit", () => { app.isQuitting = true; stopAll(); globalShortcut.u
 app.on("window-all-closed", () => app.quit());
 if (process.defaultApp) app.setAsDefaultProtocolClient("b6o6studio", process.execPath, [path.resolve(process.argv[1] || ".")]); else app.setAsDefaultProtocolClient("b6o6studio");
 
+async function colorPhase(js, sleep, step) { const C = require("./color.js"), R = {};
+  const chart = new BrowserWindow({ width: 960, height: 540, useContentSize: true, frame: false, resizable: false, show: true, alwaysOnTop: true, title: "B6O6 Color Chart", webPreferences: { backgroundThrottling: false } });
+  await chart.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(C.chartHtml())); chart.setTitle("B6O6 Color Chart"); await sleep(1500);
+  const ws = await desktopCapturer.getSources({ types: ["window"] }); const w = ws.find((x) => /B6O6 Color Chart/.test(x.name)); if (!w) return { error: "chart window not found", windows: ws.map((x) => x.name).slice(0, 10) };
+  await js(`(async () => { const S = B6Studio, st = S.state; st.sources.colsrc = { id: 'colsrc', type: 'window', name: 'لوحة الألوان', settings: { sourceId: ${JSON.stringify(w.id)}, fps: 30 } }; st.scenes.push({ id: 'sc_color', name: 'ألوان', items: { h: [{ id: 'colit', src: 'colsrc', x: 0, y: 0, w: 1920, h: 1080, fit: 'fill' }], v: [] } }); st.program = 'sc_color'; S.state = st; await S.save(); return true; })()`);
+  await sleep(5000);
+  // 1) الإطار اللي يوصل لـFFmpeg بالضبط (بعد الالتقاط والدمج في المسرح، قبل الترميز)
+  const img = frames.h; if (img) { const sz = img.getSize(); R.capture = C.measure(img.toBitmap(), sz.width, sz.height, 4, true); R.capture.size = sz; }
+  // 2) تسجيلين متوازيين 5 ثواني: المحرك الجديد (Rec.709 موسوم) والقديم (BT.601 بدون وسم)
+  const enc = F.pickEncoder("auto", encoders), files = { newEngine: path.join(SELFTEST, "color-new.mkv"), legacy: path.join(SELFTEST, "color-legacy.mkv") }, ps = [];
+  for (const [k, f] of Object.entries(files)) ps.push([k, f, spawnGroup("h", { enc, bitrate: 8000, fps: 30, color: k === "legacy" ? "legacy601" : "", targets: [{ file: f, fileFmt: "matroska" }] }, "color")]);
+  for (const [, , p] of ps) live.procs.push(p); await sleep(6000);
+  for (const [, , p] of ps) { p.stopping = true; try { p.stdin.end(); if (p.audio) p.audio.end(); } catch {} }
+  await Promise.all(ps.map(([, , p]) => new Promise((r) => { if (p.exitCode != null) return r(); p.once("close", r); setTimeout(r, 15000); }))); live.procs = live.procs.filter((p) => !ps.some((x) => x[2] === p));
+  // 3) فك الترميز مثل مشغّل حقيقي: يحترم وسم المصفوفة، ولو ما فيه وسم يفترض BT.709 لفيديو HD (سلوك المتصفحات والمشغلات)
+  for (const [k, f] of Object.entries(files)) { const info = await new Promise((r) => { let e = ""; const p = spawn(ffmpegPath(), ["-hide_banner", "-i", f], { windowsHide: true }); p.stderr.on("data", (c) => e += c); p.on("close", () => r(e)); });
+    const m = /Video: [^\n]*?(?:yuv|nv)\w*\(([^)]*)\)/.exec(info), tags = m ? m[1] : "", mat = /bt470bg|smpte170m|bt601/.test(tags) ? "bt601" : "bt709";
+    const raw = await new Promise((r) => { const ch = []; const p = spawn(ffmpegPath(), ["-hide_banner", "-loglevel", "error", "-ss", "3", "-i", f, "-frames:v", "1", "-vf", `scale=in_color_matrix=${mat}:in_range=tv:out_range=pc,format=rgb24`, "-f", "rawvideo", "-"], { windowsHide: true }); p.stdout.on("data", (c) => ch.push(c)); p.on("close", () => r(Buffer.concat(ch))); });
+    if (raw.length >= 1920 * 1080 * 3) { R[k] = C.measure(raw, 1920, 1080, 3, false); R[k].tags = tags; R[k].decodeMatrix = mat; } else R[k] = { error: "decode " + raw.length, tags }; }
+  chart.destroy(); return R; }
 /* ---------------- الفحص الذاتي على ويندوز (CI فقط: B6O6_SELFTEST=مجلد النتائج) ----------------
    يشغّل البرنامج الحقيقي على خادم اختبار محلي: مشهد فيه خلفية متحركة + إضافات + نص + التقاط الشاشة، تسجيل فعلي بـ FFmpeg،
    سحب مستمر للعنصر، ويقيس: تأخير الخيط الرئيسي، إطارات الواجهة والمعاينة، زمن ظهور التعديل في المعاينة، إطارات التسجيل والمفقود، المعالج.
@@ -333,6 +357,8 @@ async function runSelftest() {
   await js("B6Studio.perfCfg = { legacy: false, profile: 'high', paused: false }; B6Studio.setDemo(true); true"); await sleep(4000); await shot("02-preview-demo-data");
   await js("B6Studio.openTests(); true"); await sleep(600); await js("B6Studio.runTest('likes'); B6Studio.runTest('chat'); true"); await sleep(2500); await shot("03-plugin-tests");
   await js("document.querySelector('[data-close]') && document.querySelector('[data-close]').click(); B6Studio.state.scenes; true");
+  // V32: دقة الألوان للمسار الكامل — نافذة لوحة ألوان حقيقية ← التقاط النافذة ← الدمج ← الترميز (الجديد مقابل القديم) ← فك الترميز كمشغّل
+  step("color"); try { out.color = await colorPhase(js, sleep, step); } catch (e) { out.color = { error: String(e && e.stack || e) }; } step("color done " + JSON.stringify(out.color && { cap: out.color.capture && out.color.capture.mean, nw: out.color.newEngine && out.color.newEngine.mean, old: out.color.legacy && out.color.legacy.mean, err: out.color.error }));
   stopRec(); await sleep(4000);
   try { out.recFileBytes = fs.statSync(live.recFile).size; } catch { out.recFileBytes = 0; }
   fs.writeFileSync(path.join(SELFTEST, "selftest.json"), JSON.stringify(out, null, 1)); app.isQuitting = true; app.exit(0);

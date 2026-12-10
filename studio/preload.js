@@ -2,7 +2,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 const inv = (ch) => (...a) => ipcRenderer.invoke(ch, ...a);
 const subs = {};
-for (const ch of ["preview", "stats", "live", "stage", "hotkey", "update", "encoders"]) ipcRenderer.on(ch, (_e, d) => (subs[ch] || []).forEach((f) => { try { f(d); } catch (e) {} }));
+for (const ch of ["preview", "stats", "live", "stage", "hotkey", "update", "encoders", "enccaps"]) ipcRenderer.on(ch, (_e, d) => (subs[ch] || []).forEach((f) => { try { f(d); } catch (e) {} }));
 contextBridge.exposeInMainWorld("b6native", {
   isStudio: true,
   on: (ch, f) => { (subs[ch] = subs[ch] || []).push(f); },

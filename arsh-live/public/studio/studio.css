@@ -114,3 +114,6 @@ body.simple .pro{display:none!important}
 #sources{position:relative}#sources li .dg{cursor:grab;opacity:.45;padding:0 3px;font-size:13px;touch-action:none;user-select:none}#sources li:hover .dg{opacity:.9}#sources li.dragging{opacity:.45}
 .dropline{position:absolute;left:4px;right:4px;height:3px;border-radius:3px;background:var(--acc,#38e0ff);box-shadow:0 0 8px var(--acc,#38e0ff);pointer-events:none;z-index:5}
 .ctx .cxs{max-height:150px;overflow:auto}
+
+/* V32 جودة البث */
+.qrow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0}.qwarn{background:rgba(255,170,0,.1);border:1px solid rgba(255,170,0,.35);border-radius:8px;padding:6px 10px;font-size:12px;margin:6px 0}.qadv{margin-top:6px}
