@@ -1,0 +1,108 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<style>
+@font-face{font-family:Alex;src:url(file:///home/claude/arsh-live/tools/academy/fonts/Alexandria.ttf)}
+@font-face{font-family:Taj;font-weight:800;src:url(file:///home/claude/arsh-live/tools/academy/fonts/Tajawal-ExtraBold.ttf)}
+@font-face{font-family:Taj;font-weight:700;src:url(file:///home/claude/arsh-live/tools/academy/fonts/Tajawal-Bold.ttf)}
+@font-face{font-family:Taj;font-weight:500;src:url(file:///home/claude/arsh-live/tools/academy/fonts/Tajawal-Medium.ttf)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#05070d}
+#bg{position:absolute;inset:0;overflow:hidden}
+.blob{position:absolute;border-radius:50%;filter:blur(90px);opacity:.55}
+#grid{position:absolute;inset:-200px;background-image:linear-gradient(#ffffff08 1px,transparent 1px),linear-gradient(90deg,#ffffff08 1px,transparent 1px);background-size:72px 72px}
+#vign{position:absolute;inset:0;background:radial-gradient(1200px 1500px at 50% 45%,transparent 55%,#000a 100%)}
+#chip{position:absolute;top:150px;right:60px;display:flex;gap:14px;align-items:center;font:700 30px Taj;color:#ffd166;letter-spacing:.5px}
+#chip .n{font:400 30px Alex;color:#05070d;background:#ffd166;border-radius:10px;padding:2px 12px}
+#head{position:absolute;top:214px;right:60px;left:60px;font:800 92px/1.18 Taj;color:#fff;text-shadow:0 10px 40px #0008}
+#sub{position:absolute;top:340px;right:60px;left:60px;font:500 44px/1.45 Taj;color:#c9d4ee}
+.w{display:inline-block;white-space:pre;will-change:transform}
+#card{position:absolute;left:40px;width:1000px;border-radius:30px;overflow:hidden;background:#0b111e;box-shadow:0 40px 120px -20px #000,0 0 0 2px #ffffff1a;transform-origin:50% 50%}
+#card .bar{position:absolute;top:0;left:0;right:0;height:46px;background:#0d1322f0;display:flex;align-items:center;justify-content:space-between;padding:0 22px;font:500 20px Taj;color:#8c97b2;z-index:3}
+#card .bar i{display:inline-block;width:13px;height:13px;border-radius:50%;margin-left:8px}
+#view{position:absolute;top:46px;left:0;right:0;bottom:0;overflow:hidden}
+#rec{position:absolute;left:0;top:0;transform-origin:0 0}
+#cur{position:absolute;left:0;top:0;width:34px;height:44px;z-index:4;transform-origin:4px 4px}
+#ring{position:absolute;width:70px;height:70px;border-radius:50%;border:5px solid #ffd166;z-index:4;opacity:0}
+#cap{position:absolute;left:60px;right:60px;font:700 52px/1.4 Taj;color:#fff;text-align:center}
+#cap b{color:#ffd166;font-weight:800}
+#foot{position:absolute;bottom:70px;left:60px;right:60px;display:flex;justify-content:space-between;align-items:center;font:400 26px Alex;color:#ffffff70}
+#prog{position:absolute;bottom:40px;left:60px;right:60px;height:6px;border-radius:3px;background:#ffffff14;overflow:hidden}
+#prog i{display:block;height:100%;background:linear-gradient(90deg,#ff3b5c,#ffd166);width:0}
+#big{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#big .l1{font:400 116px/1 Alex;color:#fff;letter-spacing:2px}
+#big .l1 span{color:#ffd166}
+#big .l2{font:800 60px Taj;color:#ffd166;margin-top:26px}
+#big .l3{font:800 64px/1.4 Taj;color:#fff;margin-top:70px}
+#big .l4{font:500 40px Taj;color:#c9d4ee;margin-top:22px}
+#big .bar2{height:8px;width:420px;border-radius:4px;background:linear-gradient(90deg,#ff3b5c,#ffd166);margin-top:40px}
+#deck{position:absolute;left:90px;top:640px;width:900px;height:640px;border-radius:44px;background:linear-gradient(180deg,#1b2030,#0c0f17);box-shadow:0 40px 100px #000,inset 0 2px 0 #ffffff14;padding:56px;display:grid;grid-template-columns:repeat(5,1fr);gap:26px}
+#deck img{width:100%;border-radius:18px;box-shadow:0 6px 18px #000a}
+#shotlbl{position:absolute;z-index:3;right:24px;bottom:22px;font:700 22px Taj;color:#fff;background:#000a;padding:6px 14px;border-radius:10px}
+</style></head><body>
+<div id="bg"><div id="grid"></div><div class="blob" id="b1" style="width:900px;height:900px;background:#1d4ed8"></div><div class="blob" id="b2" style="width:800px;height:800px;background:#be123c"></div><div class="blob" id="b3" style="width:700px;height:700px;background:#b45309"></div><div id="vign"></div></div>
+<div id="chip"><span class="n">01</span><span class="t"></span></div>
+<div id="head"></div><div id="sub"></div>
+<div id="card"><div class="bar"><span>B6O6 STUDIO</span><span><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></span></div><div id="view"><img id="rec"><svg id="cur" viewBox="0 0 34 44"><path d="M3 3 L3 34 L11 26 L17 40 L23 37 L17 24 L29 24 Z" fill="#fff" stroke="#000" stroke-width="2.5" stroke-linejoin="round"/></svg><div id="ring"></div></div><div id="shotlbl"></div></div>
+<div id="deck"></div>
+<div id="cap"></div>
+<div id="big"></div>
+<div id="foot"><span>B6O6 STREAMING</span><span>بطوط ستوديو</span></div><div id="prog"><i></i></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, k) => a + (b - a) * k;
+const ease = (k) => (k = clamp(k, 0, 1), k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2), eout = (k) => 1 - Math.pow(1 - clamp(k, 0, 1), 3);
+let PLAN = null, CL = {}, LASTSRC = "";
+// نص حركي: كلمة كلمة
+function kin(el, text, lt, dur, o = {}) { const st = o.stagger || .06, inD = .55;
+  if (el.dataset.txt !== text) { el.dataset.txt = text; el.innerHTML = text.split(/(\s+)/).map((w) => /^\s+$/.test(w) ? w : `<span class="w">${w}</span>`).join(""); }
+  const ws = el.querySelectorAll(".w"); ws.forEach((w, i) => { const k = eout((lt - i * st) / inD), ko = dur ? ease((lt - (dur - .45)) / .4) : 0; const y = (1 - k) * 60 - ko * 40, op = k * (1 - ko), bl = (1 - k) * 10 + ko * 8;
+    w.style.transform = `translateY(${y}px) scale(${mix(1.08, 1, k)})`; w.style.opacity = op; w.style.filter = bl > .3 ? `blur(${bl}px)` : "none"; }); }
+function focusAt(kf, lt) { if (!kf || !kf.length) return null; let a = kf[0], b = kf[0]; for (let i = 0; i < kf.length; i++) { if (kf[i][0] <= lt) { a = kf[i]; b = kf[i + 1] || kf[i]; } }
+  if (lt < kf[0][0]) return kf[0].slice(1); const span = b[0] - a[0], k = span > 0 ? ease((lt - a[0]) / Math.min(span, a[5] || 1.2)) : 1; return [1, 2, 3, 4].map((i) => mix(a[i], b[i], k)); }
+async function setImg(src) { if (src === LASTSRC) return; LASTSRC = src; const im = $("#rec"); im.src = src; try { await im.decode(); } catch (e) {} }
+window.render = async function (t) {
+  const P = PLAN, S = P.sections.find((s) => t >= s.start && t < s.end) || P.sections[P.sections.length - 1], lt = t - S.start, dur = S.end - S.start;
+  // الخلفية
+  $("#b1").style.transform = `translate(${-200 + Math.sin(t * .21) * 160}px,${-150 + Math.cos(t * .17) * 140}px)`; $("#b2").style.transform = `translate(${500 + Math.cos(t * .19) * 180}px,${1300 + Math.sin(t * .23) * 160}px)`; $("#b3").style.transform = `translate(${380 + Math.sin(t * .13) * 220}px,${600 + Math.cos(t * .11) * 260}px)`;
+  $("#b3").style.opacity = .25 + .15 * Math.sin(t * .4); $("#grid").style.transform = `translate(${(t * 12) % 72}px,${(t * 20) % 72}px)`;
+  $("#prog i").style.width = (t / P.total * 100).toFixed(2) + "%";
+  const inK = eout(lt / .6), outK = ease((lt - (dur - .5)) / .5), vis = inK * (1 - outK);
+  // شاشات خاصة
+  const big = $("#big"), isBig = S.type === "intro" || S.type === "outro";
+  big.style.display = isBig ? "flex" : "none"; $("#foot").style.opacity = isBig ? 0 : .9; $("#prog").style.opacity = isBig ? 0 : 1;
+  for (const id of ["#chip", "#head", "#sub", "#card", "#cap"]) $(id).style.display = isBig ? "none" : "";
+  $("#deck").style.display = S.deck ? "grid" : "none";
+  if (isBig) { if (big.dataset.s !== S.id) { big.dataset.s = S.id; big.innerHTML = S.html; }
+    const parts = [...big.children]; parts.forEach((el, i) => { const k = eout((lt - (S.delays || [])[i]) / .9), ko = ease((lt - (dur - .7)) / .6); el.style.opacity = k * (1 - ko); el.style.transform = `translateY(${(1 - k) * 70}px) scale(${mix(1.25, 1, k) + (S.type === "intro" ? lt * .004 : 0)})`; el.style.filter = (1 - k) * 14 > .3 ? `blur(${(1 - k) * 14}px)` : "none"; });
+    if (S.type === "intro") { const fl = Math.max(0, 1 - Math.abs(lt - 1.2) / .25); big.style.background = `radial-gradient(800px 500px at 50% 46%,rgba(255,209,102,${.18 * eout(lt / 2)}),transparent 70%)`; }
+    return; }
+  // العنوان
+  $("#chip .n").textContent = S.num; $("#chip .t").textContent = S.label; $("#chip").style.opacity = vis; $("#chip").style.transform = `translateX(${(1 - inK) * -60}px)`;
+  kin($("#head"), S.head, lt - .1, dur); kin($("#sub"), S.sub || "", lt - .45, dur, { stagger: .035 });
+  const hd = $("#head"); hd.style.fontSize = (S.head.length > 15 ? 74 : 92) + "px"; $("#sub").style.top = (214 + hd.offsetHeight + 14) + "px";
+  // الكرت
+  const card = $("#card"); const cy = S.cardTop || 540, ch = S.cardH || 820; card.style.top = cy + "px"; card.style.height = ch + "px";
+  card.style.opacity = vis; card.style.transform = `translateY(${(1 - inK) * 120 + outK * -60}px) scale(${mix(.92, 1, inK) - outK * .04}) rotateX(0deg)`;
+  card.style.display = S.deck ? "none" : "";
+  const vw = 1000, vh = ch - 46;
+  let iw, ih, src, cur = null;
+  if (S.clip) { const C = CL[S.clip]; const ct = clamp(S.clipFrom + lt * 1000 * (S.rate || 1), 0, C.dur - 1); let fi = Math.min(C.frames.length - 1, Math.floor(ct / (1000 / 30) )); src = `file:///tmp/film/rec/${S.clip}/${C.frames[fi][1]}`; iw = C.w; ih = C.h; cur = S.cursor === false ? null : C.cursor[fi]; }
+  else if (S.imgs || S.img) { const im = S.imgs ? S.imgs.find((x) => lt >= x[0]) : null; const list = S.imgs || [[0, S.img, S.iw, S.ih]]; let pick = list[0]; for (const x of list) if (lt >= x[0]) pick = x; src = "file://" + pick[1]; iw = pick[2] || 1440; ih = pick[3] || 900; $("#shotlbl").textContent = pick[4] || ""; }
+  $("#shotlbl").style.display = S.img && !S.clip && $("#shotlbl").textContent ? "" : "none";
+  if (src) await setImg(src);
+  const f = focusAt(S.focus, lt) || [0, 0, iw, ih]; const sc = Math.max(vw / f[2], vh / f[3]); let ox = -(f[0] + f[2] / 2) * sc + vw / 2, oy = -(f[1] + f[3] / 2) * sc + vh / 2;
+  ox = clamp(ox, vw - iw * sc, 0); oy = clamp(oy, vh - ih * sc, 0);
+  const im = $("#rec"); im.style.width = iw + "px"; im.style.height = ih + "px"; im.style.transform = `translate(${ox}px,${oy}px) scale(${sc})`;
+  const cu = $("#cur"), rg = $("#ring");
+  if (cur) { cu.style.display = ""; const x = ox + cur[0] * sc, y = oy + cur[1] * sc; cu.style.transform = `translate(${x - 4}px,${y - 4}px) scale(${cur[2] ? .85 : 1})`;
+    rg.style.left = (x - 35) + "px"; rg.style.top = (y - 35) + "px"; const C = CL[S.clip]; let fi = Math.min(C.frames.length - 1, Math.floor(clamp(S.clipFrom + lt * 1000 * (S.rate || 1), 0, C.dur - 1) / (1000 / 30))); let back = 0; while (back < 12 && fi - back >= 0 && !C.cursor[fi - back][3]) back++; const ck = back < 12 && C.cursor[fi - back][3] ? back / 12 : 1; rg.style.opacity = ck < 1 ? (1 - ck) * .9 : 0; rg.style.transform = `scale(${.4 + ck * 1.1})`; }
+  else { cu.style.display = "none"; rg.style.opacity = 0; }
+  // ستريم ديك
+  if (S.deck) { const D = $("#deck"); if (!D.dataset.ok) { D.dataset.ok = 1; D.innerHTML = S.deck.map((k) => `<div><img data-k="${k}" src="file:///home/claude/arsh-live/studio/streamdeck/com.b6o6.studio.sdPlugin/images/${k}_off@2x.png"></div>`).join(""); }
+    D.style.opacity = vis; D.style.transform = `translateY(${(1 - inK) * 120}px) perspective(1600px) rotateX(${mix(18, 8, inK)}deg)`;
+    D.querySelectorAll("img").forEach((im, i) => { const on = Math.floor((lt * 1.6 + i * .37) % 3) === 0 && lt > 1.2; const want = `_${on ? "on" : "off"}@2x`; const s2 = im.src.replace(/_(on|off)@2x/, want); if (s2 !== im.src) im.src = s2; im.style.transform = on ? "scale(.94)" : "scale(1)"; }); }
+  // الكابشن المتزامن
+  const caps = S.caps || []; let c = null; for (const x of caps) if (lt >= x[0]) c = x; const cap = $("#cap"); cap.style.top = (cy + ch + 40) + "px";
+  if (c) { const next = caps[caps.indexOf(c) + 1]; const cend = Math.min(next ? next[0] : dur, dur) - c[0]; kin(cap, c[1], lt - c[0], cend); cap.querySelectorAll(".w").forEach((w) => { if (c[2] && c[2].includes(w.textContent)) w.style.color = "#ffd166"; else w.style.color = ""; }); } else { cap.innerHTML = ""; cap.dataset.txt = ""; }
+};
+window.init = async function (plan) { PLAN = plan; for (const k of plan.clips) { CL[k] = await (await fetch(`file:///tmp/film/rec/${k}/index.json`)).json(); } await document.fonts.load("80px Alex"); await document.fonts.load("800 80px Taj"); await document.fonts.load("500 40px Taj"); await document.fonts.load("700 40px Taj"); return Object.fromEntries(Object.entries(CL).map(([k, v]) => [k, v.dur])); };
+</script></body></html>
