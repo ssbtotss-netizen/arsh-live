@@ -36,7 +36,7 @@ function saveKeys() { try { const { safeStorage } = require("electron"); const s
 
 /* ---------------- النوافذ ---------------- */
 function createUI() {
-  ui = new BrowserWindow({ width: 1560, height: 940, minWidth: 1100, minHeight: 680, title: "B6O6 STUDIO — بطوط ستوديو", backgroundColor: "#070b14", icon: path.join(__dirname, "icon.png"),
+  ui = new BrowserWindow({ width: 1560, height: 940, minWidth: 720, minHeight: 600, title: "B6O6 STUDIO — بطوط ستوديو", backgroundColor: "#070b14", icon: path.join(__dirname, "icon.png"),
     webPreferences: { partition: PART, preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: true, backgroundThrottling: false } });
   Menu.setApplicationMenu(null);
   ui.loadURL(BASE + "/studio/app.html");
@@ -46,6 +46,14 @@ function createUI() {
   ui.webContents.on("will-navigate", (e, u) => { if (!sameOrigin(u)) { e.preventDefault(); shell.openExternal(u); } });
   ui.webContents.on("did-create-window", (w, d) => { if (!/[?&]b6pop=1/.test((d && d.url) || "")) return; chatWin = w; applyChatWin(); w.on("closed", () => { if (chatWin === w) chatWin = null; toUI("chatwin", { open: false }); }); toUI("chatwin", { open: true }); });
   ui.on("close", (e) => { if ((live.streaming || live.recording) && !app.isQuitting) { const r = dialog.showMessageBoxSync(ui, { type: "warning", buttons: ["إيقاف البث والخروج", "رجوع"], defaultId: 1, cancelId: 1, message: "البث أو التسجيل شغّال الحين", detail: "الخروج يوقف البث والتسجيل." }); if (r !== 0) { e.preventDefault(); return; } stopAll(); } });
+  // SMART ADAPTIVE WORKSPACE: نبلّغ الواجهة بالشاشة الحالية (الاتجاه، الدقة، تكبير ويندوز) ونجبر إعادة الرسم بعد النقل بين شاشات بدقات مختلفة.
+  // هذا يخص نافذة الواجهة فقط — نوافذ البث (OUTPUT) مستقلة وما تتأثر.
+  let dispT = 0; const dispNow = () => { clearTimeout(dispT); dispT = setTimeout(() => { if (!ui || ui.isDestroyed()) return; try { const b = ui.getContentBounds(), d = screen.getDisplayMatching(ui.getBounds()), all = screen.getAllDisplays();
+      toUI("display", { w: b.width, h: b.height, scale: d.scaleFactor, rotation: d.rotation, dw: d.size.width, dh: d.size.height, portraitScreen: d.size.height > d.size.width, id: d.id, count: all.length });
+      ui.webContents.invalidate(); } catch (e) {} }, 120); };
+  for (const ev of ["moved", "resize", "maximize", "unmaximize", "enter-full-screen", "leave-full-screen", "restore"]) ui.on(ev, dispNow);
+  for (const ev of ["display-metrics-changed", "display-added", "display-removed"]) screen.on(ev, dispNow);
+  ui.webContents.on("did-finish-load", dispNow);
   ui.on("closed", () => { ui = null; for (const k of Object.keys(stages)) closeStage(k); for (const k of Object.keys(previews)) closePreview(k); app.quit(); });
 }
 function stageUrl(cv, role, audio) { return `${BASE}/studio/stage.html?canvas=${cv}&role=${role}&audio=${audio ? 1 : 0}`; }
@@ -436,6 +444,9 @@ async function runSelftest() {
   // V32: دقة الألوان للمسار الكامل — نافذة لوحة ألوان حقيقية ← التقاط النافذة ← الدمج ← الترميز (الجديد مقابل القديم) ← فك الترميز كمشغّل
   step("ocr"); try { out.ocr = await ocrPhase(sleep); } catch (e) { out.ocr = { error: String(e && e.stack || e) }; } step("ocr done " + JSON.stringify(out.ocr));
   step("avatars+deck"); try { const mode = avInput(true); await sleep(300); avInput(false); const tok = "selftest-" + Date.now(), got = []; const D = DECK.createDeckServer({ port: 47830, token: tok, onAct: (x) => got.push(x) }); await D.start(); D.stop(); out.avdeck = { avin: mode, deck: "ok" }; } catch (e) { out.avdeck = { error: String(e && e.message || e) }; } step("avdeck " + JSON.stringify(out.avdeck));
+  step("adaptive"); try { const was = ui.getContentSize(), wasMax = ui.isMaximized(); if (wasMax) ui.unmaximize(); const look = () => js(`(() => { const st = document.querySelector('#status').getBoundingClientRect(); return { layout: document.body.dataset.layout, w: innerWidth, h: innerHeight, statusBottom: Math.round(st.bottom), cv: Math.round(document.querySelector('#canvases').getBoundingClientRect().height) }; })()`);
+    ui.setContentSize(760, 1250); await sleep(1500); const p = await look(); await shot("adaptive-portrait"); ui.setContentSize(was[0], was[1]); if (wasMax) ui.maximize(); await sleep(1500); const l = await look(); await shot("adaptive-landscape");
+    out.adaptive = { portrait: p, landscape: l, displays: screen.getAllDisplays().map((d) => ({ size: d.size, scale: d.scaleFactor, rotation: d.rotation })) }; } catch (e) { out.adaptive = { error: String(e && e.message || e) }; } step("adaptive " + JSON.stringify(out.adaptive));
   step("color"); try { out.color = await colorPhase(js, sleep, step); } catch (e) { out.color = { error: String(e && e.stack || e) }; } step("color done " + JSON.stringify(out.color && { cap: out.color.capture && out.color.capture.mean, nw: out.color.newEngine && out.color.newEngine.mean, old: out.color.legacy && out.color.legacy.mean, err: out.color.error }));
   stopRec(); await sleep(4000);
   try { out.recFileBytes = fs.statSync(live.recFile).size; } catch { out.recFileBytes = 0; }
