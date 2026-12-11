@@ -75,6 +75,7 @@ jobs:
           "avdeck: " + ($j.avdeck | ConvertTo-Json -Compress -Depth 5)
           "adaptive: " + ($j.adaptive | ConvertTo-Json -Compress -Depth 6)
           "stall: " + ($j.stall | ConvertTo-Json -Compress -Depth 6)
+          "ipc: " + ($j.ipc | ConvertTo-Json -Compress -Depth 4)
           "engine: " + ($j.engine | ConvertTo-Json -Compress -Depth 6)
           Get-ChildItem selftest -Filter *.mkv | Remove-Item
           if ($j.recFileBytes -lt 100000) { throw "recording failed" }

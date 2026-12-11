@@ -56,7 +56,16 @@ function createUI() {
   ui.webContents.on("did-finish-load", dispNow);
   ui.on("closed", () => { ui = null; for (const k of Object.keys(stages)) closeStage(k); for (const k of Object.keys(previews)) closePreview(k); app.quit(); });
 }
-function stageUrl(cv, role, audio) { return `${BASE}/studio/stage.html?canvas=${cv}&role=${role}&audio=${audio ? 1 : 0}`; }
+function stageUrl(cv, role, audio) { return `${BASE}/studio/stage.html?canvas=${cv}&role=${role}&audio=${audio ? 1 : 0}&pcmv=2`; }
+/* V33.2: قراءة آمنة لقطع الصوت القادمة من المسرح — تقبل الصيغتين (ArrayBuffer القديمة و {b,f} الجديدة) وأي TypedArray،
+   وترفض أي شي ثاني بدون ما يطيح البرنامج (كان Buffer.from(Object) يرمي استثناء في العملية الرئيسية). */
+const PCM_MAX = 48000 * 4; // ثانية كاملة كحد أقصى للقطعة (القطع الطبيعية 20ms = 3840 بايت)
+function pcmOf(d) { let raw = d, ef;
+  if (d && typeof d === "object" && !ArrayBuffer.isView(d) && !(d instanceof ArrayBuffer) && "b" in d) { raw = d.b; ef = Number(d.f); if (!Number.isFinite(ef) || ef < 0) ef = undefined; }
+  let b = null; if (raw instanceof ArrayBuffer) b = Buffer.from(raw); else if (ArrayBuffer.isView(raw)) b = Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength);
+  if (!b || !b.length || b.length > PCM_MAX || b.length % 4) return null; return { b, ef }; }
+const ipcLog = { n: 0, last: {} }; function ipcBad(where, e) { ipcLog.n++; const k = where + ":" + (e && e.message || e); const now = Date.now(); if (now - (ipcLog.last[k] || 0) < 60000) return; ipcLog.last[k] = now;
+  try { fs.appendFileSync(path.join(app.getPath("userData"), "b6o6-errors.log"), JSON.stringify({ t: new Date().toISOString(), where, err: String(e && e.stack || e).slice(0, 800), v: app.getVersion() }) + "\n"); } catch {} }
 function openStage(cv) {
   if (stages[cv] && !stages[cv].isDestroyed()) return stages[cv];
   const c = ST.canvases[cv], audioHost = cv === audioCanvas();
@@ -363,14 +372,16 @@ handle("studio:obs", () => { // استيراد من OBS: قراءة فقط — �
   try { for (const f of fs.readdirSync(dir)) if (/\.json$/i.test(f) && !/\.bak$/i.test(f)) { try { out.push({ file: f, data: JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")) }); } catch {} } } catch {}
   return out; });
 handle("studio:update", (op) => updater(op));
-ipcMain.on("stage:msg", (e, cv, role, t, d) => {
+// عزل أخطاء IPC: رسالة غير صالحة من المسرح تنسجّل وتنرفض، وما توصل لنافذة خطأ أو تطيّح العملية الرئيسية وسط البث
+ipcMain.on("stage:msg", (e, cv, role, t, d) => { try { stageMsg(e, cv, role, t, d); } catch (err) { ipcBad("stage:" + t, err); } });
+function stageMsg(e, cv, role, t, d) {
   if (t === "fit") { fitK[role === "preview" ? cv + "p" : cv] = d; }
   if (t === "perf" && role === "program") ENG.perf(cv, d);
-  if (t === "pcm") { const raw = d && d.b ? d.b : d, ef = d && d.b ? +d.f : undefined, b = Buffer.from(raw), now = performance.now(); ENG.pcmIn(now); for (const p of live.procs) { if (p.legacy) { if (p.audio && p.audio.writable && !p.audio.writableNeedDrain) p.audio.write(b); } else if (p.tl) p.tl.pushPCM(b, now, ef); } return; }
+  if (t === "pcm") { const P = pcmOf(d); if (!P) { ipcBad("pcm", "invalid pcm chunk " + Object.prototype.toString.call(d)); return; } const b = P.b, ef = P.ef, now = performance.now(); ENG.pcmIn(now); for (const p of live.procs) { if (p.legacy) { if (p.audio && p.audio.writable && !p.audio.writableNeedDrain) p.audio.write(b); } else if (p.tl) p.tl.pushPCM(b, now, ef); } return; }
   if (t === "lat" && role === "program") { LAT = { cam: d && d.cam != null ? +d.cam : null, mic: d && d.mic != null ? +d.mic : null, at: Date.now() }; applySync(); }
   if (t === "synctest-done" && SYNCT) SYNCT.shown = d;
   if (t === "ocr") { if (role === "program") ocrFrame(d); return; }
-  toUI("stage", { canvas: cv, role, t, d }); });
+  toUI("stage", { canvas: cv, role, t, d }); }
 
 /* ---------------- التحديث التلقائي الآمن ---------------- */
 let upd = null, updInfo = null;
@@ -487,6 +498,9 @@ async function runSelftest() {
   step("sync legacy"); const sl = strip(await runSyncTest({ n: 20, every: 1500, legacy: true }).catch((e) => ({ ok: false, error: String(e) }))); step("sync unified " + JSON.stringify(sl));
   const su = strip(await runSyncTest({ n: 20, every: 1500 }).catch((e) => ({ ok: false, error: String(e) }))); step("sync done " + JSON.stringify(su)); out.sync = { legacy: sl, unified: su };
   // V33: «التجمد ثم التسارع» — نعلّق المسرح فعلياً 2.5 ث مرتين أثناء تسجيل 20 ث، ونقيس طول الملف مقابل الوقت الحقيقي (قديم مقابل جديد)
+  // V33.2: رسائل صوت بكل الصيغ (القديمة/الجديدة/غلط) — البرنامج ما يطيح ولا تطلع نافذة خطأ
+  { const errs0 = ipcLog.n; let threw = null; try { const ab = new Int16Array(1920).buffer; for (const d of [ab, { b: ab, f: 1000 }, { foo: 1 }, "x", null, { b: { x: 1 } }, new ArrayBuffer(3)]) stageMsg(null, "h", "program", "pcm", d); } catch (e) { threw = String(e && e.message || e); }
+    out.ipc = { threw, rejected: ipcLog.n - errs0, log: (() => { try { return fs.readFileSync(path.join(app.getPath("userData"), "b6o6-errors.log"), "utf8").split("\n").filter(Boolean).length; } catch { return 0; } })() }; step("ipc " + JSON.stringify(out.ipc)); }
   step("stall"); out.stall = {};
   const fileDur = (f) => new Promise((r) => { const q = spawn(ffmpegPath(), ["-hide_banner", "-i", f], { windowsHide: true }); let e = ""; q.stderr.on("data", (d) => { e += d; }); q.on("close", () => { const m = /Duration: (\d+):(\d+):([\d.]+)/.exec(e); r(m ? Math.round((+m[1] * 3600 + +m[2] * 60 + +m[3]) * 1000) : null); }); q.on("error", () => r(null)); });
   for (const mode of ["before-v33", "v33"]) { try { const cv = live.recProc ? live.recProc.cv : "h", f = path.join(SELFTEST, `stall-${mode}.mkv`); const g = { enc: F.pickEncoder("auto", encoders), bitrate: 6000, fps: 30, codec: "h264", rc: "cbr", keyint: 2, targets: [{ file: f, fileFmt: "matroska" }] };
