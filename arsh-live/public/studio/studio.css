@@ -182,3 +182,4 @@ body[data-layout=portrait] .work.locked .rowrz{display:none}
 .pord li b{flex:1}.pord .grip{opacity:.5}.pord li.dragging{opacity:.4}.pord li.dropb{box-shadow:0 -3px 0 var(--gold)}.pord li.dropa{box-shadow:0 3px 0 var(--gold)}
 body.ultrawide .work{grid-template-columns:320px minmax(0,1fr) 380px}
 @media (max-width:900px){body[data-layout=portrait] #dockControls .ctl{grid-template-columns:repeat(2,1fr)}}
+.engpill{cursor:pointer}.engbig{font-size:18px;font-weight:700;padding:14px;border-radius:12px;margin-bottom:10px;background:var(--pn2)}.engbig.g{border:1px solid #22c55e66}.engbig.w{border:1px solid #f59e0b88}.engt{width:100%;border-collapse:collapse}.engt td{padding:6px 8px;border-bottom:1px solid var(--ln)}
