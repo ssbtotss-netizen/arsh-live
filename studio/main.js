@@ -201,8 +201,9 @@ function boostEngine() { if (process.platform !== "win32" || ST.engPrio === fals
   for (const p of live.procs) if (p.pid) pids.push(p.pid);
   const fresh = pids.filter((x) => x && !prioDone.has(x)); if (!fresh.length) return; const res = { cpu: {}, gpu: {} };
   for (const pid of fresh) { prioDone.add(pid); try { os.setPriority(pid, os.constants.priority.PRIORITY_ABOVE_NORMAL); res.cpu[pid] = "above_normal"; } catch (e) { res.cpu[pid] = "fail"; } }
-  const ps = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", PRIO_PS, ...fresh.map(String)], { windowsHide: true }); let out = "";
-  ps.stdout.on("data", (d) => { out += d; }); ps.on("error", () => {}); ps.on("close", () => { for (const l of out.split(/\r?\n/)) { const m2 = /^(\d+)=(.+)$/.exec(l.trim()); if (m2) res.gpu[m2[1]] = m2[2] === "0" ? "high" : m2[2]; } ENG.prio = { ...(ENG.prio || {}), ...res, at: Date.now() }; }); }
+  const psf = path.join(app.getPath("temp"), "b6o6-prio.ps1"); try { fs.writeFileSync(psf, PRIO_PS); } catch {}
+  const ps = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", psf, ...fresh.map(String)], { windowsHide: true }); let out = "", perr = "";
+  ps.stdout.on("data", (d) => { out += d; }); ps.stderr.on("data", (d) => { perr += d; }); ps.on("error", (e) => { ENG.prio = { ...(ENG.prio || {}), err: String(e.message) }; }); ps.on("close", () => { if (perr) res.err = perr.slice(0, 300); for (const l of out.split(/\r?\n/)) { const m2 = /^(\d+)=(.+)$/.exec(l.trim()); if (m2) res.gpu[m2[1]] = m2[2] === "0" ? "high" : m2[2]; } const o = ENG.prio || {}; ENG.prio = { cpu: { ...(o.cpu || {}), ...res.cpu }, gpu: { ...(o.gpu || {}), ...res.gpu }, err: res.err || o.err, at: Date.now() }; }); }
 setInterval(boostEngine, 5000);
 
 /* ---------------- مراقبة الأداء والاتصال ---------------- */
