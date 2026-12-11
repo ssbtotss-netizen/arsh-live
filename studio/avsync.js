@@ -23,7 +23,7 @@ class Timeline {
   //  - لو جت متأخرة (الواجهة/المسرح علّق ثم أرسل المتراكم دفعة وحدة) والمكان انملأ صمت → نقص الجزء المتأخر بدل ما نضيفه بعد الصمت.
   //    هذا كان سبب «التجمد ثم التسارع»: الصوت المتراكم ينضاف فوق الوقت الحقيقي، فالفيديو يلحقه، فالبث يصير أطول من الواقع ومشغّل المنصة يسرّع.
   //  - ولا نسمح أبداً للصوت يسبق الساعة الحقيقية بأكثر من wallTolMs.
-  pushPCM(buf, now, endFrame) { if (!buf || !buf.length) return; if (this.oldMode) { endFrame = undefined; now = null; } // oldMode: سلوك ما قبل V33 للمقارنة في الفحص الذاتي فقط let b = buf.length % BPS ? buf.subarray(0, buf.length - (buf.length % BPS)) : buf; const n = b.length / BPS;
+  pushPCM(buf, now, endFrame) { if (!buf || !buf.length) return; if (this.oldMode) { endFrame = undefined; now = null; } /* oldMode: سلوك ما قبل V33 للمقارنة في الفحص الذاتي فقط */ let b = buf.length % BPS ? buf.subarray(0, buf.length - (buf.length % BPS)) : buf; const n = b.length / BPS;
     if (endFrame != null && isFinite(endFrame)) { const start = endFrame - n; let pos = this.base == null ? null : start - this.base;
       if (pos == null || endFrame < (this.lastEnd || 0) || pos - this.aRecv > 10 * RATE) { if (this.base != null) this.st.aRebase++; this.base = start - this.aRecv; pos = this.aRecv; } // أول قطعة، أو المسرح انعاد تشغيله (الساعة رجعت لورا)
       this.lastEnd = endFrame;
