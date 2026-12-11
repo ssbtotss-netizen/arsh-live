@@ -212,7 +212,9 @@
 
   /* ---------------- الصوت: المكسر (المضيف الصوتي فقط) ---------------- */
   let AC = null, master = null, chans = new Map(), owners = new Set(), elRoutes = new WeakMap(), pcmNode = null;
-  const WORKLETS = `
+  // V33.2: صيغة الصوت الجديدة (مع توقيت كرت الصوت) فقط لما البرنامج المثبّت يطلبها — النسخ الأقدم تتوقع ArrayBuffer (ملفات الموقع تتحدث قبل البرنامج)
+  const PCMV2 = new URLSearchParams(location.search).get("pcmv") === "2";
+  const WORKLETS = `const PCMV2=${PCMV2};
   class Gate extends AudioWorkletProcessor{ static get parameterDescriptors(){ return [{name:"th",defaultValue:-45},{name:"on",defaultValue:0}] }
    constructor(){ super(); this.g=1 }
    process(i,o,p){ const a=i[0], b=o[0]; if(!a||!a.length){ return true } const on=p.on[0]>.5, th=p.th[0]; let s=0,n=0; for(const c of a){ for(let k=0;k<c.length;k++){ s+=c[k]*c[k]; n++ } } const db=10*Math.log10(s/Math.max(1,n)+1e-12);
@@ -220,7 +222,7 @@
   registerProcessor("b6-gate",Gate);
   class Tap extends AudioWorkletProcessor{ constructor(){ super(); this.buf=new Int16Array(960*2); this.n=0 }
    process(i){ const a=i[0]; if(!a||!a.length) return true; const L=a[0], R=a[1]||a[0]; for(let k=0;k<L.length;k++){ let l=Math.max(-1,Math.min(1,L[k])), r=Math.max(-1,Math.min(1,R[k])); this.buf[this.n++]=l<0?l*32768:l*32767; this.buf[this.n++]=r<0?r*32768:r*32767;
-     if(this.n>=this.buf.length){ this.port.postMessage({b:this.buf.buffer,f:currentFrame+k+1},[this.buf.buffer]); this.buf=new Int16Array(960*2); this.n=0 } } return true } }
+     if(this.n>=this.buf.length){ if(PCMV2) this.port.postMessage({b:this.buf.buffer,f:currentFrame+k+1},[this.buf.buffer]); else this.port.postMessage(this.buf.buffer,[this.buf.buffer]); this.buf=new Int16Array(960*2); this.n=0 } } return true } }
   registerProcessor("b6-tap",Tap);`;
   let acReady = null, acOk = false;
   function audioInit() { if (!AUDIO_HOST) return Promise.resolve(); return acReady || (acReady = audioInit0()); }
