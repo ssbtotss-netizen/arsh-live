@@ -16,10 +16,23 @@ class Timeline {
   constructor(fps, opts) { opts = opts || {}; this.fps = +fps || 30; this.period = 1000 / this.fps; this.t0 = 0; this.vSent = 0;
     this.q = []; this.qBytes = 0; this.aRecv = 0; this.aWritten = 0; this.lastPcm = 0; this.delayMs = Math.max(0, +opts.delayMs || 0);
     this.maxQueueMs = opts.maxQueueMs || 3000; this.silenceAfterMs = opts.silenceAfterMs || 250;
-    this.st = { vDup: 0, vSkip: 0, aSilence: 0, aOverflow: 0 }; }
+    this.st = { vDup: 0, vSkip: 0, aSilence: 0, aOverflow: 0, aLate: 0, aGap: 0, aRebase: 0 }; this.base = null; this.wallTolMs = opts.wallTolMs || 400; }
   start(now) { if (!this.t0) this.t0 = now; }
   /** قطعة صوت من المكسر: تُحفظ كما هي */
-  pushPCM(buf, now) { if (!buf || !buf.length) return; const b = buf.length % BPS ? buf.subarray(0, buf.length - (buf.length % BPS)) : buf; this.q.push(b); this.qBytes += b.length; this.aRecv += b.length / BPS; if (now != null) this.lastPcm = now; }
+  // V33: كل قطعة تحمل موقعها على ساعة كرت الصوت (endFrame). نحطها في مكانها الصحيح بدل «آخر الطابور»:
+  //  - لو جت متأخرة (الواجهة/المسرح علّق ثم أرسل المتراكم دفعة وحدة) والمكان انملأ صمت → نقص الجزء المتأخر بدل ما نضيفه بعد الصمت.
+  //    هذا كان سبب «التجمد ثم التسارع»: الصوت المتراكم ينضاف فوق الوقت الحقيقي، فالفيديو يلحقه، فالبث يصير أطول من الواقع ومشغّل المنصة يسرّع.
+  //  - ولا نسمح أبداً للصوت يسبق الساعة الحقيقية بأكثر من wallTolMs.
+  pushPCM(buf, now, endFrame) { if (!buf || !buf.length) return; if (this.oldMode) { endFrame = undefined; now = null; } // oldMode: سلوك ما قبل V33 للمقارنة في الفحص الذاتي فقط let b = buf.length % BPS ? buf.subarray(0, buf.length - (buf.length % BPS)) : buf; const n = b.length / BPS;
+    if (endFrame != null && isFinite(endFrame)) { const start = endFrame - n; let pos = this.base == null ? null : start - this.base;
+      if (pos == null || endFrame < (this.lastEnd || 0) || pos - this.aRecv > 10 * RATE) { if (this.base != null) this.st.aRebase++; this.base = start - this.aRecv; pos = this.aRecv; } // أول قطعة، أو المسرح انعاد تشغيله (الساعة رجعت لورا)
+      this.lastEnd = endFrame;
+      if (pos > this.aRecv + RATE / 100) { const gap = Math.floor(pos - this.aRecv); this.q.push(Buffer.alloc(gap * BPS)); this.qBytes += gap * BPS; this.aRecv += gap; this.st.aGap += gap; }
+      else if (pos < this.aRecv) { const cut = Math.min(n, Math.ceil(this.aRecv - pos)); this.st.aLate += cut; b = b.subarray(cut * BPS); } }
+    if (endFrame == null && now != null && this.t0) { const wallS = Math.floor((now - this.t0 + this.wallTolMs) / 1000 * RATE), over = this.aRecv + b.length / BPS - wallS; if (over > 0) { const cut = Math.min(b.length / BPS, over); this.st.aLate += cut; b = b.subarray(cut * BPS); } }
+    if (now != null) this.lastPcm = now; if (!b.length) return; this.q.push(b); this.qBytes += b.length; this.aRecv += b.length / BPS; }
+  /** كم الصوت سابق الساعة الحقيقية (ms) — لازم يبقى قريب من صفر */
+  aheadMs(now) { return this.t0 ? Math.round(this.aRecv / RATE * 1000 - (now - this.t0)) : 0; }
   /** ساعة البث (ms): زمن الصوت المستلم — وإذا الصوت ما يوصل (المكسر متوقف) نكمل بساعة الجهاز ونكتب صمت */
   clockMs(now) { this.start(now); const wall = now - this.t0, a = this.aRecv / RATE * 1000;
     if (this.lastPcm && now - this.lastPcm < this.silenceAfterMs) return a;

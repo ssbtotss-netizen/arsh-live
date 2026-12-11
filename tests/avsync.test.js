@@ -41,4 +41,19 @@ for (const [h, busy, drift] of (process.env.QUICK ? [[1, .25, 60]] : [[1, 0, 0],
 const T = new Timeline(30, { delayMs: 0 }); let now = 0, vF = 0, inS = 0; const run = (ms) => { for (let t = 0; t < ms; t += 15.625) { now += 15.625; T.pushPCM(Buffer.alloc(750 * BPS), now); inS += 750; while (T.audioOut(1e9)); const n = T.videoDue(now); if (n > 0) { T.videoWrote(n); vF += n; } } };
 run(4000); const k0 = inS / 48 - vF * 1000 / 30; T.setDelay(120); run(3000); const k1 = inS / 48 - vF * 1000 / 30; T.setDelay(40); run(3000); const k2 = inS / 48 - vF * 1000 / 30;
 ok(Math.abs(k0) < 40 && Math.abs(k1 - 120) < 40 && Math.abs(k2 - 40) < 40, `live offset change (no restart): audio after picture ${Math.round(k0)} → ${Math.round(k1)} → ${Math.round(k2)} ms (targets 0/120/40), audio untouched`);
-console.log(`${okN} passed, ${badN} failed`); process.exit(badN ? 1 : 0);
+
+// V33: المسرح يعلّق (ما توصل قطع صوت) ثم يرسل المتراكم دفعة وحدة — قبل: الصوت ينضاف بعد الصمت → البث أطول من الواقع → «تجمد ثم تسارع»
+{ const { Timeline: TL } = require("../studio/avsync.js");
+  function stall(useFrames) { const T = new TL(30), tick = 15.625, chunk = 960; let now = 0, nextChunk = 0, frame = 0, held = [], maxAhead = 0, vW = 0;
+    for (let i = 0; i < 60 * 64; i++) { now += tick; const stalled = (now % 20000) > 17000; // كل 20 ث: تعليق 3 ث
+      while (nextChunk <= now) { frame += chunk; held.push([Buffer.alloc(chunk * BPS, 1), frame]); nextChunk += chunk / RATE * 1000; }
+      if (!stalled) { for (const [b, f] of held) T.pushPCM(b, now, useFrames ? f : undefined); held = []; }
+      let a; while ((a = T.audioOut(19200))) {} let n = T.videoDue(now); if (n > 15) n -= T.skipVideo(n - 1); if (n > 0) { const k = Math.min(n, 4); T.videoWrote(k); vW += k; }
+      maxAhead = Math.max(maxAhead, T.aheadMs(now)); }
+    return { maxAhead, ahead: T.aheadMs(now), late: T.st.aLate, videoAheadMs: Math.round(vW * 1000 / 30 - now) }; }
+  const before = stall(false), after = stall(true);
+  console.log("stall test before:", JSON.stringify(before), "after:", JSON.stringify(after));
+  ok(after.maxAhead < 120 && Math.abs(after.ahead) < 120, `renderer stalls 3s every 20s: audio never runs ahead of real time (max ${after.maxAhead}ms, was ${before.maxAhead}ms) → no catch-up speed-up`);
+  ok(after.videoAheadMs < 150, `video stays on real time after stalls (${after.videoAheadMs}ms)`);
+  ok(after.late > 0, `late audio from the stall is trimmed (${after.late} samples), not appended after the silence`);
+  console.log(`${okN} passed, ${badN} failed`); process.exit(badN ? 1 : 0); }

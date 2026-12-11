@@ -130,7 +130,7 @@ function spawnGroup(cv, g, kind) {
     p.tl.overflow();
     if (p.audio && p.audio.writable) { while (!p.audio.writableNeedDrain) { const a = p.tl.audioOut(19200); if (!a) break; p.audio.write(a); } }
     let n = p.tl.videoDue(now); if (n > fps / 2) { const k = p.tl.skipVideo(n - 1); p.st.myDrop += k; n -= k; } // المرمّز متأخر ثانيتين: الصورة تقفز للحاضر، الصوت ما يتأثر
-    if (n > 0 && !p.stdin.writableNeedDrain) { const k = Math.min(n, 4), b = img.toBitmap(); for (let i = 0; i < k; i++) { p.stdin.write(b); p.st.sent++; } p.tl.videoWrote(k); if (k > 1) p.tl.st.vDup += k - 1; } }, Math.max(4, Math.floor(period / 3)));
+    if (n > 0 && !p.stdin.writableNeedDrain) { const k = Math.min(n, 4); if (p.__img !== img) { p.__img = img; p.__bmp = img.toBitmap(); ENG.tot.written++; } else ENG.tot.stale++; const b = p.__bmp; for (let i = 0; i < k; i++) { p.stdin.write(b); p.st.sent++; } p.tl.videoWrote(k); if (k > 1) p.tl.st.vDup += k - 1; } }, Math.max(4, Math.floor(period / 3)));
   p.on("close", (code) => { clearInterval(p.timer); if (p.audio) { try { p.audio.destroy(); } catch {} } live.procs = live.procs.filter((x) => x !== p); if (live.recProc === p) live.recProc = null;
     if (kind === "stream" && live.streaming && !p.stopping) { // انقطاع: إعادة اتصال تلقائية بتأخير متزايد
       const wait = Math.min(30000, 2000 * Math.pow(2, live.retry++)); toUI("live", { ...pubLive(), warn: `انقطع البث (${(p.err.split("\n").filter(Boolean).pop() || "").slice(0, 160).replace(/rtmps?:\/\/\S+/g, F.redact)}) — إعادة المحاولة بعد ${Math.round(wait / 1000)} ث` });
@@ -163,6 +163,48 @@ function stopAll() { stopStream(); stopRec(); }
 function relBlock() { if (!live.streaming && !live.recording && blocker != null) { try { powerSaveBlocker.stop(blocker); } catch {} blocker = null; } }
 const pubLive = () => ({ streaming: live.streaming, recording: live.recording, startedAt: live.startedAt, recAt: live.recAt, recFile: live.recFile || "", procs: live.procs.map((p) => ({ kind: p.kind, cv: p.cv, enc: p.g.enc, targets: p.g.targets.map((t) => t.file ? "تسجيل" : (t.name || t.platform || "RTMP")) })) });
 
+/* ================= V33 HYPER ENGINE: قياس كل نوع دروب لحاله + أولوية المحرك =================
+   render  = المسرح (الرسم) علّق أو أبطأ من المعدل → نفس الإطار يتكرر (تجمد)
+   capture = الكاميرا/اللعبة توصل إطارات أقل من المتوقع
+   encode  = المرمّز ما يلحق (speed<1 أو المدخل مسدود) → نتخطى إطارات
+   network = الإنترنت/المنصة ما تستقبل بالسرعة المطلوبة
+   pacing  = عدم انتظام وصول الإطارات للمرمّز
+   ahead   = الوسائط سبقت الوقت الحقيقي (سبب «التجمد ثم التسارع») — لازم صفر */
+const ENG = { stage: {}, pcm: { last: 0, maxGap: 0 }, win: [], tot: { render: 0, capture: 0, encode: 0, network: 0, written: 0, stale: 0 }, prio: null,
+  pcmIn(now) { if (this.pcm.last) this.pcm.maxGap = Math.max(this.pcm.maxGap, now - this.pcm.last); this.pcm.last = now; },
+  perf(cv, d) { this.stage[cv] = { ...d, at: Date.now() }; } };
+function engTick(outs, gpu, appCpu) { const now = Date.now(), tFps = +ST.fps || 30, issues = [], m = {};
+  const st = Object.entries(ENG.stage).filter(([cv]) => ST.canvases[cv] && ST.canvases[cv].on);
+  m.renderFps = st.length ? Math.min(...st.map(([, d]) => d.fps || 0)) : null; m.renderStallMs = st.length ? Math.max(...st.map(([, d]) => d.lagMax || 0)) : 0; m.audioGapMs = Math.round(ENG.pcm.maxGap); ENG.pcm.maxGap = 0;
+  const caps = []; for (const [cv, d] of st) for (const c of d.cams || []) caps.push({ ...c, cv }); m.capture = caps;
+  let encLag = 0, netLag = 0, ahead = 0; for (const p of live.procs) { const k = p.__eng || (p.__eng = { skip0: 0, w0: 0, s0: 0 }), vs = p.tl ? p.tl.st.vSkip : 0, my = p.st.myDrop || 0;
+    const newSkip = (vs + my) - k.skip0; k.skip0 = vs + my; const isNet = p.kind === "stream" && /Connection|Broken pipe|timed out|fifo.*(drop|overflow)|Error writing|I\/O error/i.test(p.err.slice(-600)) && (p.__errLen !== p.err.length);
+    p.__errLen = p.err.length; if (newSkip > 0) { if (isNet || (p.kind === "stream" && p.g.enc !== "x264" && (gpu == null || gpu < 85) && appCpu < 85 && (p.st.speed || 1) < .97)) { netLag += newSkip; ENG.tot.network += newSkip; } else { encLag += newSkip; ENG.tot.encode += newSkip; } }
+    if (p.tl) ahead = Math.max(ahead, p.tl.aheadMs(performance.now())); }
+  m.encodeSkips = encLag; m.networkSkips = netLag; m.aheadMs = ahead;
+  const renderBad = m.renderStallMs > 150 || (m.renderFps != null && m.renderFps < tFps * .7 && live.procs.length);
+  if (renderBad) { ENG.tot.render++; issues.push({ k: "render", sev: m.renderStallMs > 500 ? 2 : 1, msg: gpu != null && gpu > 90 ? "يا عسل، كرت الشاشة عليه ضغط مرتفع، وهذا يخلي رسم المشهد يتأخر ويتكرر الإطار." : "رسم المشهد تأخر لحظة (المسرح علّق " + m.renderStallMs + "ms) — الإطار يتكرر بدل ما يتسارع البث.", fix: "خفّف الإضافات المتحركة غير الظاهرة، أو حدّد إطارات اللعبة (FPS Cap) أقل من شاشتك بـ 10%، وخلّ «أولوية المحرك» مفعّلة." }); }
+  for (const c of caps) { const exp = c.type === "camera" ? 24 : tFps * .8; if (c.fps && c.fps < exp * .6) { ENG.tot.capture++; issues.push({ k: "capture", sev: 1, msg: `${c.name || (c.type === "camera" ? "الكاميرا" : "الالتقاط")} توصل ${c.fps} إطار فقط بالثانية.`, fix: c.type === "camera" ? "جرّب منفذ USB ثاني أو دقة أقل للكاميرا، أو سكّر أي برنامج ثاني يستخدمها." : "استخدم التقاط النافذة بدل الشاشة كاملة، وشغّل اللعبة بوضع Borderless." }); } }
+  if (encLag) issues.push({ k: "encode", sev: encLag > tFps ? 2 : 1, msg: "محرك الترميز ما يقدر يعالج الإطارات بالسرعة المطلوبة (" + encLag + " إطار انتخطى).", fix: "استخدم ترميز كرت الشاشة (NVENC/AMF/QSV)، أو Preset أسرع، أو قلّل الدقة/الإطارات لهذا المخرج فقط." });
+  if (netLag) issues.push({ k: "network", sev: netLag > tFps ? 2 : 1, msg: "اتصال الإنترنت غير مستقر، وهذا يؤثر على جودة البث (" + netLag + " إطار).", fix: "استخدم كيبل بدل الواي فاي، أو قلّل Bitrate لهذي المنصة، أو أوقف التحميلات بالخلفية." });
+  if (ahead > 250) issues.push({ k: "ahead", sev: 2, msg: "البث سبق الوقت الحقيقي بـ " + ahead + "ms — المحرك يصححه تلقائياً.", fix: "" });
+  ENG.win.push({ at: now, ...m, issues: issues.map((x) => x.k) }); if (ENG.win.length > 60) ENG.win.shift();
+  const w = ENG.win.slice(-10), cnt = (k) => w.filter((x) => x.issues.includes(k)).length; const worst = issues.reduce((a, x) => Math.max(a, x.sev), 0);
+  const level = !live.procs.length ? "idle" : worst >= 2 || cnt("render") + cnt("encode") + cnt("network") > 3 ? (issues.find((x) => x.k === "network") ? "net" : issues.find((x) => x.k === "encode") ? "enc" : "busy") : issues.length ? "ok" : "great";
+  return { level, issues, m, tot: ENG.tot, prio: ENG.prio }; }
+// أولوية المحرك: المسارح + عملية كرت الشاشة في Chromium + FFmpeg (فوق العادي للمعالج، وعالية لجدولة كرت الشاشة) — زي ما يسوي OBS لما اللعبة تاخذ كرت الشاشة 100%
+const PRIO_PS = `Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class B6G{[DllImport("gdi32.dll")]public static extern int D3DKMTSetProcessSchedulingPriorityClass(IntPtr h,int c);[DllImport("kernel32.dll")]public static extern IntPtr OpenProcess(int a,bool i,int p);[DllImport("kernel32.dll")]public static extern bool CloseHandle(IntPtr h);}'; foreach($x in $args){$h=[B6G]::OpenProcess(0x0600,$false,[int]$x); if($h -eq [IntPtr]::Zero){"$x=open-fail";continue}; $r=[B6G]::D3DKMTSetProcessSchedulingPriorityClass($h,4); [void][B6G]::CloseHandle($h); "$x=$r"}`;
+const prioDone = new Set();
+function boostEngine() { if (process.platform !== "win32" || ST.engPrio === false) return; const pids = [];
+  try { for (const m of app.getAppMetrics()) if (m.type === "GPU") pids.push(m.pid); } catch {}
+  for (const w of Object.values(stages)) try { if (w && !w.isDestroyed()) pids.push(w.webContents.getOSProcessId()); } catch {}
+  for (const p of live.procs) if (p.pid) pids.push(p.pid);
+  const fresh = pids.filter((x) => x && !prioDone.has(x)); if (!fresh.length) return; const res = { cpu: {}, gpu: {} };
+  for (const pid of fresh) { prioDone.add(pid); try { os.setPriority(pid, os.constants.priority.PRIORITY_ABOVE_NORMAL); res.cpu[pid] = "above_normal"; } catch (e) { res.cpu[pid] = "fail"; } }
+  const ps = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", PRIO_PS, ...fresh.map(String)], { windowsHide: true }); let out = "";
+  ps.stdout.on("data", (d) => { out += d; }); ps.on("error", () => {}); ps.on("close", () => { for (const l of out.split(/\r?\n/)) { const m2 = /^(\d+)=(.+)$/.exec(l.trim()); if (m2) res.gpu[m2[1]] = m2[2] === "0" ? "high" : m2[2]; } ENG.prio = { ...(ENG.prio || {}), ...res, at: Date.now() }; }); }
+setInterval(boostEngine, 5000);
+
 /* ---------------- مراقبة الأداء والاتصال ---------------- */
 let cpuPrev = os.cpus();
 function cpuPct() { const now = os.cpus(); let idle = 0, tot = 0; now.forEach((c, i) => { const p = cpuPrev[i] || c; for (const k of Object.keys(c.times)) tot += c.times[k] - p.times[k]; idle += c.times.idle - p.times.idle; }); cpuPrev = now; return tot ? Math.round(100 * (1 - idle / tot)) : 0; }
@@ -182,7 +224,8 @@ setInterval(() => { if (!ui) return; const outs = live.procs.map((p) => { const 
   const m = app.getAppMetrics(); const appCpu = Math.round(m.reduce((a, x) => a + (x.cpu ? x.cpu.percentCPUUsage : 0), 0));
   mainLagPub = { max: Math.round(mainLag.max), avg: Math.round(mainLag.sum / Math.max(1, mainLag.n)) }; mainLag = { max: 0, sum: 0, n: 0 };
   const sp = live.procs.find((p) => p.tl); const sync = { raw: !!AS.raw, auto: AS.auto, autoMs: autoDelay(), offset: AS.offset, minSrc: AS.minSrc, applied: syncDelay(), cam: LAT.cam, mic: LAT.mic, skew: sp ? sp.tl.skewMs() : null, queue: sp ? sp.tl.queueMs() : null, silence: sp ? Math.round(sp.tl.st.aSilence / 48) : 0, overflow: sp ? Math.round(sp.tl.st.aOverflow / 48) : 0, vDup: sp ? sp.tl.st.vDup : 0, vSkip: sp ? sp.tl.st.vSkip : 0 };
-  toUI("stats", { sync, mainLag: mainLagPub, gpuPct, cpu: cpuPct(), appCpu, ramUsed: Math.round((os.totalmem() - os.freemem()) / 1048576), ramTot: Math.round(os.totalmem() / 1048576), appRam: Math.round(m.reduce((a, x) => a + (x.memory ? x.memory.workingSetSize : 0), 0) / 1024), gpu: gpuName, outs, live: pubLive() }); }, 1000);
+  let eng = null; try { eng = engTick(outs, gpuPct, appCpu); } catch (e) {}
+  toUI("stats", { eng, sync, mainLag: mainLagPub, gpuPct, cpu: cpuPct(), appCpu, ramUsed: Math.round((os.totalmem() - os.freemem()) / 1048576), ramTot: Math.round(os.totalmem() / 1048576), appRam: Math.round(m.reduce((a, x) => a + (x.memory ? x.memory.workingSetSize : 0), 0) / 1024), gpu: gpuName, outs, live: pubLive() }); }, 1000);
 
 /* ---------------- اختبار مزامنة الصوت والصورة (قياس حقيقي من ملف مسجّل) ----------------
    المسرح يعرض وميض أبيض ويصدر نغمة في نفس اللحظة، نسجّل بنفس محرك البث، ثم FFmpeg يقيس توقيت الوميض (showinfo)
@@ -317,7 +360,8 @@ handle("studio:obs", () => { // استيراد من OBS: قراءة فقط — �
 handle("studio:update", (op) => updater(op));
 ipcMain.on("stage:msg", (e, cv, role, t, d) => {
   if (t === "fit") { fitK[role === "preview" ? cv + "p" : cv] = d; }
-  if (t === "pcm") { const b = Buffer.from(d), now = performance.now(); for (const p of live.procs) { if (p.legacy) { if (p.audio && p.audio.writable && !p.audio.writableNeedDrain) p.audio.write(b); } else if (p.tl) p.tl.pushPCM(b, now); } return; }
+  if (t === "perf" && role === "program") ENG.perf(cv, d);
+  if (t === "pcm") { const raw = d && d.b ? d.b : d, ef = d && d.b ? +d.f : undefined, b = Buffer.from(raw), now = performance.now(); ENG.pcmIn(now); for (const p of live.procs) { if (p.legacy) { if (p.audio && p.audio.writable && !p.audio.writableNeedDrain) p.audio.write(b); } else if (p.tl) p.tl.pushPCM(b, now, ef); } return; }
   if (t === "lat" && role === "program") { LAT = { cam: d && d.cam != null ? +d.cam : null, mic: d && d.mic != null ? +d.mic : null, at: Date.now() }; applySync(); }
   if (t === "synctest-done" && SYNCT) SYNCT.shown = d;
   if (t === "ocr") { if (role === "program") ocrFrame(d); return; }
@@ -437,6 +481,18 @@ async function runSelftest() {
   const strip = (r) => r ? { ok: r.ok, error: r.error, durV: r.raw ? r.raw.durV : r.durV, durA: r.raw ? r.raw.durA : r.durA, engine: r.engine, median: r.median, first: r.first, last: r.last, offsets: r.offsets, applied: r.applied, flashes: r.flashes, beeps: r.beeps, resMs: r.resMs } : null;
   step("sync legacy"); const sl = strip(await runSyncTest({ n: 20, every: 1500, legacy: true }).catch((e) => ({ ok: false, error: String(e) }))); step("sync unified " + JSON.stringify(sl));
   const su = strip(await runSyncTest({ n: 20, every: 1500 }).catch((e) => ({ ok: false, error: String(e) }))); step("sync done " + JSON.stringify(su)); out.sync = { legacy: sl, unified: su };
+  // V33: «التجمد ثم التسارع» — نعلّق المسرح فعلياً 2.5 ث مرتين أثناء تسجيل 20 ث، ونقيس طول الملف مقابل الوقت الحقيقي (قديم مقابل جديد)
+  step("stall"); out.stall = {};
+  const fileDur = (f) => new Promise((r) => { const q = spawn(ffmpegPath(), ["-hide_banner", "-i", f], { windowsHide: true }); let e = ""; q.stderr.on("data", (d) => { e += d; }); q.on("close", () => { const m = /Duration: (\d+):(\d+):([\d.]+)/.exec(e); r(m ? Math.round((+m[1] * 3600 + +m[2] * 60 + +m[3]) * 1000) : null); }); q.on("error", () => r(null)); });
+  for (const mode of ["before-v33", "v33"]) { try { const cv = live.recProc ? live.recProc.cv : "h", f = path.join(SELFTEST, `stall-${mode}.mkv`); const g = { enc: F.pickEncoder("auto", encoders), bitrate: 6000, fps: 30, codec: "h264", rc: "cbr", keyint: 2, targets: [{ file: f, fileFmt: "matroska" }] };
+      const sp = spawnGroup(cv, g, "rec"); sp.tl.oldMode = mode === "before-v33"; live.procs.push(sp); const t0 = Date.now(); let maxAhead = 0, issues = new Set(); const mon = setInterval(() => { maxAhead = Math.max(maxAhead, sp.tl.aheadMs(performance.now())); }, 100);
+      const stallStage = () => stages[cv] && stages[cv].webContents.executeJavaScript("(() => { const e = performance.now() + 2500; while (performance.now() < e) {} return 1; })()").catch(() => {});
+      await sleep(5000); await stallStage(); await sleep(5000); await stallStage(); await sleep(6000);
+      const wall = Date.now() - t0; clearInterval(mon); const late = sp.tl.st.aLate, skips = sp.tl.st.vSkip; sp.stopping = true; try { sp.stdin.end(); sp.audio && sp.audio.end(); } catch {} await sleep(3500); try { sp.kill(); } catch {}
+      for (const w of ENG.win.slice(-25)) for (const k of w.issues) issues.add(k);
+      out.stall[mode] = { wallMs: wall, fileMs: await fileDur(f), extraMs: null, maxAheadMs: maxAhead, lateTrimmedMs: Math.round(late / 48), videoSkipped: skips, detected: [...issues] }; out.stall[mode].extraMs = out.stall[mode].fileMs != null ? out.stall[mode].fileMs - wall : null;
+    } catch (e) { out.stall[mode] = { error: String(e && e.message || e) }; } }
+  out.engine = { prio: ENG.prio, tot: ENG.tot }; step("stall " + JSON.stringify(out.stall) + " prio " + JSON.stringify(ENG.prio));
   const rp = live.procs.find((p) => p.kind === "rec"); out.recording = rp ? { frames: rp.st.frame, fps: rp.st.fps, speed: rp.st.speed, ffmpegDrop: rp.st.drop || 0, appDrop: rp.st.myDrop, sent: rp.st.sent, file: live.recFile } : null;
   await js("B6Studio.perfCfg = { legacy: false, profile: 'high', paused: false }; B6Studio.setDemo(true); true"); await sleep(4000); await shot("02-preview-demo-data");
   await js("B6Studio.openTests(); true"); await sleep(600); await js("B6Studio.runTest('likes'); B6Studio.runTest('chat'); true"); await sleep(2500); await shot("03-plugin-tests");
