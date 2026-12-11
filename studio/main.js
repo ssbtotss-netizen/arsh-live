@@ -189,6 +189,10 @@ function engTick(outs, gpu, appCpu) { const now = Date.now(), tFps = +ST.fps || 
   if (netLag) issues.push({ k: "network", sev: netLag > tFps ? 2 : 1, msg: "اتصال الإنترنت غير مستقر، وهذا يؤثر على جودة البث (" + netLag + " إطار).", fix: "استخدم كيبل بدل الواي فاي، أو قلّل Bitrate لهذي المنصة، أو أوقف التحميلات بالخلفية." });
   if (ahead > 250) issues.push({ k: "ahead", sev: 2, msg: "البث سبق الوقت الحقيقي بـ " + ahead + "ms — المحرك يصححه تلقائياً.", fix: "" });
   ENG.win.push({ at: now, ...m, issues: issues.map((x) => x.k) }); if (ENG.win.length > 60) ENG.win.shift();
+  // سجل المحرك أثناء البث/التسجيل (سطر بالثانية، محلي فقط، بدون مفاتيح أو روابط) — للتشخيص الدقيق بعد البث
+  if (live.procs.length && !SELFTEST) { try { const dir = path.join(app.getPath("userData"), "engine-log"); if (!ENG.logF) { fs.mkdirSync(dir, { recursive: true }); ENG.logF = path.join(dir, new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + ".jsonl"); }
+    if (!ENG.logBytes || ENG.logBytes < 50e6) { const line = JSON.stringify({ t: now, m, iss: issues.map((x) => x.k), gpu, appCpu, outs: (outs || []).map((o) => ({ k: o.kind, cv: o.cv, enc: o.encKey, fps: o.fps, speed: o.speed, kb: o.kbpsNow, tkb: o.tKbps, drop: o.drop, dup: o.dup })), sync: live.procs.filter((p) => p.tl).map((p) => ({ ahead: p.tl.aheadMs(performance.now()), q: p.tl.queueMs(), late: p.tl.st.aLate, skip: p.tl.st.vSkip })) }) + "\n"; ENG.logBytes = (ENG.logBytes || 0) + line.length; fs.appendFile(ENG.logF, line, () => {}); } } catch {} }
+  else if (!live.procs.length) { ENG.logF = null; ENG.logBytes = 0; }
   const w = ENG.win.slice(-10), cnt = (k) => w.filter((x) => x.issues.includes(k)).length; const worst = issues.reduce((a, x) => Math.max(a, x.sev), 0);
   const level = !live.procs.length ? "idle" : worst >= 2 || cnt("render") + cnt("encode") + cnt("network") > 3 ? (issues.find((x) => x.k === "network") ? "net" : issues.find((x) => x.k === "encode") ? "enc" : "busy") : issues.length ? "ok" : "great";
   return { level, issues, m, tot: ENG.tot, prio: ENG.prio }; }
