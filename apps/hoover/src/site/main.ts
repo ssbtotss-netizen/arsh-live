@@ -6,6 +6,7 @@ import { landing } from './landing';
 import { authPage } from './auth';
 import { dashboard } from './dashboard';
 import { guide } from './guides';
+import { admin } from './admin';
 
 const style = document.createElement('style');
 style.textContent = CSS + CSS_PROD + SITE_CSS;
@@ -16,6 +17,7 @@ async function main() {
   const p = location.pathname;
   if (p === '/login' || p === '/signup') return authPage(p === '/signup' ? 'signup' : 'login');
   if (p.startsWith('/guide/')) return guide(p.slice(7));
+  if (p === '/admin') return admin();
   if (p.startsWith('/dashboard') || p === '/live') {
     const r = await api('/api/me');
     if (r.status === 401) {

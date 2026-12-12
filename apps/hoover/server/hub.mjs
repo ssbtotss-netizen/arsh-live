@@ -24,6 +24,12 @@ export class CreatorHub {
     this.tiktok = new TikTokConnection(
       (e) => this.realEvent(e),
       (s) => this.onConn('tiktok', s),
+      {
+        getKey: () => ctx.getCentralKey?.() ?? null,
+        // أثناء فتح صانع المحتوى للوحة أو اللعبة نعيد المحاولة كل 30 ث، وإلا كل دقيقتين
+        activeDelay: () => Number(process.env.TIKTOK_WAIT_RETRY_MS) || ([...this.clients].some((c) => c.role === 'control' || c.role === 'screen') ? 30_000 : 120_000),
+        log: (m) => console.log(`[tiktok:${this.userId.slice(0, 8)}] ${m}`),
+      },
     );
     this.streamlabs = new StreamlabsConnection(
       (e) => this.realEvent(e),
@@ -60,8 +66,8 @@ export class CreatorHub {
       send({ t: 'hello', ...this.publicView() });
     }
     this.elect();
-    // تشغيل الشاشة يعيد ربط تيك توك تلقائياً إذا كان مفعلاً
-    if (ws.role === 'screen' || ws.engineCapable) this.autoConnect();
+    // فتح اللوحة أو اللعبة يعيد ربط تيك توك تلقائياً إذا كان مفعلاً (ويُسرّع المحاولة أثناء انتظار البث)
+    if (ws.role === 'screen' || ws.role === 'control') void this.autoConnect();
   }
   remove(ws) {
     this.clients.delete(ws);
@@ -223,6 +229,7 @@ export class CreatorHub {
       this.stats.lastEventAt = Date.now();
       if (e.platform === 'tiktok') this.mark('realTikTokAt');
       if (e.type === 'gift') {
+        if (e.platform === 'tiktok') console.log(`[tiktok:${this.userId.slice(0, 8)}] real gift ${String(e.gift.name).slice(0, 40)} x${e.gift.count} (${e.gift.unitValue} coins)`);
         this.stats.lastGift = { name: e.user.name, gift: e.gift.name, count: e.gift.count, coins: e.gift.unitValue, image: e.gift.imageUrl, at: Date.now() };
         // هدية حقيقية غير موجودة في المكتبة ← قسم الهدايا المكتشفة + إشعار صانع المحتوى
         void this.ctx.discoverGift?.({ id: e.gift.id, name: e.gift.name, coins: e.gift.unitValue, image: e.gift.imageUrl }).then((isNew) => {
@@ -308,9 +315,12 @@ export class CreatorHub {
     if (this.stats.errors.length > 50) this.stats.errors.length = 50;
   }
   async connectTikTok() {
-    const cfg = await this.ctx.getIntegration(this.userId, 'tiktok');
-    if (!cfg) return this.tiktok.set({ state: 'error', live: false, message: 'لم يُضبط ربط TikTok بعد' });
-    this.tiktok.connect({ ...cfg, username: cfg.username || this.tiktokUsername });
+    const cfg = (await this.ctx.getIntegration(this.userId, 'tiktok')) ?? {};
+    const username = this.tiktokUsername || cfg.username;
+    if (!username && cfg.provider !== 'relay') return this.tiktok.set({ state: 'error', live: false, message: 'اكتب يوزر تيك توك ثم اضغط اتصال' });
+    // الربط الموحد: مفتاح المنصة المركزي. مفتاح قديم لصانع المحتوى يُستخدم فقط إن لم يُضبط المفتاح المركزي
+    const central = await this.ctx.getCentralKey?.();
+    this.tiktok.connect({ provider: cfg.provider === 'relay' ? 'relay' : 'central', username, apiKey: !central && cfg.provider === 'tiktool' ? cfg.apiKey : undefined });
     this.lastTikTokTry = Date.now();
   }
   async connectStreamlabs() {
@@ -320,12 +330,13 @@ export class CreatorHub {
   }
   async autoConnect() {
     const en = await this.ctx.enabledIntegrations(this.userId);
-    if (en.tiktok && this.tiktok.closed && Date.now() - (this.lastTikTokTry ?? 0) > 20_000) void this.connectTikTok();
+    if (en.tiktok) {
+      if (this.tiktok.closed && this.tiktok.status.state !== 'error' && Date.now() - (this.lastTikTokTry ?? 0) > 5_000) void this.connectTikTok();
+      else if (!this.tiktok.closed && this.tiktok.status.state === 'waiting') this.tiktok.kick();
+    }
     if (en.streamlabs && this.streamlabs.closed) void this.connectStreamlabs();
   }
   tick() {
-    // إعادة المحاولة بهدوء أثناء تشغيل اللعبة إذا توقف اتصال تيك توك (مثلاً قبل بدء البث)
-    if (this.primary && this.tiktok.closed && this.tiktok.status.state === 'error' && Date.now() - (this.lastTikTokTry ?? 0) > 90_000) void this.autoConnect();
     const now = Date.now();
     this.pending = this.pending.filter((p) => now - p.at < PENDING_TTL);
     if ([...this.clients].some((c) => c.role === 'control')) this.broadcast({ t: 'monitor', m: this.snapshot() }, (c) => c.role === 'control');

@@ -318,7 +318,7 @@ export class ControlPanel {
   private renderChips() {
     const st = this.state;
     const c = this.conn;
-    const connLabel = c.live ? `CONNECTED – LIVE @${c.username ?? ''}` : c.state === 'connected' ? `متصل بالمزود — بانتظار البث @${c.username ?? ''}` : c.state === 'connecting' ? 'جارٍ الاتصال…' : c.state === 'reconnecting' ? 'إعادة اتصال…' : c.state === 'error' ? 'خطأ في الاتصال' : c.state === 'waiting' ? 'بانتظار المصدر المصرّح' : this.host.production ? 'TikTok غير متصل' : 'وضع التجربة (غير متصل بتيك توك)';
+    const connLabel = c.live ? `CONNECTED – LIVE @${c.username ?? ''}` : c.state === 'connected' ? `جارٍ تأكيد البث @${c.username ?? ''}` : c.state === 'connecting' ? 'جارٍ الاتصال…' : c.state === 'reconnecting' ? 'إعادة اتصال…' : c.state === 'error' ? 'خطأ في الاتصال' : c.state === 'waiting' ? `بانتظار بدء البث @${c.username ?? ''}` : this.host.production ? 'TikTok غير متصل' : 'وضع التجربة (غير متصل بتيك توك)';
     const items: (El | null)[] = [
       h('span', { class: `chip ${c.live ? 'ok' : c.state === 'error' ? 'bad' : ''}` }, connLabel),
       h('span', { class: 'chip big' }, `DIRT LEFT ${st ? st.dirt.toLocaleString('en-US') : '—'}`),
@@ -538,7 +538,7 @@ export class ControlPanel {
     if (this.tab === 'connect') this.renderBody();
   }
   private statusLine(label: string, st: ConnStatus) {
-    const word = st.live ? 'CONNECTED – LIVE' : ({ idle: 'غير متصل', connecting: 'جارٍ الاتصال…', connected: 'متصل', reconnecting: 'إعادة الاتصال…', error: 'خطأ', offline: 'غير متاح', waiting: 'بانتظار المصدر' } as Record<string, string>)[st.state] ?? st.state;
+    const word = st.live ? 'CONNECTED – LIVE' : ({ idle: 'غير متصل', connecting: 'جارٍ الاتصال…', connected: label === 'TikTok' ? 'جارٍ تأكيد البث…' : 'متصل', reconnecting: 'إعادة الاتصال…', error: 'خطأ', offline: 'غير متاح', waiting: label === 'TikTok' ? 'بانتظار بدء البث' : 'بانتظار المصدر' } as Record<string, string>)[st.state] ?? st.state;
     return h(
       'div',
       { class: `conn ${st.live || (label === 'Streamlabs' && st.state === 'connected') ? 'connected' : st.state}` },
@@ -571,10 +571,21 @@ export class ControlPanel {
   private tab_connect(): El[] {
     if (this.host.production) {
       const P = this.host.production;
+      const u = h('input', { type: 'text', value: this.conn.username ?? '', placeholder: 'يوزر تيك توك بدون @', dir: 'ltr', autocomplete: 'off' }) as HTMLInputElement;
+      const err = h('p', { class: 'err' });
+      const go = async () => {
+        err.textContent = '';
+        const r = await fetch('/api/tiktok/connect', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: u.value }), credentials: 'same-origin' });
+        const j = (await r.json().catch(() => ({}))) as { error?: string; central?: boolean };
+        if (!r.ok) err.textContent = j.error ?? 'تعذر الاتصال';
+        else if (j.central === false) err.textContent = 'الربط لم يُفعَّل بعد على المنصة (يُضبط مرة واحدة من إدارة المنصة).';
+      };
       return [
         this.card(
           'الربط المباشر (يعمل على الخادم حتى لو أغلقت هذه الصفحة)',
           this.statusLine('TikTok', this.conn),
+          h('div', { class: 'row' }, u, h('button', { type: 'button', class: 'btn primary', onclick: go }, 'اتصال'), h('button', { type: 'button', class: 'btn', onclick: () => void fetch('/api/tiktok/disconnect', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', credentials: 'same-origin' }) }, 'قطع')),
+          err,
           this.statusLine('Streamlabs', this.sl),
           h(
             'div',

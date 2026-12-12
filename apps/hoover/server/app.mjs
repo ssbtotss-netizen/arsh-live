@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { openDb } from './db.mjs';
 import { CreatorHub, VERSION } from './hub.mjs';
-import { normalizeTlc, TIKTOK_PROVIDERS } from './providers.mjs';
+import { normalizeTlc, TIKTOK_PROVIDERS, TIKTOOL_API, probeLive } from './providers.mjs';
 import * as S from './security.mjs';
 import { catalogApi } from './catalog.mjs';
 
@@ -27,6 +27,49 @@ export async function createApp(opts = {}) {
   const db = await openDb({ url: opts.databaseUrl ?? process.env.DATABASE_URL, dataDir: opts.memoryDb ? undefined : join(dataDir, 'pg') });
 
   const catalog = catalogApi(db);
+  /* ───── مفتاح الربط المركزي (يُضبط مرة واحدة من لوحة الإدارة أو متغير البيئة TIKTOOL_API_KEY) ───── */
+  const central = {
+    cache: undefined,
+    at: 0,
+    async get() {
+      if (this.cache !== undefined && Date.now() - this.at < 30_000) return this.cache;
+      let key = null;
+      try {
+        const r = await db.one(`select value from app_meta where key = 'tiktok_central'`);
+        if (r?.value?.enc) key = S.decrypt(key0(), r.value.enc).apiKey;
+      } catch {
+        key = null;
+      }
+      this.cache = key || process.env.TIKTOOL_API_KEY || null;
+      this.at = Date.now();
+      return this.cache;
+    },
+    async info() {
+      const r = await db.one(`select value from app_meta where key = 'tiktok_central'`).catch(() => null);
+      const k = await this.get();
+      return { configured: !!k, source: r?.value?.enc ? 'admin' : process.env.TIKTOOL_API_KEY ? 'env' : null, hint: k ? `••••${k.slice(-4)}` : null, tier: r?.value?.tier ?? null, savedAt: r?.value?.savedAt ?? null };
+    },
+    reset() {
+      this.cache = undefined;
+    },
+  };
+  const key0 = () => key;
+  let lastProbe = null;
+  async function isAdmin(user) {
+    const list = String(process.env.ADMIN_EMAILS || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+    if (list.length) return list.includes(String(user.email).toLowerCase());
+    // بدون ADMIN_EMAILS: أول حساب أُنشئ على المنصة هو المدير
+    const first = await db.one('select id from users order by created_at asc, id asc limit 1');
+    return first?.id === user.id;
+  }
+  async function reconnectAllTikTok() {
+    const rows = await db.query(`select user_id from integrations where kind = 'tiktok' and enabled = true`);
+    for (const r of rows) {
+      const h = await hubFor('user', r.user_id);
+      if (h) void h.connectTikTok();
+    }
+    return rows.length;
+  }
   /* ───── سياق الغرف ───── */
   const hubs = new Map();
   let logQueue = [];
@@ -54,6 +97,7 @@ export async function createApp(opts = {}) {
     saveSettings: (userId, s) => db.query('update creators set settings = $2, updated_at = now() where user_id = $1', [userId, JSON.stringify(s)]).catch(logErr),
     saveState: (userId, st) => db.query('update creators set state = $2, updated_at = now() where user_id = $1', [userId, JSON.stringify(st)]).catch(logErr),
     discoverGift: (g) => catalog.discover(g).catch((e) => (logErr(e), false)),
+    getCentralKey: () => central.get(),
   };
   let closing = false;
   const logErr = (e) => !closing && console.error('[db]', e.message);
@@ -132,6 +176,8 @@ export async function createApp(opts = {}) {
       },
       integrations: info,
       providers: Object.fromEntries(Object.entries(TIKTOK_PROVIDERS).map(([k, v]) => [k, v.name])),
+      isAdmin: await isAdmin(user),
+      central: { configured: !!(await central.get()) },
       version: VERSION,
     };
   }
@@ -201,7 +247,7 @@ export async function createApp(opts = {}) {
       if (p.startsWith('/api/')) return await api(req, res, u);
       const deny = { 'x-frame-options': 'DENY', 'referrer-policy': 'same-origin' };
       if (p === '/healthz') return send(res, 200, { ok: true, version: VERSION, db: db.kind, uptime: Math.round(process.uptime()) });
-      if (p === '/' || p === '/login' || p === '/signup' || p.startsWith('/dashboard') || p.startsWith('/guide') || p === '/live') return sendPage(req, res, 'site', deny);
+      if (p === '/' || p === '/login' || p === '/signup' || p.startsWith('/dashboard') || p.startsWith('/guide') || p === '/live' || p === '/admin') return sendPage(req, res, 'site', deny);
       if (p === '/play') {
         const user = await currentUser(req);
         if (!user) return res.writeHead(302, { location: '/login?next=/play' }).end();
@@ -366,6 +412,89 @@ export async function createApp(opts = {}) {
         hub.message({ role: 'control' }, { t: 'settings', s: b.settings });
         return send(res, 200, { ok: true });
       }
+    }
+    /* الربط الموحد: يوزر + اتصال فقط */
+    if (p === '/api/tiktok/connect' && method === 'POST') {
+      const b = await readBody(req, 4096);
+      const username = String(b.username ?? hub.tiktokUsername ?? '').trim().replace(/^@/, '');
+      if (!/^[A-Za-z0-9._]{2,24}$/.test(username)) return send(res, 400, { error: 'اكتب يوزر تيك توك صحيحاً (حروف إنجليزية وأرقام و . و _ بدون @)' });
+      if (S.limited(`tkconnect:${user.id}`, 20, 60_000)) return send(res, 429, { error: 'محاولات كثيرة — انتظر دقيقة' });
+      await db.query('update creators set tiktok_username = $2, updated_at = now() where user_id = $1', [user.id, username]);
+      hub.tiktokUsername = username;
+      await db.query(
+        `insert into integrations (user_id, kind, config_enc, enabled) values ($1, 'tiktok', $2, true)
+         on conflict (user_id, kind) do update set config_enc = excluded.config_enc, enabled = true, updated_at = now()`,
+        [user.id, S.encrypt(key, { provider: 'central', username })],
+      );
+      await hub.connectTikTok();
+      return send(res, 200, { ok: true, status: hub.tiktok.status, central: !!(await central.get()) });
+    }
+    if (p === '/api/tiktok/disconnect' && method === 'POST') {
+      await db.query(`update integrations set enabled = false where user_id = $1 and kind = 'tiktok'`, [user.id]);
+      hub.tiktok.disconnect();
+      return send(res, 200, { ok: true });
+    }
+    /* لوحة إدارة المنصة */
+    if (p.startsWith('/api/admin/')) {
+      if (!(await isAdmin(user))) return send(res, 403, { error: 'للإدارة فقط' });
+      if (p === '/api/admin/overview' && method === 'GET') {
+        const creators = await db.query(`select c.user_id, u.name, c.tiktok_username, i.enabled from creators c join users u on u.id = c.user_id left join integrations i on i.user_id = c.user_id and i.kind = 'tiktok' order by u.created_at asc limit 500`);
+        const list = creators.map((c) => {
+          const h = hubs.get(c.user_id);
+          return { name: c.name, username: c.tiktok_username, enabled: !!c.enabled, state: h?.tiktok.status.state ?? 'idle', live: !!h?.tiktok.status.live, message: h?.tiktok.status.message ?? null, lastGift: h?.stats.lastGift ? { gift: h.stats.lastGift.gift, count: h.stats.lastGift.count, at: h.stats.lastGift.at } : null, received: h?.stats.received ?? 0 };
+        });
+        return send(res, 200, { central: await central.info(), creators: list, live: list.filter((x) => x.live).length, enabled: list.filter((x) => x.enabled).length, lastProbe, admins: process.env.ADMIN_EMAILS ? 'ADMIN_EMAILS' : 'first-account', version: VERSION });
+      }
+      if (p === '/api/admin/tiktok-key' && method === 'POST') {
+        const b = await readBody(req, 4096);
+        const apiKey = String(b.apiKey ?? '').trim();
+        if (apiKey.length < 8 || apiKey.length > 300 || /\s/.test(apiKey)) return send(res, 400, { error: 'الصق مفتاح API كاملاً' });
+        let tier = null;
+        try {
+          const r = await fetch(`${TIKTOOL_API()}/webcast/rate_limits`, { headers: { 'x-api-key': apiKey, accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
+          if (r.status === 401 || r.status === 403) return send(res, 400, { error: 'مزود الربط رفض المفتاح — تأكد من نسخه كاملاً من لوحة TikTool' });
+          const j = await r.json().catch(() => ({}));
+          tier = j?.tier ?? j?.plan ?? j?.data?.tier ?? j?.data?.plan ?? null;
+          if (typeof tier !== 'string') tier = tier ? JSON.stringify(tier).slice(0, 60) : null;
+        } catch (e) {
+          console.error('[admin] key check failed:', e.message);
+        }
+        await db.query(`insert into app_meta (key, value) values ('tiktok_central', $1) on conflict (key) do update set value = excluded.value`, [JSON.stringify({ enc: S.encrypt(key, { apiKey }), tier, savedAt: Date.now() })]);
+        central.reset();
+        const n = await reconnectAllTikTok();
+        console.log(`[admin] central TikTok key saved (tier: ${tier ?? 'unknown'}); reconnecting ${n} creator(s)`);
+        return send(res, 200, { ok: true, tier, reconnecting: n, central: await central.info() });
+      }
+      if (p === '/api/admin/tiktok-key' && method === 'DELETE') {
+        await db.query(`delete from app_meta where key = 'tiktok_central'`);
+        central.reset();
+        return send(res, 200, { ok: true, central: await central.info() });
+      }
+      if (p === '/api/admin/test-live' && method === 'POST') {
+        const b = await readBody(req, 4096);
+        const k = await central.get();
+        if (!k) return send(res, 400, { error: 'اضبط مفتاح الربط المركزي أولاً' });
+        if (S.limited(`probe:${user.id}`, 6, 600_000)) return send(res, 429, { error: 'انتظر قليلاً قبل اختبار جديد' });
+        let username = String(b.username ?? '').trim().replace(/^@/, '');
+        if (!username) {
+          try {
+            const r = await fetch(`${TIKTOOL_API()}/api/live/top-channels`, { headers: { 'x-api-key': k }, signal: AbortSignal.timeout(15000) });
+            const j = await r.json();
+            const list = j?.channels ?? j?.data?.channels ?? j?.data ?? [];
+            username = (Array.isArray(list) ? list : []).map((c) => c?.uniqueId ?? c?.unique_id ?? c?.username).find((u) => typeof u === 'string' && /^[A-Za-z0-9._]{2,24}$/.test(u)) ?? '';
+          } catch (e) {
+            console.error('[admin] top-channels failed:', e.message);
+          }
+          if (!username) return send(res, 400, { error: 'لم أجد بثاً مباشراً تلقائياً — اكتب يوزر حساب مباشر الآن' });
+        }
+        if (!/^[A-Za-z0-9._]{2,24}$/.test(username)) return send(res, 400, { error: 'يوزر غير صالح' });
+        const ms = Math.max(10_000, Math.min(45_000, Number(b.seconds) * 1000 || 25_000));
+        const r = await probeLive(username, k, ms);
+        lastProbe = { ...r, at: Date.now() };
+        console.log(`[tiktok-test] @${username}: connected=${r.connected} live=${r.live} events=${r.events} gifts=${r.byType.gift ?? 0}${r.gifts.length ? ` (${r.gifts.map((g) => `${g.name}x${g.count}`).join(', ')})` : ''}${r.error ? ` error=${r.error}` : ''}`);
+        return send(res, 200, lastProbe);
+      }
+      return send(res, 404, { error: 'not found' });
     }
     if (p === '/api/integrations/tiktok' && method === 'POST') {
       const b = await readBody(req, 8192);

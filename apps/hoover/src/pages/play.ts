@@ -194,7 +194,7 @@ export async function playMain() {
     if (mode === 'engine') engine.handle(m);
     void engineRole;
   }
-  const tk = (s?: ConnStatus) => (!s ? undefined : chip('tk', s.live ? 'on' : s.state === 'error' ? 'bad' : s.state === 'idle' ? '' : 'warn', s.live ? 'CONNECTED – LIVE' : s.state === 'idle' ? 'TikTok غير متصل' : s.state === 'error' ? 'TikTok: خطأ' : 'TikTok: بانتظار البث'));
+  const tk = (s?: ConnStatus) => (!s ? undefined : chip('tk', s.live ? 'on' : s.state === 'error' ? 'bad' : s.state === 'idle' ? '' : 'warn', s.live ? 'CONNECTED – LIVE' : s.state === 'idle' ? 'TikTok غير متصل' : s.state === 'error' ? 'TikTok: خطأ' : s.state === 'waiting' ? 'بانتظار بدء البث' : 'TikTok: جارٍ الاتصال…'));
   const slc = (s?: ConnStatus) => (!s ? undefined : chip('sl', s.state === 'connected' ? 'on' : s.state === 'error' ? 'bad' : '', s.state === 'connected' ? 'Streamlabs متصل' : s.state === 'error' ? 'Streamlabs: خطأ' : 'Streamlabs غير متصل'));
 
   // أزرار الشريط

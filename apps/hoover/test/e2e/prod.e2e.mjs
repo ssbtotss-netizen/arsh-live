@@ -32,6 +32,9 @@ async function until(fn, ms = 15000, step = 200) {
 
 const tk = await mockTikTok();
 const sl = await mockStreamlabs();
+process.env.TIKTOOL_WS_BASE = tk.ws;
+process.env.TIKTOOL_API_BASE = tk.api;
+process.env.TIKTOK_WAIT_RETRY_MS = '1500';
 const dataDir = mkdtempSync(join(tmpdir(), 'hoover-e2e-'));
 const app = await createApp({ dataDir, memoryDb: true, noAutoResume: true, streamlabsBase: sl.base, production: false });
 const port = await app.listen(0, '127.0.0.1');
@@ -56,22 +59,30 @@ ok('signup → dashboard', await page.locator('text=خطوات البداية').
 const me = await page.evaluate(() => fetch('/api/me').then((r) => r.json()));
 ok('links issued', /\/s\/[A-Za-z0-9_-]{20,}/.test(me.creator.links.stream) && /\/v\//.test(me.creator.links.viewer));
 
-/* 2) يوزر تيك توك من خطوات البداية */
-await page.fill('input[placeholder="يوزر تيك توك بدون @"]', 'batoot.live');
-await page.getByRole('button', { name: 'حفظ', exact: true }).first().click();
-ok('tiktok username saved', await until(() => page.evaluate(() => fetch('/api/me').then((r) => r.json()).then((j) => j.creator.tiktokUsername === 'batoot.live'))));
+/* 2) أول حساب = مدير المنصة: مفتاح الربط المركزي يُضبط مرة واحدة */
+ok('first account is platform admin', me.isAdmin === true);
+await page.goto(`${base}/admin`);
+await page.fill('input[placeholder="مفتاح API من لوحة TikTool"]', 'wrong-key');
+await page.getByRole('button', { name: 'حفظ وتفعيل' }).click();
+ok('admin: invalid provider key rejected', await until(async () => (await page.locator('.err').first().innerText()).includes('رفض')));
+await page.fill('input[placeholder="مفتاح API من لوحة TikTool"]', 'good-key');
+await page.getByRole('button', { name: 'حفظ وتفعيل' }).click();
+ok('admin: central key saved', await until(async () => (await page.locator('body').innerText()).includes('الربط مفعّل للمنصة')));
+const meNoKey = await page.evaluate(() => fetch('/api/me').then((r) => r.json()));
+ok('central key never returned to browser', !JSON.stringify(meNoKey).includes('good-key'));
 
-/* 3) الربط: مزود WebSocket مخصص (وهمي هنا) + Streamlabs */
+/* 3) صانع المحتوى: يوزر + اتصال فقط — الحساب غير مباشر ثم يبدأ البث */
+tk.offline.add('batoot.live');
 await page.goto(`${base}/dashboard#connect`);
-await page.selectOption('select', 'custom');
-await page.fill('input[placeholder^="wss://provider"]', tk.url);
-await page.getByRole('button', { name: 'حفظ واتصال' }).first().click();
-ok('provider connection opened', await until(() => tk.open > 0));
-ok('no LIVE badge before confirmation', !(await page.locator('#tk').innerText()).includes('CONNECTED – LIVE'));
-tk.emit('connected', { roomInfo: { owner: { nickname: 'بطوط' } } });
-ok('CONNECTED – LIVE after provider confirmation', await until(async () => (await page.locator('#tk').innerText()).includes('CONNECTED – LIVE')));
+await page.locator('input[placeholder="يوزر تيك توك بدون @"]').first().fill('batoot.live');
+await page.getByRole('button', { name: 'اتصال', exact: true }).first().click();
+ok('offline account → «بانتظار بدء البث» (no false LIVE)', await until(async () => (await page.locator('#tk').innerText()).includes('بانتظار بدء البث')));
+tk.offline.delete('batoot.live');
+ok('auto-connect when the stream starts → CONNECTED – LIVE', await until(async () => (await page.locator('#tk').innerText()).includes('CONNECTED – LIVE'), 20000));
+ok('username saved for future connections', await until(() => page.evaluate(() => fetch('/api/me').then((r) => r.json()).then((j) => j.creator.tiktokUsername === 'batoot.live'))));
+await page.goto(`${base}/dashboard#connect`);
 await page.fill('input[placeholder="Socket API Token"]', 'eyJmock-socket-token-1234567890');
-await page.getByRole('button', { name: 'حفظ واتصال' }).nth(1).click();
+await page.getByRole('button', { name: 'حفظ واتصال' }).first().click();
 ok('streamlabs connected (official socket protocol, mock)', await until(async () => (await page.locator('#sl').innerText()).includes('متصل') && sl.open > 0));
 ok('streamlabs token reached socket', sl.token === 'eyJmock-socket-token-1234567890');
 const meAfter = await page.evaluate(() => fetch('/api/me').then((r) => r.json()));
@@ -217,6 +228,20 @@ const me2 = await p2.evaluate(() => fetch('/api/me').then((r) => r.json()));
 ok('account isolation: second creator sees nothing from first', m2.executed === 0 && !m2.lastGift && me2.creator.links.stream !== me.creator.links.stream);
 const cross = await p2.evaluate((k) => fetch('/api/creator/settings').then((r) => r.json()).then((j) => JSON.stringify(j).includes(k)), 'Fahad');
 ok('account isolation: settings not shared', !cross);
+
+/* 12b) عدة صناع محتوى في نفس الوقت بمفتاح مركزي واحد — بدون تداخل الهدايا */
+const c2 = await p2.evaluate(() => fetch('/api/tiktok/connect', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'other.creator' }) }).then((r) => r.json()));
+ok('second creator connects with username only', c2.ok === true && c2.central === true);
+ok('both creators connected concurrently', await until(() => tk.open >= 2, 15000));
+const rec1 = (await page.evaluate(() => fetch('/api/monitor').then((r) => r.json()))).received;
+tk.emit('gift', { msgId: 'iso1', giftId: '6064', giftName: 'GG', diamondCount: 1, repeatCount: 1, repeatEnd: true, giftType: 1, groupId: 'iso', user: { userId: 'z1', nickname: 'زائر' } }, 'other.creator');
+const m2b = await until(() => p2.evaluate(() => fetch('/api/monitor').then((r) => r.json()).then((m) => (m.lastGift ? m : null))));
+const rec1b = (await page.evaluate(() => fetch('/api/monitor').then((r) => r.json()))).received;
+ok('gift reaches only its creator', m2b?.lastGift?.gift === 'GG' && rec1b === rec1, `creator1 received ${rec1}→${rec1b}`);
+const adminOnly = await p2.evaluate(() => fetch('/api/admin/overview').then((r) => r.status));
+ok('admin API forbidden for normal creators', adminOnly === 403);
+const probe = await page.evaluate(() => fetch('/api/admin/test-live', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ seconds: 10 }) }).then((r) => r.json()));
+ok('admin reception probe counts gifts from a live stream', probe.username === 'toplive' && probe.live && (probe.byType.gift ?? 0) > 3, `gifts=${probe.byType?.gift}`);
 
 /* 13) الأمان */
 const anon = await browser.newContext();

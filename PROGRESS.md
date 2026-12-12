@@ -18,7 +18,9 @@
 5. [x] حفظ حالة اللعبة دورياً واستعادتها (اللفل، الفوز، الأوساخ) + تخزين الأحداث مؤقتاً عند انقطاع الشاشة
 6. [x] قوائم الدعم (7 تصاميم) + صفحة المشاهدين + معالج START LIVE + لوحة مراقبة البث
 7. [x] اختبارات آلية: vitest 17/17 + E2E (test/e2e/prod.e2e.mjs) 42/42 بمزودات وهمية · render.yaml + Dockerfile + docs/DEPLOY.md · صور وفيديو الأدلة (apps/hoover/media)
-8. [ ] النشر الفعلي — بانتظار صاحب المشروع: مستودع GitHub خاص فارغ (للرفع) + حساب Render (أو ربط موصل Render) + الموافقة على ~7.25$ شهرياً
+8. [x] النشر الفعلي (12 ديسمبر 20:18): https://batoot-gaming-31bg.onrender.com
+   - Render: الخدمة batoot-gaming-31bg (srv-dceo2nek1f9s73auv4d0) · Starter · Frankfurt · قرص 1GB على /data · Blueprint exs-dceo2jrncjis73anm0b0 (autoSync)
+   - الكود: github.com/ssbtotss-netizen/arsh-live فرع batoot-gaming (مستودع عام باختيار صاحب المشروع؛ الفرع main لم يُمس) — كل push للفرع يعيد النشر
 9. [ ] الاختبارات الحقيقية بعد النشر: وردة حقيقية، تبرع حقيقي، TikTok LIVE Studio، جهاز آخر، تشغيل طويل
 - معاينة بدون خادم منشورة: https://claude.ai/artifact/NYCuumeB31nzs111w4nsML (النسخة 1797095391-cd8f)
 

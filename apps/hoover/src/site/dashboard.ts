@@ -17,6 +17,8 @@ export interface Me {
   };
   integrations: { tiktok?: { provider: string; username: string; hasKey: boolean; keyHint: string | null; urlTemplate?: string; enabled: boolean }; streamlabs?: { hasToken: boolean; tokenHint: string | null; enabled: boolean } };
   providers: Record<string, string>;
+  isAdmin?: boolean;
+  central?: { configured: boolean };
   version: string;
 }
 
@@ -41,7 +43,7 @@ export function dashboard(me0: Me) {
   let panel: ControlPanel | null = null;
   const app = document.getElementById('app')!;
   app.innerHTML = `<header class="top"><a class="brand" href="/" style="color:inherit;text-decoration:none">${BRAND_SVG}<div><b>BATOOT GAMING</b><span>لوحة صانع المحتوى</span></div></a>
-    <div class="topacts"><span class="livechip" id="tk">TikTok</span><span class="livechip" id="sl">Streamlabs</span><span class="livechip" id="eng">اللعبة</span><a class="btn primary" href="/play" target="_blank" rel="noopener">فتح صفحة اللعب</a><button class="ghost" id="logout" type="button">خروج</button></div></header>
+    <div class="topacts"><span class="livechip" id="tk">TikTok</span><span class="livechip" id="sl">Streamlabs</span><span class="livechip" id="eng">اللعبة</span><a class="btn primary" href="/play" target="_blank" rel="noopener">فتح صفحة اللعب</a>${me0.isAdmin ? '<a class="ghost" href="/admin">إدارة المنصة</a>' : ''}<button class="ghost" id="logout" type="button">خروج</button></div></header>
     <div class="dash"><nav class="side">${TABS.map(([id, l]) => `<a href="#${id}" data-t="${id}">${l}</a>`).join('')}</nav><main class="main" id="main"></main></div>`;
   const main = document.getElementById('main')!;
   document.getElementById('logout')!.onclick = async () => {
@@ -54,7 +56,7 @@ export function dashboard(me0: Me) {
     el.textContent = text;
   };
   const chips = () => {
-    chip('tk', tiktok.live ? 'on' : tiktok.state === 'error' ? 'bad' : tiktok.state === 'idle' ? '' : 'warn', tiktok.live ? 'CONNECTED – LIVE' : tiktok.state === 'idle' ? 'TikTok غير متصل' : tiktok.state === 'error' ? 'TikTok: خطأ' : 'TikTok: بانتظار البث');
+    chip('tk', tiktok.live ? 'on' : tiktok.state === 'error' ? 'bad' : tiktok.state === 'idle' ? '' : 'warn', tiktok.live ? 'CONNECTED – LIVE' : tiktok.state === 'idle' ? 'TikTok غير متصل' : tiktok.state === 'error' ? 'TikTok: خطأ' : tiktok.state === 'waiting' ? 'بانتظار بدء البث' : 'TikTok: جارٍ الاتصال…');
     chip('sl', streamlabs.state === 'connected' ? 'on' : streamlabs.state === 'error' ? 'bad' : '', streamlabs.state === 'connected' ? 'Streamlabs متصل' : streamlabs.state === 'error' ? 'Streamlabs: خطأ' : 'Streamlabs غير متصل');
     const e = monitor?.engine;
     chip('eng', e ? (e.ready ? 'on' : 'warn') : '', e ? (e.role === 'screen' ? 'اللعبة تعمل في رابط البث' : 'اللعبة تعمل في صفحة اللعب') : 'اللعبة لا تعمل');
@@ -158,15 +160,42 @@ export function dashboard(me0: Me) {
   const mark = (step: string) => void api('/api/creator/onboarding', { step }).then((r) => r.ok && ((me.creator.onboarding = (r.data as { onboarding: Record<string, string> }).onboarding), rerenderSoft()));
   const readyBadge = () => (me.creator.readiness.ready ? h('span', { class: 'badge ready' }, 'LIVE – READY TO PLAY') : h('span', { class: 'badge beta' }, 'بانتظار الاختبار الحقيقي'));
 
+  /** صندوق الربط الموحد: يوزر + اتصال فقط */
+  const tkWord = (s: ConnStatus) => (s.live ? 'CONNECTED – LIVE' : ({ idle: 'غير متصل', connecting: 'جارٍ الاتصال…', reconnecting: 'إعادة الاتصال…', waiting: 'بانتظار بدء البث', connected: 'جارٍ تأكيد البث…', error: 'خطأ', offline: 'غير متاح' } as Record<string, string>)[s.state] ?? s.state);
+  const tkStatus = (s: ConnStatus) =>
+    h('div', { class: `conn ${s.live ? 'connected' : s.state}` }, s.avatar ? h('img', { class: 'thumb', src: s.avatar, alt: '', referrerpolicy: 'no-referrer' }) : null, h('div', {}, h('b', {}, `TikTok: ${tkWord(s)}`), s.username ? h('small', {}, `@${s.username}${s.nickname ? ` · ${s.nickname}` : ''}`) : null, s.message && s.message !== tkWord(s) ? h('small', {}, s.message) : null, s.state === 'waiting' ? h('small', {}, 'نحاول الاتصال تلقائياً — ابدأ البث وسيتصل وحده') : null));
+  const tkBoxes: HTMLElement[] = [];
+  const connectBox = () => {
+    const u = h('input', { type: 'text', value: me.creator.tiktokUsername ?? '', placeholder: 'يوزر تيك توك بدون @', dir: 'ltr', autocomplete: 'off', 'aria-label': 'يوزر تيك توك' }) as HTMLInputElement;
+    const err = h('p', { class: 'err' });
+    const st = h('div', {}, tkStatus(tiktok));
+    tkBoxes.push(st);
+    const go = async () => {
+      err.textContent = '';
+      const r = await api<{ error?: string; central?: boolean }>('/api/tiktok/connect', { username: u.value });
+      if (!r.ok) return void (err.textContent = r.data.error ?? 'تعذر الاتصال');
+      me.creator.tiktokUsername = u.value.trim().replace(/^@/, '');
+      if (r.data.central === false) err.textContent = 'الربط لم يُفعَّل بعد على المنصة (مفتاح المزود يُضبط مرة واحدة من إدارة المنصة).';
+    };
+    u.addEventListener('keydown', (e) => e.key === 'Enter' && void go());
+    return h(
+      'div',
+      { class: 'grid' },
+      st,
+      h('div', { class: 'row' }, u, h('button', { type: 'button', class: 'btn primary', onclick: go }, 'اتصال'), h('button', { type: 'button', class: 'btn', onclick: () => void api('/api/tiktok/disconnect', {}) }, 'قطع')),
+      err,
+    );
+  };
+  const refreshTk = () => tkBoxes.forEach((b) => b.isConnected && b.replaceChildren(tkStatus(tiktok)));
+
   /* ───── الصفحات ───── */
   const VIEWS: Record<string, () => Node[]> = {
     overview() {
       const ob = me.creator.onboarding ?? {};
       const R = me.creator.readiness;
-      const u = h('input', { type: 'text', value: me.creator.tiktokUsername ?? '', placeholder: 'يوزر تيك توك بدون @', dir: 'ltr' }) as HTMLInputElement;
       const steps: [boolean, string, string, Node | null][] = [
         [true, 'إنشاء الحساب', me.user.email, null],
-        [!!me.creator.tiktokUsername, 'يوزر TikTok', 'اسم المستخدم فقط — لا كلمة مرور ولا مفتاح بث', h('div', { class: 'row' }, u, h('button', { type: 'button', class: 'btn sm primary', onclick: async () => { const r = await api<{ error?: string }>('/api/creator/profile', { tiktokUsername: u.value }); if (r.ok) { await refreshMe(); go(); } else alert(r.data.error); } }, 'حفظ'))],
+        [!!tiktok.live, 'اربط بثك في TikTok', 'اكتب اليوزر واضغط اتصال — بدون كلمة مرور أو مفتاح بث', connectBox()],
         [!!ob.step_game, 'اختيار المكنسة الخارقة', 'اللعبة المتاحة الآن', h('button', { type: 'button', class: 'btn sm', onclick: () => mark('game') }, ob.step_game ? 'تم الاختيار' : 'اختيار')],
         [!!ob.step_gifts, 'تخصيص الهدايا', 'ماذا تفعل كل هدية داخل اللعبة', h('a', { class: 'btn sm', href: '#game', onclick: () => mark('gifts') }, 'فتح مكتبة الهدايا')],
         [!!me.integrations.streamlabs?.hasToken, 'ربط Streamlabs (اختياري)', 'للتبرعات مع كلمات المساعدة والتخريب', h('a', { class: 'btn sm', href: '#connect' }, 'ربط')],
@@ -185,10 +214,12 @@ export function dashboard(me0: Me) {
           ['تبرع Streamlabs حقيقي (اختياري)', R.streamlabs],
         ] as [string, boolean][]).map(([k, v]) => h('div', { class: `mcell ${v ? 'ok' : ''}` }, h('small', {}, k), h('b', {}, v ? 'تم ✓' : 'لم يتم بعد'))),
       );
+      const sig = () => JSON.stringify([me.creator.readiness, !!tiktok.live, me.creator.onboarding, !!me.integrations.streamlabs?.hasToken]);
+      const sig0 = sig();
       soft.overview = () => {
         if (tab !== 'overview') return;
-        const fresh = VIEWS.overview();
-        main.replaceChildren(...fresh);
+        refreshTk();
+        if (sig() !== sig0 && !(document.activeElement instanceof HTMLInputElement)) main.replaceChildren(...VIEWS.overview());
       };
       return [
         h('div', { class: 'row wrap' }, h('h2', { style: 'margin:0' }, `أهلاً ${me.user.name}`), readyBadge()),
@@ -207,9 +238,8 @@ export function dashboard(me0: Me) {
       const m = monitor;
       const ago = (t?: number | null) => (t ? `قبل ${Math.max(0, Math.round((Date.now() - t) / 1000))} ث` : '');
       const st = (ok: boolean, wait: string, okText: string) => h('span', { class: `st ${ok ? 'ok' : 'wait'}` }, ok ? okText : wait);
-      const configured = !!me.integrations.tiktok;
-      const steps: [boolean, string, (Node | string)[]][] = [
-        [!!tiktok.live, 'اربط TikTok', [st(!!tiktok.live, tiktok.state === 'error' ? `خطأ: ${tiktok.message ?? ''}` : configured ? 'بانتظار تأكيد البث المباشر' : 'لم يُضبط الربط بعد', 'CONNECTED – LIVE'), configured ? h('button', { type: 'button', class: 'btn sm primary', onclick: () => void api('/api/integrations/tiktok/connect', {}) }, 'اتصال الآن') : h('a', { class: 'btn sm primary', href: '#connect' }, 'إعداد الربط'), h('p', { class: 'muted' }, 'ابدأ البث في TikTok أولاً، ثم اضغط اتصال. لا تظهر علامة LIVE إلا بعد تأكيد حقيقي.')]],
+            const steps: [boolean, string, (Node | string)[]][] = [
+        [!!tiktok.live, 'اربط TikTok', [connectBox(), h('p', { class: 'muted' }, 'اكتب يوزرك واضغط اتصال. إن لم يكن البث مباشراً تظهر «بانتظار بدء البث» ويتصل تلقائياً عند بدئه. علامة CONNECTED – LIVE لا تظهر إلا بعد تأكيد حقيقي.')]],
         [!!m?.lastEventAt, 'تحقق من وصول الأحداث', [st(!!m?.lastEventAt, 'لم يصل أي حدث حقيقي بعد', `آخر حدث حقيقي ${ago(m?.lastEventAt)}`), h('p', { class: 'muted' }, 'اطلب من صديق (أو حساب ثانٍ) إرسال تكبيس أو وردة في بثك — يجب أن يظهر هنا خلال ثوانٍ.'), m?.lastGift ? h('p', {}, `آخر هدية: ${m.lastGift.name} — ${m.lastGift.gift} ×${m.lastGift.count}`) : null].filter(Boolean) as Node[]],
         [!!m?.engine?.ready, 'شغّل اللعبة', [st(!!m?.engine?.ready, 'اللعبة لا تعمل الآن', m?.engine?.role === 'screen' ? 'تعمل في رابط البث' : 'تعمل في صفحة اللعب'), h('div', { class: 'row wrap' }, h('a', { class: 'btn sm primary', href: me.creator.links.stream, target: '_blank', rel: 'noopener' }, 'فتح رابط البث'), h('a', { class: 'btn sm', href: '/play', target: '_blank', rel: 'noopener' }, 'فتح صفحة اللعب'))]],
         [!!me.creator.onboarding?.step_copy, 'انسخ رابط البث', [h('code', { class: 'kbd' }, me.creator.links.stream), copyBtn(() => me.creator.links.stream, 'نسخ', () => mark('copy'))]],
@@ -218,7 +248,13 @@ export function dashboard(me0: Me) {
         [R.gift, 'اختبر الهدايا', [st(R.gift, 'لم تُنفذ هدية حقيقية بعد', 'نُفذت هدية حقيقية ✓'), h('div', { class: 'row wrap' }, h('button', { type: 'button', class: 'btn sm', onclick: () => { const g = settings.gifts.find((x) => x.enabled); if (g) link.send({ t: 'test', kind: 'gift', entry: g, count: 1, user: { name: 'اختبار' }, combo: false }); } }, 'هدية تجريبية (محاكاة)')), h('p', { class: 'muted' }, 'الهدية التجريبية تُعلَّم «تجريبي» ولا تُحتسب. الاختبار الحقيقي: وردة من حساب آخر في بثك.')]],
         [R.ready, 'ابدأ البث', [R.ready ? h('span', { class: 'badge ready' }, 'LIVE – READY TO PLAY') : h('span', { class: 'st wait' }, 'أكمل الخطوات بالأعلى'), h('p', { class: 'muted' }, 'أثناء البث: صفحة اللعب تبقى لوحة قيادة، والمراقبة تعرض آخر هدية وآخر تبرع والأحداث المعلقة.')]],
       ];
-      soft.live = () => tab === 'live' && main.replaceChildren(...VIEWS.live());
+      const lsig = () => JSON.stringify([me.creator.readiness, !!tiktok.live, tiktok.state, !!monitor?.engine?.ready, monitor?.lastEventAt ?? 0]);
+      const lsig0 = lsig();
+      soft.live = () => {
+        if (tab !== 'live') return;
+        refreshTk();
+        if (lsig() !== lsig0 && !(document.activeElement instanceof HTMLInputElement)) main.replaceChildren(...VIEWS.live());
+      };
       return [
         h('div', { class: 'row wrap' }, h('h2', { style: 'margin:0' }, 'START LIVE — معالج بدء البث'), readyBadge()),
         h('div', { class: 'wiz' }, ...steps.map(([ok, t, kids], i) => h('div', { class: `wst ${ok ? 'ok' : ''}` }, h('h4', {}, h('i', {}, ok ? '✓' : String(i + 1)), t), ...kids))),
@@ -227,50 +263,23 @@ export function dashboard(me0: Me) {
     },
 
     connect() {
-      const ti = me.integrations.tiktok;
-      const prov = h('select', {}, ...Object.entries(me.providers).map(([k, v]) => h('option', { value: k, selected: (ti?.provider ?? 'tiktool') === k }, v)), h('option', { value: 'relay', selected: ti?.provider === 'relay' }, 'مصدر مصرّح (Relay) — أداة ترسل للخادم')) as HTMLSelectElement;
-      const user = h('input', { type: 'text', value: ti?.username ?? me.creator.tiktokUsername ?? '', placeholder: 'username', dir: 'ltr' }) as HTMLInputElement;
-      const key = h('input', { type: 'password', placeholder: ti?.hasKey ? `محفوظ ${ti.keyHint} — اتركه فارغاً للإبقاء` : 'الصق مفتاح API من حسابك لدى المزود', dir: 'ltr', autocomplete: 'off' }) as HTMLInputElement;
-      const tpl = h('input', { type: 'text', value: ti?.urlTemplate ?? '', placeholder: 'wss://provider.example/ws?user={username}', dir: 'ltr' }) as HTMLInputElement;
-      const msg = h('p', { class: 'err' });
-      const fields = h('div', { class: 'grid' });
-      const syncFields = () => {
-        fields.replaceChildren(
-          h('label', { class: 'fld' }, h('span', {}, 'يوزر TikTok'), user),
-          prov.value === 'tiktool' ? h('label', { class: 'fld' }, h('span', {}, 'مفتاح API (يُخزن مشفراً على الخادم ولا يظهر مرة أخرى)'), key, h('small', {}, 'أنشئ حساباً لدى TikTool وانسخ مفتاحك من لوحتهم — التفاصيل في دليل TikTok.')) : '',
-          prov.value === 'custom' ? h('label', { class: 'fld' }, h('span', {}, 'رابط المصدر (يحتوي {username})'), tpl, h('small', {}, 'أي مزود يرسل أحداث البث بصيغة {event, data}.')) : '',
-          prov.value === 'relay' ? h('div', { class: 'linkrow' }, h('b', {}, 'POST'), h('code', {}, me.creator.relay.url), h('b', {}, 'Authorization: Bearer'), h('code', {}, me.creator.relay.key), h('div', { class: 'row' }, copyBtn(() => me.creator.relay.key, 'نسخ المفتاح'), h('button', { type: 'button', class: 'btn sm danger', onclick: async () => { if (confirm('توليد مفتاح جديد يوقف المفتاح القديم فوراً. متابعة؟')) { await api('/api/creator/regenerate', { what: 'relay' }); await refreshMe(); go(); } } }, 'مفتاح جديد'))) : '',
-        );
-      };
-      prov.onchange = syncFields;
-      syncFields();
       const slTok = h('input', { type: 'password', placeholder: me.integrations.streamlabs?.hasToken ? `محفوظ ${me.integrations.streamlabs.tokenHint} — اتركه فارغاً للإبقاء` : 'Socket API Token', dir: 'ltr', autocomplete: 'off' }) as HTMLInputElement;
       const slMsg = h('p', { class: 'err' });
       const statusBox = (label: string, s: ConnStatus) =>
         h('div', { class: `conn ${s.live || (label === 'Streamlabs' && s.state === 'connected') ? 'connected' : s.state}` }, s.avatar ? h('img', { class: 'thumb', src: s.avatar, alt: '', referrerpolicy: 'no-referrer' }) : null, h('div', {}, h('b', {}, `${label}: ${s.live ? 'CONNECTED – LIVE' : ({ idle: 'غير متصل', connecting: 'جارٍ الاتصال…', connected: label === 'TikTok' ? 'متصل بالمزود — بانتظار البث' : 'متصل', reconnecting: 'إعادة الاتصال…', error: 'خطأ', waiting: 'بانتظار المصدر', offline: 'غير متاح' } as Record<string, string>)[s.state] ?? s.state}`), s.message ? h('small', {}, s.message) : null));
-      const tkBox = h('div', {}, statusBox('TikTok', tiktok));
       const slBox = h('div', {}, statusBox('Streamlabs', streamlabs));
       soft.connect = () => {
-        tkBox.replaceChildren(statusBox('TikTok', tiktok));
+        refreshTk();
         slBox.replaceChildren(statusBox('Streamlabs', streamlabs));
       };
       return [
         h('h2', { style: 'margin:0' }, 'الربط'),
         card(
           'TikTok LIVE',
-          tkBox,
-          h('label', { class: 'fld' }, h('span', {}, 'مزود الربط'), prov),
-          fields,
-          msg,
-          h(
-            'div',
-            { class: 'row wrap' },
-            h('button', { type: 'button', class: 'btn primary', onclick: async () => { msg.textContent = ''; const r = await api<{ error?: string }>('/api/integrations/tiktok', { provider: prov.value, username: user.value, apiKey: key.value, urlTemplate: tpl.value }); if (!r.ok) msg.textContent = r.data.error ?? 'تعذر الحفظ'; else { key.value = ''; await refreshMe(); } } }, 'حفظ واتصال'),
-            h('button', { type: 'button', class: 'btn', onclick: () => void api('/api/integrations/tiktok/connect', {}) }, 'إعادة الاتصال'),
-            h('button', { type: 'button', class: 'btn danger', onclick: () => void api('/api/integrations/tiktok/disconnect', {}) }, 'قطع الاتصال'),
-            h('a', { class: 'ghost', href: '/guide/tiktok', target: '_blank' }, 'دليل TikTok'),
-          ),
-          h('div', { class: 'note' }, h('b', {}, 'بوضوح: '), 'لا توجد واجهة رسمية عامة من TikTok لقراءة هدايا البث المباشر لأدوات خارجية. مزودات الربط (مثل TikTool) خدمات مستقلة غير رسمية بمفتاحك وحسابك لديها، وقد تتغير أو تتوقف، وقد لا يتوافق استخدامها مع شروط TikTok — القرار لك. لا نطلب أبداً كلمة مرور تيك توك أو مفتاح البث، والمفاتيح تُخزن مشفرة على الخادم ولا تُرسل لصفحات البث أو المشاهدين.'),
+          connectBox(),
+          h('p', { class: 'muted' }, 'اكتب يوزر حسابك واضغط «اتصال» — هذا كل شيء. المنصة تدير مفاتيح مزود الربط مركزياً، ولا نطلب كلمة مرور تيك توك ولا مفتاح البث. اليوزر يُحفظ ويتصل تلقائياً في المرات القادمة، والاتصال يستمر عند تغيير اللعبة أو الانتقال بين اللفلات.'),
+          h('div', { class: 'note' }, h('b', {}, 'بوضوح: '), 'لا توجد واجهة رسمية عامة من TikTok لقراءة هدايا البث. المنصة تستخدم مزود ربط مُدار مستقل (TikTool)، وقد يتغير أو يتوقف، وقد لا يتوافق مع شروط TikTok.'),
+          h('a', { class: 'ghost', href: '/guide/tiktok', target: '_blank' }, 'دليل TikTok'),
         ),
         card(
           'Streamlabs (Socket API الرسمي)',

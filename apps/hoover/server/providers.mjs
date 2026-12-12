@@ -51,61 +51,104 @@ export function normalizeTlc(event, d) {
 }
 
 export const TIKTOK_PROVIDERS = {
-  tiktool: { name: 'TikTool (مزود مُدار — غير رسمي)', url: (u, k) => `wss://api.tik.tools?uniqueId=${encodeURIComponent(u)}&apiKey=${encodeURIComponent(k)}`, needsKey: true },
-  custom: { name: 'مصدر WebSocket مخصص', url: (u, _k, tpl) => String(tpl || '').replaceAll('{username}', encodeURIComponent(u)), needsKey: false },
+  central: { name: 'ربط المنصة (يوزر فقط)' },
 };
+export const TIKTOOL_WS = () => process.env.TIKTOOL_WS_BASE || 'wss://api.tik.tools';
+export const TIKTOOL_API = () => process.env.TIKTOOL_API_BASE || 'https://api.tik.tools';
+const OFFLINE_RE = /offline|not\s*live|no\s*live|live\s*(has\s*)?ended|not\s*currently\s*live|room.*(not|no).*(found|exist)|user_not_live|LIVE_NOT_FOUND/i;
+const LIMIT_RE = /limit|quota|too\s*many|concurren|429/i;
+const AUTH_RE = /api\s*key|unauthor|forbidden|invalid\s*key|401|403/i;
 
-/** اتصال TikTok لكل صانع محتوى: إعادة اتصال تلقائية، لا «LIVE» قبل تأكيد المزود أو وصول حدث حقيقي */
+/**
+ * اتصال TikTok LIVE لصانع محتوى واحد باليوزر فقط — عبر مزود الربط المُدار (TikTool) بمفتاح المنصة المركزي.
+ * - لا «CONNECTED – LIVE» إلا بعد تأكيد المزود الانضمام للبث أو وصول حدث حقيقي.
+ * - إذا كان الحساب غير مباشر: «بانتظار بدء البث» مع إعادة محاولة تلقائية بلا توقف.
+ * - انقطاع الإنترنت أو انتهاء مدة الجلسة لدى المزود: إعادة اتصال تلقائية.
+ */
 export class TikTokConnection {
-  constructor(onEvent, onStatus) {
+  constructor(onEvent, onStatus, opts = {}) {
     this.onEvent = onEvent;
     this.onStatus = onStatus;
+    this.getKey = opts.getKey ?? (async () => null);
+    this.activeDelay = opts.activeDelay ?? (() => 30_000);
+    this.log = opts.log ?? (() => undefined);
     this.status = { state: 'idle', live: false };
     this.ws = null;
-    this.retry = 0;
     this.closed = true;
-    this.failures = [];
+    this.retry = 0;
+    this.attempt = 0;
   }
   set(patch) {
+    const prev = this.status;
     this.status = { ...this.status, ...patch, at: Date.now() };
+    if (prev.state !== this.status.state || prev.live !== this.status.live) this.log(`state=${this.status.state} live=${!!this.status.live}`);
     this.onStatus(this.status);
   }
   connect(cfg) {
     this.disconnect(true);
-    const p = TIKTOK_PROVIDERS[cfg.provider];
-    if (cfg.provider === 'relay') {
+    const username = String(cfg?.username ?? '').trim().replace(/^@/, '');
+    if (cfg?.provider === 'relay') {
       this.closed = false;
-      this.set({ state: 'waiting', provider: 'relay', username: cfg.username, live: false, message: 'بانتظار أحداث من المصدر المصرّح (Relay)' });
-      return;
+      this.username = username;
+      return this.set({ state: 'waiting', provider: 'relay', username, live: false, message: 'بانتظار أحداث من المصدر المصرّح (Relay)' });
     }
-    if (!p) return this.set({ state: 'error', message: 'مزود غير معروف' });
-    if (!cfg.username) return this.set({ state: 'error', message: 'أدخل يوزر تيك توك' });
-    if (p.needsKey && !cfg.apiKey) return this.set({ state: 'error', message: 'هذا المزود يحتاج مفتاح API من حسابك لديه' });
-    let url;
-    try {
-      url = new URL(p.url(cfg.username, cfg.apiKey, cfg.urlTemplate));
-      if (!/^wss?:$/.test(url.protocol)) throw new Error('protocol');
-    } catch {
-      return this.set({ state: 'error', message: 'رابط المصدر غير صالح (يجب أن يبدأ بـ wss:// أو ws://)' });
-    }
-    this.cfg = cfg;
+    if (!/^[A-Za-z0-9._]{2,24}$/.test(username)) return this.set({ state: 'error', live: false, message: 'اكتب يوزر تيك توك صحيحاً' });
+    this.username = username;
+    this.ownKey = cfg?.apiKey || null;
     this.closed = false;
-    this.failures = [];
-    this.open(url.toString());
+    this.retry = 0;
+    void this.open();
   }
-  open(url) {
+  /** إعادة محاولة فورية (زر «اتصال» أو حفظ مفتاح المنصة) */
+  kick() {
+    if (this.closed || !this.username) return;
+    clearTimeout(this.timer);
+    if (this.ws) return;
+    this.retry = 0;
+    void this.open();
+  }
+  schedule(ms) {
+    clearTimeout(this.timer);
     if (this.closed) return;
-    this.set({ state: this.retry ? 'reconnecting' : 'connecting', provider: this.cfg.provider, username: this.cfg.username, live: false, message: undefined });
-    const ws = new WebSocket(url, { handshakeTimeout: 10000 });
+    this.timer = setTimeout(() => void this.open(), ms);
+    this.timer.unref?.();
+  }
+  waiting(detail) {
+    this.set({ state: 'waiting', live: false, message: 'بانتظار بدء البث', detail: detail ? String(detail).slice(0, 160) : undefined });
+    this.schedule(this.activeDelay());
+  }
+  async open() {
+    if (this.closed || this.ws) return;
+    const key = this.ownKey || (await this.getKey());
+    if (this.closed) return;
+    if (!key) return this.set({ state: 'error', live: false, username: this.username, message: 'الربط غير مفعّل بعد على المنصة — مفتاح الربط المركزي يُضبط مرة واحدة من لوحة الإدارة' });
+    const myAttempt = ++this.attempt;
+    if (this.status.state !== 'waiting') this.set({ state: this.retry ? 'reconnecting' : 'connecting', live: false, username: this.username, message: undefined, detail: undefined });
+    const url = `${TIKTOOL_WS()}?uniqueId=${encodeURIComponent(this.username)}&apiKey=${encodeURIComponent(key)}`;
+    let ws;
+    try {
+      ws = new WebSocket(url, { handshakeTimeout: 15000 });
+    } catch (e) {
+      return this.failed(`تعذر فتح الاتصال: ${e.message}`);
+    }
     this.ws = ws;
-    ws.on('open', () => {
+    let joined = false;
+    let offline = false;
+    let confirmT = null;
+    const markLive = (extra = {}) => {
+      if (myAttempt !== this.attempt) return;
+      joined = true;
       this.retry = 0;
-      this.set({ state: 'connected', message: 'متصل بالمزود — بانتظار تأكيد البث المباشر' });
-    });
+      if (!this.status.live || this.status.state !== 'connected') this.set({ state: 'connected', live: true, message: 'CONNECTED – LIVE', detail: undefined, since: Date.now(), ...extra });
+      else if (Object.keys(extra).length) this.set(extra);
+    };
     ws.on('unexpected-response', (_req, res) => {
       const code = res.statusCode;
-      this.set({ state: 'error', message: code === 401 || code === 403 ? 'رفض المزود المفتاح أو تجاوزت حدود باقتك' : `رد المزود: ${code}` });
-      if (code === 401 || code === 403) this.closed = true;
+      if (code === 401 || code === 403) {
+        this.closed = true;
+        this.set({ state: 'error', live: false, message: 'مزود الربط رفض مفتاح المنصة — يجب تحديثه من لوحة الإدارة' });
+      } else if (code === 429) this.set({ state: 'error', live: false, message: 'بلغت المنصة حد الاتصالات المتزامنة لدى مزود الربط — إعادة المحاولة تلقائياً' });
+      else this.set({ state: 'reconnecting', live: false, message: `رد المزود: ${code}` });
     });
     ws.on('message', (buf) => {
       let m;
@@ -115,41 +158,62 @@ export class TikTokConnection {
         return;
       }
       for (const item of Array.isArray(m) ? m : [m]) {
-        const ev = item.event ?? item.type;
-        const data = item.data ?? item;
+        const ev = item?.event ?? item?.type;
+        const data = item?.data ?? item ?? {};
         if (ev === 'connected' || ev === 'roomInfo' || ev === 'roomUser') {
-          const owner = data.roomInfo?.owner ?? data.owner ?? data;
-          this.set({ live: true, state: 'connected', message: 'CONNECTED – LIVE', nickname: str(owner.nickname, 40) ?? this.status.nickname, avatar: httpsUrl(owner.avatar_thumb ?? owner.profilePictureUrl) ?? this.status.avatar });
+          const owner = data.roomInfo?.owner ?? data.owner ?? {};
+          const extra = { nickname: str(owner.nickname, 40) ?? this.status.nickname, avatar: httpsUrl(owner.avatar_thumb ?? owner.profilePictureUrl) ?? this.status.avatar };
+          if (data.roomId || data.room_id || ev !== 'connected') markLive(extra);
+          else {
+            // نؤكد البث بعد لحظات إن لم يصل خطأ (بعض المزودات ترسل connected قبل التحقق من الغرفة)
+            clearTimeout(confirmT);
+            confirmT = setTimeout(() => !offline && markLive(extra), 2500);
+          }
           continue;
         }
-        if (ev === 'streamEnd' || ev === 'disconnected' || (ev === 'streamStatus' && data.live === false)) {
-          this.set({ live: false, message: 'انتهى البث أو انقطع — سنعيد المحاولة تلقائياً' });
+        if (ev === 'streamEnd' || (ev === 'streamStatus' && data.live === false)) {
+          offline = true;
+          this.log('stream ended');
+          try {
+            ws.close();
+          } catch {
+            /* */
+          }
           continue;
         }
-        if (ev === 'error' || ev === 'unknown') continue;
+        if (ev === 'error' || ev === 'disconnected') {
+          const msg = String(data.error ?? data.message ?? data.reason ?? data.msg ?? (typeof data === 'string' ? data : '') ?? '');
+          if (OFFLINE_RE.test(msg) || (!joined && ev === 'disconnected')) offline = true;
+          else if (AUTH_RE.test(msg) && !joined) {
+            this.closed = true;
+            this.set({ state: 'error', live: false, message: 'مزود الربط رفض مفتاح المنصة — يجب تحديثه من لوحة الإدارة', detail: msg.slice(0, 160) });
+          } else if (LIMIT_RE.test(msg)) this.set({ state: 'error', live: false, message: 'بلغت المنصة حد الاتصالات لدى مزود الربط — إعادة المحاولة تلقائياً', detail: msg.slice(0, 160) });
+          else if (msg) this.lastError = msg.slice(0, 160);
+          continue;
+        }
         const e = normalizeTlc(ev, data);
         if (e) {
-          if (!this.status.live) this.set({ live: true, state: 'connected', message: 'CONNECTED – LIVE' });
+          markLive();
           this.onEvent(e);
         }
       }
     });
-    ws.on('error', (err) => this.set({ state: 'error', message: `تعذر الاتصال بالمزود: ${err.message}` }));
+    ws.on('error', (err) => (this.lastError = err.message));
     ws.on('close', () => {
-      this.ws = null;
-      if (this.closed) return;
-      const now = Date.now();
-      this.failures = this.failures.filter((t) => now - t < 5 * 60_000);
-      this.failures.push(now);
-      if (this.failures.length > 8) {
-        this.closed = true;
-        return this.set({ state: 'error', live: false, message: 'انقطاعات متكررة — تحقق من اليوزر والمفتاح وأن البث مباشر، ثم اضغط إعادة الاتصال' });
-      }
-      const wait = Math.min(30000, 1500 * 2 ** this.retry++) * (0.7 + Math.random() * 0.6);
-      this.set({ state: 'reconnecting', live: false, message: `إعادة الاتصال خلال ${Math.round(wait / 1000)} ث` });
-      this.timer = setTimeout(() => this.open(this.ws ? '' : this.lastUrl), wait);
+      clearTimeout(confirmT);
+      if (this.ws === ws) this.ws = null;
+      if (this.closed || myAttempt !== this.attempt) return;
+      if (offline || !joined) return this.waiting(this.lastError);
+      // كان مباشراً وانقطع (إنترنت/انتهاء جلسة المزود): إعادة اتصال سريعة
+      const wait = Math.min(30000, 1000 * 2 ** this.retry++) * (0.7 + Math.random() * 0.6);
+      this.set({ state: 'reconnecting', live: false, message: `انقطع الاتصال — إعادة الاتصال خلال ${Math.max(1, Math.round(wait / 1000))} ث` });
+      this.schedule(wait);
     });
-    this.lastUrl = url;
+  }
+  failed(msg) {
+    this.ws = null;
+    this.set({ state: 'reconnecting', live: false, message: msg });
+    this.schedule(Math.min(60000, 2000 * 2 ** this.retry++));
   }
   /** حدث من مصدر مصرّح عبر HTTP */
   relay(e) {
@@ -158,6 +222,7 @@ export class TikTokConnection {
   }
   disconnect(silent = false) {
     this.closed = true;
+    this.attempt++;
     clearTimeout(this.timer);
     try {
       this.ws?.close();
@@ -165,8 +230,67 @@ export class TikTokConnection {
       /* */
     }
     this.ws = null;
-    if (!silent) this.set({ state: 'idle', live: false, message: undefined });
+    if (!silent) this.set({ state: 'idle', live: false, message: undefined, detail: undefined });
   }
+}
+
+/** اختبار استقبال حقيقي مؤقت من بث مباشر (للإدارة): يعد الأحداث والهدايا خلال مدة قصيرة دون تنفيذ أي تأثير */
+export function probeLive(username, key, ms = 25000) {
+  return new Promise((resolve) => {
+    const out = { username, connected: false, live: false, events: 0, byType: {}, gifts: [], error: null, ms };
+    const gifts = new Map();
+    let ws;
+    const done = () => {
+      clearTimeout(t);
+      try {
+        ws?.close();
+      } catch {
+        /* */
+      }
+      out.gifts = [...gifts.values()].sort((a, b) => b.count - a.count).slice(0, 8);
+      resolve(out);
+    };
+    const t = setTimeout(done, ms);
+    try {
+      ws = new WebSocket(`${TIKTOOL_WS()}?uniqueId=${encodeURIComponent(username)}&apiKey=${encodeURIComponent(key)}`, { handshakeTimeout: 15000 });
+    } catch (e) {
+      out.error = e.message;
+      return done();
+    }
+    ws.on('unexpected-response', (_q, res) => ((out.error = `HTTP ${res.statusCode}`), done()));
+    ws.on('error', (e) => (out.error = e.message));
+    ws.on('close', () => done());
+    ws.on('message', (buf) => {
+      let m;
+      try {
+        m = JSON.parse(String(buf));
+      } catch {
+        return;
+      }
+      const ev = m?.event ?? m?.type;
+      const data = m?.data ?? {};
+      if (ev === 'connected' || ev === 'roomInfo') {
+        out.connected = true;
+        return;
+      }
+      if (ev === 'error' || ev === 'disconnected' || ev === 'streamEnd') {
+        out.error = String(data.error ?? data.message ?? data.reason ?? ev).slice(0, 200);
+        return;
+      }
+      const e = normalizeTlc(ev, data);
+      if (!e) return;
+      out.live = true;
+      out.events++;
+      out.byType[e.type] = (out.byType[e.type] ?? 0) + 1;
+      if (e.type === 'gift') {
+        const k = e.gift.id;
+        const g = gifts.get(k) ?? { id: k, name: e.gift.name, coins: e.gift.unitValue, image: e.gift.imageUrl, count: 0, events: 0 };
+        g.events++;
+        g.count = Math.max(g.count, 0) + 1;
+        gifts.set(k, g);
+      }
+    });
+  });
 }
 
 /** Streamlabs Socket API (الرسمي) عبر بروتوكول Socket.IO (EIO=3) فوق WebSocket مباشرة */
