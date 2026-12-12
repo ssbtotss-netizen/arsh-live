@@ -1,0 +1,33 @@
+{
+  "name": "batoot-gaming",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Batoot Gaming | بطوط قيمنق — منصة الألعاب التفاعلية والمودات والأوفرلاي لصناع المحتوى",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @batoot/web --filter @batoot/server dev",
+    "dev:web": "pnpm --filter @batoot/web dev",
+    "dev:server": "pnpm --filter @batoot/server dev",
+    "build": "pnpm --filter @batoot/web build && pnpm --filter @batoot/server build",
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "desktop:dev": "pnpm --filter @batoot/desktop dev",
+    "desktop:dist:win": "pnpm --filter @batoot/web build && pnpm --filter @batoot/desktop dist:win",
+    "sdk": "pnpm --filter @batoot/sdk cli",
+    "hoover": "pnpm --filter @batoot/hoover dev",
+    "hoover:build": "pnpm --filter @batoot/hoover build"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "electron",
+      "esbuild",
+      "@node-rs/argon2"
+    ],
+    "ignoredBuiltDependencies": [
+      "electron-winstaller"
+    ]
+  }
+}

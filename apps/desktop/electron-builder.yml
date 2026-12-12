@@ -1,0 +1,33 @@
+appId: gg.batoot.gaming
+productName: Batoot Gaming
+copyright: Copyright © 2026 Batoot Gaming
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**
+  - build/icon.png
+  - package.json
+extraResources:
+  - from: web-dist
+    to: web
+asar: true
+win:
+  target: [nsis]
+  icon: build/icon.png
+  artifactName: BatootGaming-Setup-${version}.exe
+  # التوقيع الرقمي يتم تلقائياً عند توفر CSC_LINK و CSC_KEY_PASSWORD (شهادة Code Signing)
+  signAndEditExecutable: true
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Batoot Gaming
+  language: 1025
+  installerLanguages: [ar_SA, en_US]
+  multiLanguageInstaller: true
+  deleteAppDataOnUninstall: false
+# للإصدارات الرسمية: أضف --config.publish.provider=generic --config.publish.url=<خادم التحديثات>
+# ليُولَّد latest.yml (بصمة SHA-512) الذي يتحقق منه electron-updater قبل التثبيت

@@ -1,0 +1,15 @@
+node_modules/
+.next/
+out/
+dist/
+release/
+.turbo/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+data/
+apps/desktop/web-dist/
+apps/desktop/build-cache/
+.DS_Store

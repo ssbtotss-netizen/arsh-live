@@ -1,0 +1,27 @@
+# Render Blueprint — BATOOT GAMING (المكنسة الخارقة)
+# التكلفة التقديرية: خدمة Starter (دائمة التشغيل) + قرص دائم 1GB لقاعدة البيانات المضمّنة والنسخ الاحتياطية.
+# لا شيء يُفعَّل قبل أن توافق عليه داخل Render.
+services:
+  - type: web
+    name: batoot-gaming
+    runtime: docker
+    dockerfilePath: ./deploy/Dockerfile.hoover
+    dockerContext: .
+    plan: starter
+    region: frankfurt
+    healthCheckPath: /healthz
+    autoDeploy: true
+    disk:
+      name: batoot-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: HOOVER_SECRET
+        generateValue: true
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: HOOVER_DATA
+        value: /data
+# اختياري لاحقاً من لوحة Render: PUBLIC_URL (بعد ربط نطاقك) و DATABASE_URL (Postgres مُدار)

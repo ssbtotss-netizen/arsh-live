@@ -1,0 +1,19 @@
+{
+  "$schema": "../../batoot-gaming.schema.json",
+  "id": "gg.batoot.examples.storm-pack",
+  "name": { "ar": "حزمة العاصفة", "en": "Storm Pack" },
+  "description": { "ar": "مثال: تأثيرات صاعقة وريح", "en": "Example: lightning and wind effects" },
+  "version": "1.0.0",
+  "developer": { "name": "Batoot Gaming", "email": "dev@batoot.gg" },
+  "kind": "effects",
+  "game": "neon-rush",
+  "engine": ">=0.1.0 <1.0.0",
+  "entry": "dist/index.js",
+  "permissions": ["overlay", "audio"],
+  "events": ["gift", "like", "comment"],
+  "effects": [
+    { "id": "lightning", "name": { "ar": "صاعقة", "en": "Lightning" }, "team": "saboteurs", "defaultDurationMs": 3000 },
+    { "id": "wind", "name": { "ar": "ريح مساعدة", "en": "Tailwind" }, "team": "helpers", "defaultDurationMs": 4000 }
+  ],
+  "requirements": { "os": ["windows"], "minRamMb": 4096 }
+}

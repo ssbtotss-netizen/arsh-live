@@ -1,0 +1,47 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  windows-installer:
+    # المثبت Setup.exe يُبنى على Windows أصلي ويُوقَّع رقمياً إذا وُجدت الشهادة في الأسرار
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @batoot/web build
+      - name: Build & sign installer
+        working-directory: apps/desktop
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          BATOOT_UPDATE_URL: ${{ vars.BATOOT_UPDATE_URL }}
+        run: |
+          node build.mjs
+          if ($env:BATOOT_UPDATE_URL) { npx electron-builder --win nsis --x64 --publish never --config.publish.provider=generic --config.publish.url=$env:BATOOT_UPDATE_URL }
+          else { npx electron-builder --win nsis --x64 --publish never }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BatootGaming-Setup
+          path: |
+            apps/desktop/release/*.exe
+            apps/desktop/release/*.blockmap
+            apps/desktop/release/latest.yml

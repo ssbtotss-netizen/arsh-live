@@ -1,0 +1,10 @@
+{
+  "name": "@batoot/connectors",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "test": "vitest run", "typecheck": "tsc -p tsconfig.json" },
+  "dependencies": { "@batoot/shared": "workspace:*" },
+  "devDependencies": { "vitest": "^5.1.2", "typescript": "^5.9.3", "ws": "^8.23.2", "@types/ws": "^8.18.0", "@types/node": "^22.10.0" }
+}

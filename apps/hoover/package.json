@@ -1,0 +1,33 @@
+{
+  "name": "@batoot/hoover",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Super Hoover | المكنسة الخارقة — first official Batoot Gaming 3D game (game screen, control panel, live server)",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs && node server/server.mjs",
+    "start": "node server/server.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "e2e": "node test/e2e/prod.e2e.mjs"
+  },
+  "dependencies": {
+    "@batoot/event-engine": "workspace:*",
+    "@batoot/shared": "workspace:*",
+    "three": "latest",
+    "ws": "^8.18.0",
+    "@electric-sql/pglite": "^0.6.3",
+    "@node-rs/argon2": "^2.2.2",
+    "pg": "^8.16.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/three": "latest",
+    "@types/ws": "^8.5.13",
+    "esbuild": "0.28.2",
+    "typescript": "^5.7.0",
+    "vitest": "^5.1.2",
+    "@fontsource-variable/alexandria": "^5.3.1"
+  }
+}

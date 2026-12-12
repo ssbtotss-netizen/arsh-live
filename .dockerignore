@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+**/.next
+**/out
+**/release
+**/coverage
+**/data
+.git
+*.zip
+*.log
+.env
+.env.*
+apps/desktop/web-dist
+apps/desktop/build-cache

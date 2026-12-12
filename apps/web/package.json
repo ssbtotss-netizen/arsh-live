@@ -1,0 +1,36 @@
+{
+  "name": "@batoot/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "npx serve out -l 3000",
+    "typecheck": "tsc --noEmit",
+    "demo": "node demo/build-demo.mjs"
+  },
+  "dependencies": {
+    "@batoot/connectors": "workspace:*",
+    "@batoot/event-engine": "workspace:*",
+    "@batoot/games": "workspace:*",
+    "@batoot/shared": "workspace:*",
+    "@fontsource-variable/alexandria": "^5.3.1",
+    "@fontsource/chakra-petch": "^5.3.1",
+    "@fontsource/ibm-plex-sans-arabic": "^5.3.1",
+    "next": "16.5.1",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22.10.0",
+    "@types/qrcode": "^1.5.5",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "esbuild": "0.28.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3"
+  }
+}

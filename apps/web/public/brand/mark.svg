@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Batoot Gaming">
+  <defs>
+    <linearGradient id="bg-stroke" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#39FF88"/>
+      <stop offset="1" stop-color="#B46BFF"/>
+    </linearGradient>
+    <linearGradient id="bg-head" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#20243A"/>
+      <stop offset="1" stop-color="#0C0E16"/>
+    </linearGradient>
+    <linearGradient id="bg-beak" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#C792FF"/>
+      <stop offset="1" stop-color="#7A2FE8"/>
+    </linearGradient>
+    <radialGradient id="bg-core" cx="0.5" cy="0.45" r="0.6">
+      <stop offset="0" stop-color="#151a2a"/>
+      <stop offset="1" stop-color="#07080d"/>
+    </radialGradient>
+    <filter id="bg-glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="2.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <path d="M64 5 L115 34.5 V93.5 L64 123 L13 93.5 V34.5 Z" fill="url(#bg-core)" stroke="url(#bg-stroke)" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M64 15 L106 39.5 V88.5 L64 113 L22 88.5 V39.5 Z" fill="none" stroke="#ffffff" stroke-opacity="0.06" stroke-width="1.5"/>
+  <g filter="url(#bg-glow)">
+    <path d="M38 103 L33 77 L37 56 L48 41 L63 34 L78 36 L88 44 L92 53 L86 65 L79 71 L73 78 L72 103 Z" fill="url(#bg-head)" stroke="url(#bg-stroke)" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M87 46 L110 55.5 L107 60 L89 64.5 Z" fill="url(#bg-beak)"/>
+    <path d="M56 47 L81 43 L83 48 L59 53 Z" fill="#39FF88"/>
+    <path d="M44 103 L55 94 L66 103" fill="none" stroke="#B46BFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
