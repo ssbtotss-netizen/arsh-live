@@ -1,6 +1,6 @@
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
 /* بيانات اختبار فقط (ملفات الأكاديمية المحلية) للتحقق من السلوك — ليست للعرض */
-const FIX=(n)=>[...Array(n)].map((_,i)=>({id:"fx"+i,name:"ملف اختبار "+(i+1),kind:"video",category:["funny","anime","gaming","saudi","cinematic","royal"][i%6],tags:[],mediaUrl:"file:///home/claude/najd/arsh-live/public/academy/"+["21-obs","09-goals","10-challenges","15-floatchat","29-community","07-sounds"][i%6]+".mp4",meta:{durationSec:3+i%9},official:false,event:"donation",designer:{name:"اختبار"}}));
+const FIX=(n)=>[...Array(n)].map((_,i)=>({id:"fx"+i,name:"ملف اختبار "+(i+1),kind:"video",event:"donation",category:["funny","anime","gaming","saudi","cinematic","royal"][i%6],tags:[],mediaUrl:"file:///home/claude/najd/arsh-live/public/academy/"+["21-obs","09-goals","10-challenges","15-floatchat","29-community","07-sounds"][i%6]+".mp4",meta:{durationSec:3+i%9},official:false,event:"donation",designer:{name:"اختبار"}}));
 (async()=>{ const ok=(c,m)=>console.log((c?'PASS ':'FAIL ')+m);
  const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--allow-file-access-from-files']}); const ctx=await b.newContext({viewport:{width:1440,height:900}}); const p=await ctx.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
  const U='file:///home/claude/najd/demo/index.html';
@@ -26,7 +26,7 @@ const FIX=(n)=>[...Array(n)].map((_,i)=>({id:"fx"+i,name:"ملف اختبار "+
  // البحث
  await p.fill('#nav [data-v27q]','لايكات'); await p.dispatchEvent('#nav [data-v27q]','input'); await p.waitForTimeout(150); const sr=await p.$$eval('[data-v27res] button b',e=>e.map(x=>x.textContent)); ok(sr.some(x=>/مكبسين|تكبيس/.test(x)),'search: '+sr.slice(0,3).join(' | ')); await p.fill('#nav [data-v27q]',''); await p.dispatchEvent('#nav [data-v27q]','input');
  // الأليرتات: 4 تبويبات
- await p.evaluate(()=>{ V21().tab="mine"; go("salerts") }); await p.waitForTimeout(500); ok(await p.$$eval('.a71-tabs button',e=>e.length)===4,'alerts page: 4 tabs'); await p.screenshot({path:'/tmp/v271/04_alerts_empty.png'});
+ await p.evaluate(()=>{ V21().tab="mine"; go("salerts") }); await p.waitForTimeout(500); ok(await p.$$eval('.a71-tabs button',e=>e.length)===5,'alerts page: 5 tabs (V35.1)'); await p.screenshot({path:'/tmp/v271/04_alerts_empty.png'});
  // مكتبة حقيقية فارغة = حالة صادقة
  await p.evaluate(()=>{ V21().tab="quick"; renderPage(true) }); await p.waitForTimeout(400); ok(/ما نستخدم مقاطع وهمية|ما فيها مقاطع/.test(await p.innerText('.a71-body')),'quick activation with empty library: honest empty state');
  // تعبئة بيانات الاختبار
@@ -39,13 +39,13 @@ const FIX=(n)=>[...Array(n)].map((_,i)=>({id:"fx"+i,name:"ملف اختبار "+
  await p.click('.c71 [data-v21use="fx2"]'); await p.waitForTimeout(500); ok(!!(await p.$('.v21-modal')),'add → simple event/amount window'); await p.screenshot({path:'/tmp/v271/06_add_modal.png'}); await p.evaluate(()=>document.querySelectorAll('.modal').forEach(m=>m.remove()));
  // التفعيل السريع
  await p.evaluate(()=>{ const lib=v21Lib(); lib.trig.push(alTrig({kind:"donation",alertId:"fx11",mode:"min",value:10,currency:"USD",label:"أليرتي الخاص"})); v21Save(false); S.v71q=null; V21().tab="quick"; renderPage(true) }); await p.waitForTimeout(500);
- const rows=await p.$$eval('.q71-r .q71-amt b',e=>e.map(x=>x.textContent)); ok(rows.join(',')==='$2,$5,$10,$20,$50,$100,$200,$300,$500,$1,000','10 tiers $2 → $1,000');
+ const rows=await p.$$eval('.q71-r .q71-amt b',e=>e.map(x=>x.textContent)); ok(rows.join(',')==='$2,$5,$10,$20,$30,$50,$100,$200,$300,$500,$1,000','11 tiers $2 → $1,000 (V35.1)');
  const ids=await p.evaluate(()=>S.v71q.rows.map(r=>r.alertId)); ok(ids.every(id=>/^fx/.test(id)),'every tier uses a real library clip');
  await p.screenshot({path:'/tmp/v271/07_quick.png',fullPage:true});
  await p.click('[data-v71qsw="0"]'); await p.waitForTimeout(400); await p.click('.p71-modal [data-v71pick="fx7"]'); await p.waitForTimeout(300); ok(await p.evaluate(()=>S.v71q.rows[0].alertId==='fx7'),'replace a tier clip');
  await p.click('[data-v71qgo]'); await p.waitForTimeout(500);
  const tr=await p.evaluate(()=>v21Lib().trig.map(t=>({v:t.value,q:String(t.pack||""),on:t.enabled,txt:!!t.txt,id:t.alertId})));
- ok(tr.filter(t=>t.q.startsWith('quick:')).length===9&&tr.some(t=>t.id==='fx11'&&t.v===10&&t.on),'activation keeps the user\'s own $10 alert (9 new)');
+ ok(tr.filter(t=>t.q.startsWith('quick:')).length===10&&tr.some(t=>t.id==='fx11'&&t.v===10&&t.on),'activation keeps the user\'s own $10 alert (10 new)');
  ok(tr.filter(t=>t.q.startsWith('quick:')).every(t=>t.txt),'text positions preset on every quick clip');
  // التنبيه عند المطابقة بدون تكرار
  const hits=await p.evaluate(()=>{ const lib=v21Lib(); const st={}, ev={type:"donation",verified:true,id:"d1",amount:57,currency:"USD",user:{name:"x"}}; const r=alTrigOnEvent(lib,st,ev,Date.now(),{}); const r2=alTrigOnEvent(lib,st,ev,Date.now(),{}); return r.out.length+"/"+(r.out[0]&&r.out[0].level&&lib.trig.find(t=>t.id===r.out[0].level).value)+"/"+r2.out.length });

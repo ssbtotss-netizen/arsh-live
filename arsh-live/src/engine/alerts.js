@@ -442,7 +442,7 @@ export function alTrigOnEvent(lib,st,ev,now,ctx,rates){ const T=(lib.trig||[]).f
   const pick=g&&c?(gvc==="both"?[g,c]:gvc==="coins"?[c]:[g]):[g||c].filter(Boolean);
   if(g&&pick.includes(g)) sk.gift=true; for(const x of pick){ st.tf[x.k]=1; fire(x,alVars(ev,x.t.kind==="gift"&&x.t.count>1?{gift_count:x.t.count}:{}),x.t.kind==="gift"?"gifts":"coins") }
   if(g||c) used.add("gifts"); return {out,used} }
- if(ev.type==="donation"){ if(!(ev.verified||ev.test)||ev.refunded) return {out,used}; const cur=String(ev.currency||"USD").toUpperCase(), M=[];
+ if(ev.type==="donation"){ if(!(ev.verified||ev.test)||ev.refunded) return {out,used}; if(ev.id&&!once("d:"+ev.id)) return {out,used}; /* V35.1: نفس الدونيشن لو وصل مرتين (إعادة إرسال من مزود الدعم) يشتغل مرة وحدة */ const cur=String(ev.currency||"USD").toUpperCase(), M=[];
   for(const t of T.filter(t=>t.kind==="donation")){ const a=alConvert(ev.amount,cur,t.currency,rates); if(a==null) continue; if(alTrigNum(t,a)) M.push({t,thr:t.mode==="any"?-1:alConvert(t.value,t.currency,"USD",rates)??t.value}) }
   const b=alTrigBest(M); if(b) fire(b,alVars(ev,{donor_total:ev.donorTotal}),"don"); return {out,used} }
  if(ev.type==="like"){ const n=Math.max(0,+ev.count||0); if(!n) return {out,used}; const total=ctx&&+ctx.totalLikes>0?+ctx.totalLikes:(st.tlk||0)+n, prev=Math.max(0,total-n); st.tlk=total; const M=[];

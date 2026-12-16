@@ -11753,7 +11753,7 @@ function alTrigOnEvent(lib,st,ev,now,ctx,rates){ const T=(lib.trig||[]).filter(a
   const pick=g&&c?(gvc==="both"?[g,c]:gvc==="coins"?[c]:[g]):[g||c].filter(Boolean);
   if(g&&pick.includes(g)) sk.gift=true; for(const x of pick){ st.tf[x.k]=1; fire(x,alVars(ev,x.t.kind==="gift"&&x.t.count>1?{gift_count:x.t.count}:{}),x.t.kind==="gift"?"gifts":"coins") }
   if(g||c) used.add("gifts"); return {out,used} }
- if(ev.type==="donation"){ if(!(ev.verified||ev.test)||ev.refunded) return {out,used}; const cur=String(ev.currency||"USD").toUpperCase(), M=[];
+ if(ev.type==="donation"){ if(!(ev.verified||ev.test)||ev.refunded) return {out,used}; if(ev.id&&!once("d:"+ev.id)) return {out,used}; /* V35.1: نفس الدونيشن لو وصل مرتين (إعادة إرسال من مزود الدعم) يشتغل مرة وحدة */ const cur=String(ev.currency||"USD").toUpperCase(), M=[];
   for(const t of T.filter(t=>t.kind==="donation")){ const a=alConvert(ev.amount,cur,t.currency,rates); if(a==null) continue; if(alTrigNum(t,a)) M.push({t,thr:t.mode==="any"?-1:alConvert(t.value,t.currency,"USD",rates)??t.value}) }
   const b=alTrigBest(M); if(b) fire(b,alVars(ev,{donor_total:ev.donorTotal}),"don"); return {out,used} }
  if(ev.type==="like"){ const n=Math.max(0,+ev.count||0); if(!n) return {out,used}; const total=ctx&&+ctx.totalLikes>0?+ctx.totalLikes:(st.tlk||0)+n, prev=Math.max(0,total-n); st.tlk=total; const M=[];
@@ -24151,11 +24151,11 @@ document.addEventListener("input",e=>{ const t=e.target; if(t.dataset&&t.dataset
 document.addEventListener("change",e=>{ const t=e.target; if(t.dataset&&t.dataset.hasOwnProperty("v71ls")){ v71Lib().sort=t.value; renderPage(true) } },true);
 
 /* ---------- صفحة الأليرتات: أربعة تبويبات فقط (V27.1 §5) ---------- */
-const V71_ATABS=[["mine","أليرتاتي","bell"],["lib","مكتبة الأليرتات","film"],["quick","التفعيل السريع","bolt"],["text","تعديل الكتابة","type"]];
-const V71_KGRP=[["donation","الدونيشن المالي","dollar",["donation"]],["coins","الكوينز والهدايا","coins",["coins","gift"]],["love","أحبني","heart",["love"]],["likes","التكبيس","tap",["likes"]],["follow","المتابعين","users",["follow"]],["other","بقية الأحداث","spark",[]]];
+const V71_ATABS=[["mine","أليرتاتي","bell"],["lib","مكتبة الأليرتات","film"],["quick","التفعيل السريع","bolt"],["text","تخصيص الكتابة والصوت","type"],["test","اختبار الأليرتات","play"]];
+const V71_KGRP=[["donation","الدونيشن المالي","dollar",["donation"]],["coins","الكوينز والهدايا","coins",["coins","gift"]],["love","أحبني","heart",["love"]],["likes","التكبيس","tap",["likes"]],["follow","المتابعين","users",["follow"]],["sub","الاشتراكات","star",["sub"]],["other","بقية الأحداث","spark",[]]];
 const _v21HTML71=v21HTML; if(V71_ON) v21HTML=function(){ const V=V21(); if(V.tab==="active") V.tab="mine"; if(!["mine","lib","quick","text","test","box"].includes(V.tab)) V.tab="mine";
  const on=v21Lib().trig.filter(t=>t.enabled&&t.alertId).length;
- return `<div class="a71-head"><div><h1>الأليرتات</h1><p class="mut">${on?`${on} أليرت مفعّل`:"اختر مقاطعك من المكتبة وحدد متى تشتغل."}</p></div><div class="a71-tools"><button class="btn sm ${V.tab==="test"?"on":""}" data-v21tab="test">تجربة</button><button class="btn sm ${V.tab==="box"?"on":""}" data-v21tab="box">الرابط والعدادات</button><button class="btn sm" data-v21ctl="${V.muted?"unmute":"mute"}">${ic71(V.muted?"mute":"volume")} ${V.muted?"الصوت مكتوم":"الصوت شغّال"}</button><button class="btn sm" data-v21ctl="skip">تخطي الحالي</button></div></div>
+ return `<div class="a71-head"><div><h1>الأليرتات</h1><p class="mut">${on?`${on} أليرت مفعّل`:"اختر مقاطعك من المكتبة وحدد متى تشتغل."}</p></div><div class="a71-tools"><button class="btn sm" data-v351audit title="يكتشف الأليرتات المربوطة بتصنيف خاطئ">${ic71("check")} فحص وتصحيح ترتيب أليرتاتي</button><button class="btn sm ${V.tab==="box"?"on":""}" data-v21tab="box">الرابط والعدادات</button><button class="btn sm" data-v21ctl="${V.muted?"unmute":"mute"}">${ic71(V.muted?"mute":"volume")} ${V.muted?"الصوت مكتوم":"الصوت شغّال"}</button><button class="btn sm" data-v21ctl="skip">تخطي الحالي</button></div></div>
  <div class="a71-tabs">${V71_ATABS.map(([k,n,i])=>`<button class="${V.tab===k?"on":""}" data-v21tab="${k}">${ic71(i)}<span>${n}</span>${k==="mine"&&on?`<em>${on}</em>`:""}</button>`).join("")}</div>
  <div class="a71-body">${V.tab==="lib"?v71LibHTML():V.tab==="quick"?v71QuickHTML():V.tab==="text"?v71TextHTML():V.tab==="test"?v21TestHTML():V.tab==="box"?v21BoxHTML():v71MineAlertsHTML()}</div>` };
 function v71MineAlertsHTML(){ const lib=v21Lib(), T=lib.trig; const grp=k=>T.filter(t=>{ const g=V71_KGRP.find(x=>x[3].includes(t.kind)); return (g?g[0]:"other")===k });
@@ -24167,41 +24167,84 @@ function v71MineAlertsHTML(){ const lib=v21Lib(), T=lib.trig; const grp=k=>T.fil
     <div class="m71-a"><button class="btn sm" data-v21try="${t.id}" title="تجربة">${ic71("play")}</button><button class="btn sm" data-v21edit="${t.id}" title="تعديل">${ic71("edit")}</button><button class="btn sm" data-v21swap="${t.id}" title="تغيير المقطع">${ic71("swap")}</button>${t.kind==="donation"||t.kind==="coins"?`<button class="btn sm" data-v71txt="${t.id}" title="تعديل الكتابة">${ic71("type")}</button>`:""}<button class="btn sm dng" data-v21del="${t.id}" title="حذف">${ic71("trash")}</button></div></div>` }).join("")}</div></section>` }).join("")+
  `<p class="mut small" style="margin-top:12px">الدونيشن المالي (Streamlabs وغيره) منفصل تماماً عن الكوينز والهدايا في TikTok.</p>` }
 
-/* ---------- التفعيل السريع (V27.1 §4) ---------- */
-const V71_TIERS=[2,5,10,20,50,100,200,300,500,1000];
-const V71_TIERL=["مقطع قصير","مقطع مختلف","مقطع مميز","مقطع حماسي","دعم قوي","مقطع استثنائي","دعم كبير","مقطع مميز","دعم أسطوري","مقطع خاص"];
+/* ---------- التفعيل السريع — V35.1: لكل قسم مكتبته فقط (الفصل حسب نوع الحدث المحفوظ مع المقطع) ----------
+ * السبب القديم: v71QuickBuild كان ياخذ كل مقاطع المكتبة (أحبني، التكبيس، الفولو…) ويوزعها على مبالغ الدونيشن.
+ * الحين: كل قسم يختار من مقاطع تصنيفها مطابق فقط، بدون تكرار، وما نسد النقص من قسم ثاني — الخانة الناقصة تطلب منك تختار مقطع بنفسك. */
+const V351_Q=[
+ {k:"donation",n:"الدونيشن",ic:"dollar",ev:["donation"],tiers:[2,5,10,20,30,50,100,200,300,500,1000],unit:"$",trig:(v)=>({kind:"donation",mode:"min",value:v,currency:"USD"}),money:1},
+ {k:"likes",n:"التكبيس",ic:"tap",ev:["like_total","like_user"],tiers:[1000,5000,10000,50000,100000,500000,1000000],unit:"تكبيسة",trig:(v)=>({kind:"likes",value:v})},
+ {k:"love",n:"أحبني",ic:"heart",ev:["love"],tiers:[0],trig:()=>({kind:"love"})},
+ {k:"gifts",n:"الهدايا (كوينز)",ic:"coins",ev:["gift_value","gift","first_gift"],tiers:[1,10,100,500,1000,5000,10000,30000],unit:"كوين",trig:(v)=>({kind:"coins",mode:"min",value:v,scope:"single"}),money:1},
+ {k:"follow",n:"الفولو",ic:"users",ev:["follow"],tiers:[0],trig:()=>({kind:"follow"})},
+ {k:"sub",n:"الاشتراكات",ic:"star",ev:["subscribe"],tiers:[0],trig:()=>({kind:"sub"})}];
+const V71_TIERS=V351_Q[0].tiers; // للتوافق مع أي كود قديم
 /* مواقع كتابة جاهزة: الثلث السفلي فوق الفيديو، أوضح للمقاطع العمودية */
 const v71TxtPreset=a=>{ const T=alDonTxt({}); const vert=a&&a.meta&&+a.meta.height>+a.meta.width; T.y=vert?74:70; T.maxW=vert?70:86; T.amount.color="#f2c443"; return T };
-function v71QuickBuild(){ const L=v71Lib(), pool=L.items.filter(a=>a.kind!=="audio"); if(!pool.length) return null;
- const sc=a=>(v71IsFav(a)?-1:0)+((typeof v21Strong==="function"&&v21Strong(a))?3:0)+Math.min(3,v71DurS(a)/6);
- const sorted=pool.slice().sort((a,b)=>sc(a)-sc(b)||String(a.id).localeCompare(String(b.id)));
- const rows=V71_TIERS.map((amt,i)=>{ const ix=sorted.length>=V71_TIERS.length?Math.floor(i*(sorted.length-1)/(V71_TIERS.length-1)):i%sorted.length; return {amt,alertId:sorted[ix].id,on:true} });
- return {rows,at:Date.now()} }
+const v351Cat=k=>V351_Q.find(x=>x.k===k)||V351_Q[0];
+const v351EvOf=a=>String((a&&a.event)||"").trim();
+/** المقطع يصلح لقسم: تصنيفه المحفوظ مطابق (المقاطع القديمة بدون تصنيف ما تدخل التفعيل التلقائي) */
+const v351Fits=(a,C)=>!!a&&a.kind!=="audio"&&C.ev.includes(v351EvOf(a));
+/** قوة المقطع: مفضلة/تقييم/استخدام/مدة — الدعم البسيط ياخذ الأخف، والكبير ياخذ الأقوى */
+const v351Score=a=>{ const m=a.meta||{}, d=v71DurS(a), r=(+a.ratingCount>0?(+a.ratingSum)/(+a.ratingCount):3); return (v71IsFav(a)?2:0)+((typeof v21Strong==="function"&&v21Strong(a))?3:0)+Math.min(3,d/6)+r*.4+Math.min(2,Math.log10(1+(+a.uses||0)+(+a.likes||0)))+((+m.height||0)>=720?.5:0)+(a.audioUrl||m.hasAudio?.3:0) };
+function v351Build(k,amts){ const C=v351Cat(k), L=v71Lib(), pool=L.items.filter(a=>v351Fits(a,C)), tiers=(amts||C.tiers).slice().sort((x,y)=>x-y);
+ const sorted=pool.slice().sort((a,b)=>v351Score(a)-v351Score(b)||String(a.id).localeCompare(String(b.id)));
+ // توزيع بدون تكرار: إذا المقاطع أقل من المبالغ، نعطي الأعلى الأقوى ونترك الأقل فاضية لاختيارك
+ const n=tiers.length, m=sorted.length, rows=tiers.map((v,i)=>{ let id=null; if(m>=n) id=sorted[Math.round(i*(m-1)/Math.max(1,n-1))].id; else { const j=i-(n-m); if(j>=0) id=sorted[j].id } return {v,alertId:id,on:!!id} });
+ return {k,rows,pool:m,at:Date.now()} }
+function v71QuickBuild(){ return v351Build("donation") }
+const v351Val=(C,v)=>C.money&&C.k==="donation"?"$"+Number(v).toLocaleString("en-US"):C.tiers.length===1?C.n:Number(v).toLocaleString("en-US")+" "+(C.unit||"");
 function v71QuickHTML(){ const L=v71Lib(); v71LibLoad(); const P=(typeof DNS==="function"&&DNS().prov)||{}, slOn=!!(P.streamlabs&&P.streamlabs.connected); try{ dnLoadProv() }catch(e){}
- if(!S.v71q&&L.items.length) S.v71q=v71QuickBuild(); const Q=S.v71q, lib=v21Lib(), exist=lib.trig.filter(t=>t.kind==="donation"&&t.alertId&&!String(t.pack||"").startsWith("quick:"));
- const head0=`<div class="q71-hd"><div><h2>جهّز أليرتات الدونيشن تلقائياً</h2><p class="mut">مقاطع حقيقية من المكتبة موزعة على مبالغ الدعم. شغّل أي مقطع، استبدل اللي ما يعجبك، ثم فعّل الكل بضغطة.</p></div><span class="q71-sl ${slOn?"on":""}"><i></i>${slOn?"Streamlabs مربوط":"Streamlabs غير مربوط"}</span></div>`;
- if(!Q) return head0+`<div class="h71-empty">${L.loading?"جاري تحميل المقاطع…":"المكتبة ما فيها مقاطع فيديو منشورة بعد، فما نقدر نجهّز مجموعة. ما نستخدم مقاطع وهمية."}</div>`;
- return head0+(slOn?"":`<div class="q71-warn">${ic71("plug")} اربط Streamlabs عشان توصل الدونيشن للأليرتات. <button class="btn sm" data-go="donations">ربط Streamlabs</button></div>`)+
- `<div class="q71-rows">${Q.rows.map((r,i)=>{ const a=alFind(r.alertId)||L.items.find(x=>x.id===r.alertId)||{}; return `<div class="q71-r ${r.on?"":"off"}"><div class="q71-amt"><b>$${r.amt.toLocaleString("en-US")}</b><small>${V71_TIERL[i]}</small></div>
-  <div class="q71-th" data-c71="${esc(a.id||"")}">${a.id?v71Thumb(a):""}</div><div class="q71-n"><b>${esc(a.name||"—")}</b><small>${v71DurS(a)?Math.round(v71DurS(a))+" ث":""}</small></div>
-  <div class="q71-a"><button class="btn sm" data-v71qplay="${esc(a.id||"")}">${ic71("play")} تشغيل</button><button class="btn sm" data-v71qsw="${i}">${ic71("swap")} استبدال</button><label class="m71-sw"><input type="checkbox" data-v71qon="${i}" ${r.on?"checked":""}><i></i></label></div></div>` }).join("")}</div>
- <div class="q71-foot">${exist.length?`<label class="q71-keep"><input type="checkbox" data-v71qkeep ${S.v71qKeep!==false?"checked":""}> أبقي أليرتات الدونيشن الحالية (${exist.length}) كما هي — المقاطع الجديدة تشتغل للمبالغ اللي ما لها أليرت</label>`:""}
-  <div class="row" style="gap:8px"><button class="btn" data-v71qre>${ic71("swap")} اقتراح مجموعة ثانية</button><button class="btn pri lg" data-v71qgo>${ic71("bolt")} تفعيل ${Q.rows.filter(r=>r.on).length} أليرت</button></div></div>
- <p class="mut small">الكتابة (اسم الداعم والمبلغ والرسالة) مجهّزة مسبقاً فوق كل مقطع، وتقدر تعدّلها من «تعديل الكتابة».</p>` }
-function v71QuickGo(){ const Q=S.v71q; if(!Q) return; const lib=v21Lib(), now=Date.now(), keep=S.v71qKeep!==false;
- const exist=lib.trig.filter(t=>t.kind==="donation"&&t.alertId&&!String(t.pack||"").startsWith("quick:")), has=new Set(exist.filter(t=>t.enabled).map(t=>+t.value||0));
- lib.trig=lib.trig.filter(t=>!String(t.pack||"").startsWith("quick:")); // إعادة التفعيل تستبدل مجموعة التفعيل السريع السابقة فقط
- if(!keep) for(const t of exist) if(Q.rows.some(r=>r.on&&r.amt===(+t.value||0))) t.enabled=false; // استبدال بموافقة: تُوقف ولا تُحذف
- const add=Q.rows.map((r,i)=>({r,i})).filter(({r})=>r.on&&!(keep&&has.has(r.amt))).map(({r,i})=>{ const a=alFind(r.alertId)||{}; return alTrig({kind:"donation",alertId:r.alertId,mode:"min",value:r.amt,currency:"USD",prio:Math.min(9,Math.floor(i/2)),pack:"quick:"+r.amt,label:"$"+r.amt+" — "+(a.name||""),txt:v71TxtPreset(a),at:now+i}) });
+ const k=S.v351k||"donation", C=v351Cat(k); if((!S.v71q||S.v71q.k!==k)&&L.items.length) S.v71q=v351Build(k, k==="donation"&&S.v351amts?S.v351amts:null); const Q=S.v71q&&S.v71q.k===k?S.v71q:null, lib=v21Lib();
+ const kindOf=x=>C.trig(0).kind, exist=lib.trig.filter(t=>t.kind===kindOf()&&t.alertId&&!String(t.pack||"").startsWith("quick:"));
+ const cats=`<div class="q351-cats">${V351_Q.map(c=>`<button class="${c.k===k?"on":""}" data-v351k="${c.k}">${ic71(c.ic)} تجهيز ${c.n}</button>`).join("")}<button class="q351-all" data-v351all>${ic71("bolt")} تجهيز جميع أليرتات البث</button></div>`;
+ const head0=`<div class="q71-hd"><div><h2>تجهيز أليرتات ${C.n} تلقائياً</h2><p class="mut">نختار فقط من مقاطع مصنّفة «${C.n}» في المكتبة — ما نستخدم مقاطع التكبيس أو أحبني أو الهدايا لسد نقص قسم ثاني. راجع كل مقطع قبل الاعتماد.</p></div>${C.k==="donation"?`<span class="q71-sl ${slOn?"on":""}"><i></i>${slOn?"Streamlabs مربوط":"Streamlabs غير مربوط"}</span>`:""}</div>`+cats;
+ if(L.loading&&!L.items.length) return head0+`<div class="h71-empty">جاري تحميل المقاطع…</div>`;
+ if(!Q) return head0+`<div class="h71-empty">المكتبة ما فيها مقاطع منشورة بعد. ما نستخدم مقاطع وهمية.</div>`;
+ const amtEd=C.k==="donation"?`<div class="q351-amts"><span class="mut small">المبالغ:</span>${Q.rows.map((r,i)=>`<span class="q351-chip">$${r.v}<button title="حذف المبلغ" data-v351del="${i}">✕</button></span>`).join("")}<input class="inp" type="number" min="1" max="100000" placeholder="مبلغ مخصص" data-v351add><button class="btn sm" data-v351addb>${ic71("plus")} إضافة</button></div>`:"";
+ const miss=Q.rows.filter(r=>!r.alertId).length;
+ return head0+(C.k==="donation"&&!slOn?`<div class="q71-warn">${ic71("plug")} اربط Streamlabs عشان توصل الدونيشن للأليرتات. <button class="btn sm" data-go="donations">ربط Streamlabs</button></div>`:"")+amtEd+
+ (miss?`<div class="q71-warn">${ic71("film")} المكتبة فيها ${Q.pool} مقطع مصنّف «${C.n}» فقط — ${miss} خانة فاضية. اختر لها مقطع بنفسك، أو احذفها.</div>`:"")+
+ `<div class="q71-rows">${Q.rows.map((r,i)=>{ const a=r.alertId?(alFind(r.alertId)||L.items.find(x=>x.id===r.alertId)||{}):null; const d=a?v71DurS(a):0;
+  return `<div class="q71-r ${r.on?"":"off"} ${a?"":"empty"}"><div class="q71-amt"><b>${esc(v351Val(C,r.v))}</b><small>${esc(C.n)}</small></div>
+  <div class="q71-th" data-c71="${esc((a&&a.id)||"")}">${a&&a.id?v71Thumb(a):`<span class="mut small">بدون مقطع</span>`}</div><div class="q71-n"><b>${esc((a&&a.name)||"اختر مقطع")}</b><small>${d?Math.round(d)+" ث":""}${a&&a.designerName?" · "+esc(a.designerName):""}</small></div>
+  <div class="q71-a">${a?`<button class="btn sm" data-v71qplay="${esc(a.id)}" title="تشغيل">${ic71("play")}</button>`:""}<button class="btn sm" data-v71qsw="${i}">${ic71("swap")} ${a?"استبدال":"اختيار مقطع"}</button>${C.money&&a?`<button class="btn sm" data-v351tx="${i}" title="تعديل الكتابة">${ic71("type")}</button>`:""}<button class="btn sm" data-v351rm="${i}" title="حذف">✕</button><label class="m71-sw"><input type="checkbox" data-v71qon="${i}" ${r.on?"checked":""} ${a?"":"disabled"}><i></i></label></div></div>` }).join("")}</div>
+ <div class="q71-foot">${exist.length?`<label class="q71-keep"><input type="checkbox" data-v71qkeep ${S.v71qKeep!==false?"checked":""}> أبقي أليرتات ${C.n} الحالية (${exist.length}) كما هي — الجديدة تشتغل للقيم اللي ما لها أليرت</label>`:""}
+  <div class="row" style="gap:8px"><button class="btn" data-v71qre>${ic71("swap")} اقتراح مجموعة ثانية</button><button class="btn pri lg" data-v71qgo ${Q.rows.some(r=>r.on&&r.alertId)?"":"disabled"}>${ic71("bolt")} اعتماد ${Q.rows.filter(r=>r.on&&r.alertId).length} أليرت</button></div></div>
+ <p class="mut small">ما نستبدل أليرتاتك الحالية بدون موافقتك. بعد الاعتماد تقدر تجرب كل أليرت من «اختبار الأليرتات».</p>` }
+function v71QuickGo(){ const Q=S.v71q; if(!Q) return; const C=v351Cat(Q.k), lib=v21Lib(), now=Date.now(), keep=S.v71qKeep!==false, kind=C.trig(0).kind, tag="quick:"+C.k+":";
+ const exist=lib.trig.filter(t=>t.kind===kind&&t.alertId&&!String(t.pack||"").startsWith("quick:")), has=new Set(exist.filter(t=>t.enabled).map(t=>+t.value||0));
+ // نستبدل فقط مجموعة التفعيل السريع السابقة لنفس القسم (والقديمة «quick:<مبلغ>» تخص الدونيشن)
+ lib.trig=lib.trig.filter(t=>{ const pk=String(t.pack||""); if(pk.startsWith(tag)) return false; if(C.k==="donation"&&/^quick:\d/.test(pk)) return false; return true });
+ if(!keep) for(const t of exist) if(Q.rows.some(r=>r.on&&r.alertId&&r.v===(+t.value||0))) t.enabled=false;
+ const add=Q.rows.map((r,i)=>({r,i})).filter(({r})=>r.on&&r.alertId&&!(keep&&has.has(r.v))).map(({r,i})=>{ const a=alFind(r.alertId)||{}; return alTrig({...C.trig(r.v),alertId:r.alertId,prio:Math.min(9,Math.floor(i/2)),pack:tag+r.v,label:v351Val(C,r.v)+" — "+(a.name||""),...(C.money?{txt:v71TxtPreset(a)}:{}),at:now+i}) });
  lib.trig.push(...add); for(const t of add) mlAdopt(alFind(t.alertId)); v21Save(false);
- const skipped=Q.rows.filter(r=>r.on).length-add.length; toast(`تم تفعيل ${add.length} أليرت دونيشن${skipped?` — وتركنا ${skipped} مبلغ عليه أليرتك الحالي`:""}`); V21().tab="mine"; renderPage(true) }
-function v71Picker(title,onPick){ const L=v71Lib(); const m=modal(`<div class="p71"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">${esc(title)}</h3><button class="btn sm" data-close>✕</button></div><div class="l71-s" style="margin:10px 0">${ic71("search")}<input class="inp" placeholder="ابحث" data-p71q></div><div class="l71-grid">${L.items.filter(a=>a.kind!=="audio").map(a=>v71ClipCard(a,{pick:1})).join("")}</div></div>`); m.classList.add("p71-modal");
+ const skipped=Q.rows.filter(r=>r.on&&r.alertId).length-add.length; toast(`تم اعتماد ${add.length} أليرت ${C.n}${skipped?` — وتركنا ${skipped} قيمة عليها أليرتك الحالي`:""}`); if(S.v351queue&&S.v351queue.length){ S.v351k=S.v351queue.shift(); S.v71q=null; return renderPage(true) } V21().tab="mine"; renderPage(true) }
+function v71Picker(title,onPick,k){ const L=v71Lib(), C=k?v351Cat(k):null; let all=!C; const draw=()=>L.items.filter(a=>a.kind!=="audio"&&(all||v351Fits(a,C))).map(a=>v71ClipCard(a,{pick:1})).join("")||`<p class="mut">ما فيه مقاطع مصنّفة «${C?C.n:""}» — فعّل «عرض كل المكتبة» إذا تبي تختار مقطع من قسم ثاني بنفسك.</p>`;
+ const m=modal(`<div class="p71"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">${esc(title)}</h3><button class="btn sm" data-close>✕</button></div><div class="row" style="gap:8px;align-items:center;margin:10px 0"><div class="l71-s" style="flex:1">${ic71("search")}<input class="inp" placeholder="ابحث" data-p71q></div>${C?`<label class="small"><input type="checkbox" data-p71all> عرض كل المكتبة</label>`:""}</div><div class="l71-grid" data-p71g>${draw()}</div></div>`); m.classList.add("p71-modal");
  m.addEventListener("input",e=>{ if(!e.target.dataset.hasOwnProperty("p71q")) return; const q=v27Norm(e.target.value); m.querySelectorAll("[data-c71]").forEach(c=>{ const a=alFind(c.dataset.c71)||{}; c.style.display=!q||v27Norm(v71Tx(a)).includes(q)?"":"none" }) });
+ m.addEventListener("change",e=>{ if(e.target.dataset.hasOwnProperty("p71all")){ all=e.target.checked; m.querySelector("[data-p71g]").innerHTML=draw() } });
  m.addEventListener("click",e=>{ const b=e.target.closest("[data-v71pick]"); if(!b) return; e.stopPropagation(); v71HvStop(); m.remove(); onPick(b.dataset.v71pick) }) }
-document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-v71qsw],[data-v71qgo],[data-v71qre],[data-v71txt]"); if(!b) return; e.stopImmediatePropagation(); const d=b.dataset;
- if(d.v71qsw!=null){ const i=+d.v71qsw; return v71Picker(`استبدال مقطع $${V71_TIERS[i]}`,id=>{ S.v71q.rows[i].alertId=id; renderPage(true) }) }
+/** فحص وتصحيح: قواعد مربوطة بمقطع من تصنيف مختلف (خصوصاً من التفعيل السريع القديم) */
+function v351Audit(){ const lib=v21Lib(), out=[]; const catOfTrig=t=>({donation:"donation",likes:"likes",love:"love",coins:"gifts",gift:"gifts",follow:"follow",sub:"sub"})[t.kind];
+ for(const t of lib.trig){ if(!t.alertId) continue; const a=alFind(t.alertId)||v71Lib().items.find(x=>x.id===t.alertId); const ck=catOfTrig(t); if(!ck||!a) continue; const C=v351Cat(ck); if(v351Fits(a,C)) continue;
+  const fromQuick=String(t.pack||"").startsWith("quick:"), ev=v351EvOf(a), evName=(V351_Q.find(c=>c.ev.includes(ev))||{}).n||(ev?ev:"بدون تصنيف");
+  const used=new Set(lib.trig.map(x=>x.alertId)), rep=v71Lib().items.filter(x=>v351Fits(x,C)&&!used.has(x.id)).sort((x,y)=>v351Score(y)-v351Score(x))[0];
+  out.push({t,a,C,fromQuick,evName,rep}) } return out }
+function v351AuditModal(){ const L=v351Audit(); const m=modal(`<div class="p71"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">فحص وتصحيح ترتيب أليرتاتي</h3><button class="btn sm" data-close>✕</button></div>
+ ${L.length?`<p class="mut">لقينا ${L.length} أليرت مربوط بمقطع من قسم مختلف. ما راح نحذف أي مقطع — نقترح نبدّله بمقطع من القسم الصحيح، أو نوقف القاعدة إذا ما فيه بديل.</p><div class="q351-audit">${L.map((x,i)=>`<label class="q351-ar"><input type="checkbox" data-v351fx="${i}" ${x.fromQuick?"checked":""}><b>${esc(alTrigText(x.t))}</b><span>المقطع «${esc(x.a.name||"")}» مصنّف «${esc(x.evName)}» وهو مربوط بـ«${esc(x.C.n)}»${x.fromQuick?" (من التفعيل السريع القديم)":""}</span><em>${x.rep?`نبدّله بـ «${esc(x.rep.name)}»`:"ما فيه بديل مصنّف — نوقف القاعدة"}</em></label>`).join("")}</div><div class="row" style="gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn pri" data-v351fix>اعتماد التصحيحات المحددة</button></div>`:`<p>كل أليرتاتك مربوطة بالتصنيف الصحيح 👌</p>`}</div>`);
+ m.addEventListener("click",e=>{ if(!e.target.closest("[data-v351fix]")) return; let n=0; m.querySelectorAll("[data-v351fx]").forEach(c=>{ if(!c.checked) return; const x=L[+c.dataset.v351fx]; if(x.rep){ x.t.alertId=x.rep.id; x.t.label=(x.t.label||"").replace(/—.*$/,"— "+x.rep.name); mlAdopt(x.rep) } else x.t.enabled=false; n++ }); v21Save(false); m.remove(); toast(`تم تصحيح ${n} أليرت`); renderPage(true) }) }
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-v71qsw],[data-v71qgo],[data-v71qre],[data-v71txt],[data-v351k],[data-v351all],[data-v351rm],[data-v351del],[data-v351addb],[data-v351tx],[data-v351audit],[data-v351allgo]"); if(!b) return; e.stopImmediatePropagation(); const d=b.dataset;
+ if(d.v351k){ S.v351k=d.v351k; S.v71q=null; S.v351queue=null; return renderPage(true) }
+ if(d.hasOwnProperty("v351all")){ const m=modal(`<div class="p71"><h3 style="margin-top:0">تجهيز جميع أليرتات البث</h3><p class="mut">اختر الأقسام اللي تبي تجهزها — كل قسم ياخذ مقاطعه فقط، وتراجع كل قسم قبل الاعتماد.</p><div class="q351-pick">${V351_Q.map(c=>`<label><input type="checkbox" data-v351c="${c.k}" checked> ${c.n} <small class="mut">(${v71Lib().items.filter(a=>v351Fits(a,c)).length} مقطع)</small></label>`).join("")}</div><div class="row" style="gap:8px;justify-content:flex-end"><button class="btn" data-close>إلغاء</button><button class="btn pri" data-v351allgo>ابدأ المراجعة</button></div></div>`);
+  return m.addEventListener("click",ev=>{ if(!ev.target.closest("[data-v351allgo]")) return; const ks=[...m.querySelectorAll("[data-v351c]:checked")].map(x=>x.dataset.v351c); m.remove(); if(!ks.length) return; S.v351k=ks.shift(); S.v351queue=ks; S.v71q=null; renderPage(true) }) }
+ if(d.hasOwnProperty("v351audit")) return v351AuditModal();
+ if(d.v351rm!=null){ S.v71q.rows.splice(+d.v351rm,1); return renderPage(true) }
+ if(d.v351del!=null){ S.v71q.rows.splice(+d.v351del,1); S.v351amts=S.v71q.rows.map(r=>r.v); return renderPage(true) }
+ if(d.hasOwnProperty("v351addb")){ const inp=document.querySelector("[data-v351add]"), v=Math.round(+((inp&&inp.value)||0)); if(!(v>0)||S.v71q.rows.some(r=>r.v===v)) return; const amts=[...S.v71q.rows.map(r=>r.v),v].sort((x,y)=>x-y); const keepIds=Object.fromEntries(S.v71q.rows.map(r=>[r.v,r])); S.v351amts=amts; const Q=v351Build("donation",amts); Q.rows.forEach(r=>{ if(keepIds[r.v]) Object.assign(r,keepIds[r.v]) }); S.v71q=Q; return renderPage(true) }
+ if(d.v351tx!=null){ toast("عدّل الكتابة بعد الاعتماد من «تخصيص الكتابة والصوت»"); return }
+ if(d.v71qsw!=null){ const i=+d.v71qsw, C=v351Cat(S.v71q.k); return v71Picker(`${S.v71q.rows[i].alertId?"استبدال":"اختيار"} مقطع ${v351Val(C,S.v71q.rows[i].v)}`,id=>{ S.v71q.rows[i].alertId=id; S.v71q.rows[i].on=true; renderPage(true) },C.k) }
  if(d.hasOwnProperty("v71qgo")) return v71QuickGo();
- if(d.hasOwnProperty("v71qre")){ const Q=v71QuickBuild(); if(Q&&S.v71q){ const L=v71Lib().items.filter(a=>a.kind!=="audio"); const n=L.length; S.v71qSeed=((S.v71qSeed||0)+1); Q.rows.forEach((r,i)=>{ r.alertId=L[(i*3+S.v71qSeed*7)%n].id; r.on=S.v71q.rows[i].on }) } S.v71q=Q; return renderPage(true) }
+ if(d.hasOwnProperty("v71qre")){ const C=v351Cat(S.v71q.k), pool=v71Lib().items.filter(a=>v351Fits(a,C)); if(pool.length){ S.v71qSeed=(S.v71qSeed||0)+1; const n=pool.length, used=new Set(); S.v71q.rows.forEach((r,i)=>{ if(!r.alertId&&i<S.v71q.rows.length-n) return; let j=(i*3+S.v71qSeed*7)%n, g=0; while(used.has(pool[j].id)&&g++<n) j=(j+1)%n; if(used.has(pool[j].id)) return; used.add(pool[j].id); r.alertId=pool[j].id }) } return renderPage(true) }
  if(d.v71txt){ S.v71tx={tid:d.v71txt,el:"name"}; V21().tab="text"; return renderPage(true) } },true);
 document.addEventListener("change",e=>{ const t=e.target, d=t.dataset||{}; if(d.v71qon!=null&&S.v71q){ S.v71q.rows[+d.v71qon].on=t.checked; renderPage(true) } else if(d.hasOwnProperty("v71qkeep")) S.v71qKeep=t.checked },true);
 
@@ -24393,7 +24436,7 @@ body.n71-mini .n71-foot button[data-v71mini] .i71{transform:scaleX(-1)}
 /* ===== صفحة الأليرتات ===== */
 .a71-head{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:16px}.a71-head h1{margin:0;font-size:28px;font-family:Alexandria,sans-serif;font-weight:700}.a71-head p{margin:4px 0 0}
 .a71-tools{display:flex;gap:6px;flex-wrap:wrap}
-.a71-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px;border-radius:14px;background:#0a0f1b;border:1px solid var(--line);margin-bottom:20px}
+.a71-tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:6px;border-radius:14px;background:#0a0f1b;border:1px solid var(--line);margin-bottom:20px}
 .a71-tabs button{display:flex;align-items:center;justify-content:center;gap:9px;padding:12px;border-radius:10px;border:0;background:none;color:var(--mut);font-size:15px;cursor:pointer}.a71-tabs button:hover{color:#fff}.a71-tabs button.on{background:#3d7bff22;color:#fff;font-weight:600;box-shadow:inset 0 0 0 1px #3d7bff55}.a71-tabs em{font-style:normal;font-size:12px;background:#3d7bff;color:#fff;border-radius:99px;padding:1px 8px}
 @media(max-width:700px){.a71-tabs{grid-template-columns:1fr 1fr}}
 .l71-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
@@ -24424,7 +24467,7 @@ body.n71-mini .n71-foot button[data-v71mini] .i71{transform:scaleX(-1)}
 .q71-hd{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:16px;flex-wrap:wrap}.q71-hd h2{margin:0 0 6px;font-family:Alexandria,sans-serif;font-size:21px;font-weight:600}.q71-hd p{margin:0;max-width:640px}
 .q71-sl{display:inline-flex;align-items:center;gap:8px;padding:7px 13px;border-radius:99px;border:1px solid var(--line2);font-size:13.5px;color:var(--mut)}.q71-sl i{width:8px;height:8px;border-radius:50%;background:#f87171}.q71-sl.on{color:#a7f3d0}.q71-sl.on i{background:#34d399}
 .q71-warn{display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:12px;background:#e9b94914;border:1px solid #e9b94944;color:#f5d98b;margin-bottom:14px}.q71-warn .btn{margin-inline-start:auto}
-.q71-rows{display:flex;flex-direction:column;gap:8px}
+.q71-rows{display:flex;flex-direction:column;gap:8px}.q351-cats{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}.q351-cats button{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:10px;border:1px solid var(--line);background:#0a0f1b;color:var(--mut);cursor:pointer}.q351-cats button.on{color:var(--tx);border-color:var(--acc);background:#2f7bff1a}.q351-cats .q351-all{margin-inline-start:auto;color:var(--tx)}.q351-amts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px}.q351-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 4px 3px 9px;border-radius:20px;background:#0a0f1b;border:1px solid var(--line);font-size:12px}.q351-chip button{border:0;background:none;color:var(--mut);cursor:pointer}.q351-amts .inp{width:120px}.q71-r.empty{border-style:dashed;opacity:.85}.q351-audit{display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow:auto}.q351-ar{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:10px;border:1px solid var(--line);border-radius:10px}.q351-ar input{grid-row:1/4}.q351-ar span{color:var(--mut);font-size:12px}.q351-ar em{font-style:normal;color:#f5d98b;font-size:12px}.q351-pick{display:grid;gap:8px;margin:10px 0 14px}
 .q71-amt{width:110px;flex:none;display:flex;flex-direction:column}.q71-amt b{font-size:22px;font-family:Alexandria,sans-serif;direction:ltr;text-align:right}.q71-amt small{color:var(--mut);font-size:12.5px}
 .q71-th{width:150px}
 .q71-foot{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin:18px 0 8px;padding:16px;border-radius:14px;background:#0a0f1b;border:1px solid var(--line)}.q71-keep{display:flex;gap:8px;align-items:center;font-size:14px;color:#c9d2e6}
