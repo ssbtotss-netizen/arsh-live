@@ -4819,20 +4819,28 @@ class View{
   if(lead&&lead!==this.leader&&this.leader!==null&&fx&&!silent){ box.firstElementChild.classList.add("crowned") }
   this.leader=lead;
  }
+ /** يصغّر الأرقام فقط إذا ما وسع العرض «الأيام + الوقت» — نفس الشكل بدون قص */
+ ckFitDays(on){ const t=this.q&&this.q.time; if(!t) return; t.style.fontSize=""; if(!on) return;
+  const go=()=>{ const box=t.parentElement, avail=box?box.clientWidth:0, need=t.scrollWidth; if(avail>0&&need>avail*.96) t.style.fontSize=`calc(var(--cfs) * ${Math.max(.5,(avail*.96)/need).toFixed(3)})` };
+  if(typeof requestAnimationFrame==="function") requestAnimationFrame(go); else go() }
  refreshClock(src){
   const w=this.w, q=this.q, C=src.C; if(!q||!C) return;
   const now=Date.now()+(src.skew||0);
-  let ms=0, prog=0, title=w.title, sub="", hours=true, ended=false;
+  let ms=0, prog=0, title=w.title, sub="", hours=true, ended=false, up=false;
   if(w.type==="subathon"){ const s=C.subathon; ms=remaining(s,now); prog=ms/Math.max(1,s.initialMs+s.totalAddedMs); title=w.title||s.name;
    sub=s.status==="running"?"ينتهي "+new Date(s.endsAt).toLocaleTimeString("ar-SA-u-nu-latn",{hour:"numeric",minute:"2-digit"}):s.status==="paused"?(s.autoPaused?"متوقف (انقطع البث)":"متوقف مؤقتاً"):s.status==="ended"?"انتهى السبثون":"لم يبدأ بعد";
    ended=s.status==="ended" }
   else { const tm=C.timers.find(x=>x.id===w.timerId)||C.timers[0]; if(!tm) return; ms=timerValue(tm,now); title=w.title&&w.title!==TYPES.timer.title?w.title:(tm.prefix||tm.name);
-   prog=tm.dir==="up"?(ms%HOUR)/HOUR:ms/Math.max(1,tm.durationMs); hours=tm.dir==="up"||tm.durationMs>=HOUR||ms>=HOUR;
+   up=tm.dir==="up"; prog=tm.dir==="up"?(ms%HOUR)/HOUR:ms/Math.max(1,tm.durationMs); hours=tm.dir==="up"||tm.durationMs>=HOUR||ms>=HOUR;
    sub=tm.status==="ended"?tm.endText:tm.status==="paused"?"متوقف":tm.status==="idle"?"جاهز":""; ended=tm.status==="ended" }
-  const txt=fmtClock(ms,hours);
-  if(txt!==this.lastTxt&&this.flip){ const old=this.lastTxt; q.time.innerHTML=[...txt].map((c,i)=>c===":"?'<i class="sep">:</i>':`<b class="${old&&old[i]!==c?"fl":""}">${c}</b>`).join("") }
+  // المؤقت التصاعدي (مدة البث): «20 يوم 08:22:15» — الأيام دائماً، والساعات بعدها من 00 إلى 23
+  const D=up?ckDays(ms):null, txt=D?D.hms:fmtClock(ms,hours), key=D?D.d+"|"+txt:txt;
+  if(key!==this.lastTxt&&this.flip){ const old=D?(this.lastTxt||"").split("|").pop():this.lastTxt; q.time.innerHTML=(D?ckDayHTML(D.d,""):"")+[...txt].map((c,i)=>c===":"?'<i class="sep">:</i>':`<b class="${old&&old[i]!==c?"fl":""}">${c}</b>`).join("") }
   if(this.flip&&w.type==="subathon") this.royalTop(src);
-  if(txt!==this.lastTxt){ this.lastTxt=txt; if(!this.flip) q.time.textContent=txt; const p=txt.split(":"); if(p.length===2) p.unshift("00"); q.vert.forEach((b,i)=>b.textContent=p[i]) }
+  if(key!==this.lastTxt){ const dCh=(this.lastDays??-1)!==(D?D.d:-1); this.lastTxt=key; this.lastDays=D?D.d:-1;
+   if(!this.flip){ if(D) q.time.innerHTML=ckDayHTML(D.d,txt); else q.time.textContent=txt }
+   const p=txt.split(":"); if(p.length===2) p.unshift("00"); q.vert.forEach((b,i)=>b.textContent=p[i]); if(D&&q.vert[0]) q.vert[0].insertAdjacentHTML("afterbegin",`<span class="ck-dd">${D.d} يوم</span> `);
+   if(dCh) this.ckFitDays(!!D) }
   if(q.t.textContent!==title) q.t.textContent=title;
   if(q.sub.textContent!==sub) q.sub.textContent=sub;
   const pc=clamp(prog*100,0,100); q.bar.style.width=pc+"%"; q.prg.style.strokeDasharray=`${pc} 100`;
@@ -5071,6 +5079,11 @@ function deliver(views,msg,src){
  else if(msg.t==="bot"&&Array.isArray(msg.items)){ for(const v of views) if(TYPES[v.w.type]?.bot) v.botPush(msg.items) }
  else if(msg.t==="fx"&&msg.fx&&msg.fx.kind==="social"){ for(const v of views) if(TYPES[v.w.type]?.soc){ v.socFx(msg.fx); v.refresh(src) } }
 }
+
+/** مدة تصاعدية → أيام + HH:MM:SS (الساعات 00–23) — نفس تقريب الثواني في fmtClock */
+function ckDays(ms){ const s=Math.max(0,Math.ceil(ms/1000)), p=n=>String(n).padStart(2,"0"); return {d:Math.floor(s/86400),hms:p(Math.floor(s/3600)%24)+":"+p(Math.floor(s/60)%60)+":"+p(s%60)} }
+/** «20 يوم» يمين الوقت كما تُقرأ بالعربي، والوقت نفسه يبقى بنفس خطه واتجاهه */
+function ckDayHTML(d,hms){ return `<span class="ck-dw" dir="rtl"><span class="ck-dd">${d} يوم</span>${hms?` <bdi dir="ltr">${hms}</bdi>`:" "}</span>` }
 
 /* ---- engine/lbview.js ---- */
 // ====== رسم قوائم Pro وأهداف الدعم المصغّرة (امتداد لـ View) ======
@@ -11583,6 +11596,8 @@ Object.assign(View.prototype, {
     } else if (w.type === "timer") {
       const C = src.C; if (!C) return; const tm = (C.timers || []).find((x) => x.id === w.timerId) || (C.timers || [])[0]; if (!tm) return;
       ms = timerValue(tm, now); running = tm.status === "running"; total = tm.durationMs || 0; title = w.title || tm.prefix || tm.name || "";
+      // تصاعدي (مدة البث): الأيام دائماً + الساعات 00–23
+      if (tm.dir === "up") { const S = Math.max(0, Math.floor(ms / 1000)), d = Math.floor(S / 86400); groups = [{ k: "h", v: ttP2(Math.floor(S / 3600) % 24) }, { k: "m", v: ttP2(Math.floor(S / 60) % 60) }, { k: "s", v: ttP2(S % 60) }]; daysTxt = d + " يوم"; }
     } else {
       const s = (this.opts.stPreview && this.opts.stPreview.s) || (src.C && src.C.subathon); if (!s) return;
       ms = remaining(s, now) + (this.opts.stPreview ? this.opts.stPreview.off || 0 : 0); running = s.status === "running"; sub = true;
@@ -22535,7 +22550,7 @@ body.v271 .side>.pill{display:none}
 .n71-gh:hover{background:#ffffff08;color:#fff!important}.n71-g.has>.n71-gh{color:#fff!important}.n71-g.has>.n71-gh .i71:first-child{stroke:var(--acc2)}
 .n71-cv{margin-inline-start:auto;width:16px!important;height:16px!important;opacity:.45;transition:transform .2s}.n71-g.open .n71-cv{transform:rotate(-90deg)}
 .n71-gi{display:none;flex-direction:column;gap:1px;margin:2px 0 8px;padding-inline-start:20px;position:relative}.n71-gi:before{content:"";position:absolute;inset-inline-start:21px;top:4px;bottom:4px;width:1px;background:var(--line2)}
-.n71-g.open .n71-gi{display:flex}
+.n71-g.open .n71-gi{display:flex}/* V35 — رقم 4: أيقونات ملونة داخل كروت */.n71-gh[data-v71g="main"]{--sc:#3d7bff}.n71-g:has(>[data-v71g="main"]){--sc:#3d7bff}.n71-gh[data-v71g="studio"]{--sc:#8b5cf6}.n71-g:has(>[data-v71g="studio"]){--sc:#8b5cf6}.n71-gh[data-v71g="designs"]{--sc:#ec4899}.n71-g:has(>[data-v71g="designs"]){--sc:#ec4899}.n71-gh[data-v71g="alerts"]{--sc:#f59e0b}.n71-g:has(>[data-v71g="alerts"]){--sc:#f59e0b}.n71-gh[data-v71g="sub"]{--sc:#10b981}.n71-g:has(>[data-v71g="sub"]){--sc:#10b981}.n71-gh[data-v71g="tools"]{--sc:#06b6d4}.n71-g:has(>[data-v71g="tools"]){--sc:#06b6d4}.n71-gh[data-v71g="stats"]{--sc:#6366f1}.n71-g:has(>[data-v71g="stats"]){--sc:#6366f1}.n71-gh[data-v71g="acct"]{--sc:#94a3b8}.n71-g:has(>[data-v71g="acct"]){--sc:#94a3b8}body:not(.n71-mini) .n71-g{margin:0 0 6px;border-radius:14px;background:#0b1120;border:1px solid #ffffff0a}body:not(.n71-mini) .n71-g.open{background:#0e1628;border-color:#ffffff14}body:not(.n71-mini) .n71-gh{padding:9px 10px!important}.n71-gh>.i71:first-child{background:color-mix(in srgb,var(--sc,#3d7bff) 14%,transparent);stroke:var(--sc,#3d7bff)!important;padding:6px;border-radius:9px;width:30px!important;height:30px!important;box-sizing:border-box;flex:none}body:not(.n71-mini) .n71-gi{padding-inline-start:12px;margin:0 0 6px}body:not(.n71-mini) .n71-gi:before{display:none}.n71-gi .n71-it>button:first-child .i71{stroke:var(--sc,currentColor)}.n71-it.on:after{background:var(--sc,var(--acc))}.n71-it>button:first-child{border-radius:9px}
 .n71-it{display:flex;align-items:center;position:relative}
 .n71-it>button:first-child{display:flex!important;align-items:center;gap:11px;flex:1;padding:9px 12px 9px 8px!important;border-radius:10px;background:none;border:0;color:var(--mut)!important;font-size:14.5px!important;cursor:pointer;text-align:start;box-shadow:none!important}
 .n71-it>button:first-child .i71{width:18px;height:18px;opacity:.85}

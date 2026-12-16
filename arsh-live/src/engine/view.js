@@ -180,20 +180,28 @@ export class View{
   if(lead&&lead!==this.leader&&this.leader!==null&&fx&&!silent){ box.firstElementChild.classList.add("crowned") }
   this.leader=lead;
  }
+ /** يصغّر الأرقام فقط إذا ما وسع العرض «الأيام + الوقت» — نفس الشكل بدون قص */
+ ckFitDays(on){ const t=this.q&&this.q.time; if(!t) return; t.style.fontSize=""; if(!on) return;
+  const go=()=>{ const box=t.parentElement, avail=box?box.clientWidth:0, need=t.scrollWidth; if(avail>0&&need>avail*.96) t.style.fontSize=`calc(var(--cfs) * ${Math.max(.5,(avail*.96)/need).toFixed(3)})` };
+  if(typeof requestAnimationFrame==="function") requestAnimationFrame(go); else go() }
  refreshClock(src){
   const w=this.w, q=this.q, C=src.C; if(!q||!C) return;
   const now=Date.now()+(src.skew||0);
-  let ms=0, prog=0, title=w.title, sub="", hours=true, ended=false;
+  let ms=0, prog=0, title=w.title, sub="", hours=true, ended=false, up=false;
   if(w.type==="subathon"){ const s=C.subathon; ms=remaining(s,now); prog=ms/Math.max(1,s.initialMs+s.totalAddedMs); title=w.title||s.name;
    sub=s.status==="running"?"ينتهي "+new Date(s.endsAt).toLocaleTimeString("ar-SA-u-nu-latn",{hour:"numeric",minute:"2-digit"}):s.status==="paused"?(s.autoPaused?"متوقف (انقطع البث)":"متوقف مؤقتاً"):s.status==="ended"?"انتهى السبثون":"لم يبدأ بعد";
    ended=s.status==="ended" }
   else { const tm=C.timers.find(x=>x.id===w.timerId)||C.timers[0]; if(!tm) return; ms=timerValue(tm,now); title=w.title&&w.title!==TYPES.timer.title?w.title:(tm.prefix||tm.name);
-   prog=tm.dir==="up"?(ms%HOUR)/HOUR:ms/Math.max(1,tm.durationMs); hours=tm.dir==="up"||tm.durationMs>=HOUR||ms>=HOUR;
+   up=tm.dir==="up"; prog=tm.dir==="up"?(ms%HOUR)/HOUR:ms/Math.max(1,tm.durationMs); hours=tm.dir==="up"||tm.durationMs>=HOUR||ms>=HOUR;
    sub=tm.status==="ended"?tm.endText:tm.status==="paused"?"متوقف":tm.status==="idle"?"جاهز":""; ended=tm.status==="ended" }
-  const txt=fmtClock(ms,hours);
-  if(txt!==this.lastTxt&&this.flip){ const old=this.lastTxt; q.time.innerHTML=[...txt].map((c,i)=>c===":"?'<i class="sep">:</i>':`<b class="${old&&old[i]!==c?"fl":""}">${c}</b>`).join("") }
+  // المؤقت التصاعدي (مدة البث): «20 يوم 08:22:15» — الأيام دائماً، والساعات بعدها من 00 إلى 23
+  const D=up?ckDays(ms):null, txt=D?D.hms:fmtClock(ms,hours), key=D?D.d+"|"+txt:txt;
+  if(key!==this.lastTxt&&this.flip){ const old=D?(this.lastTxt||"").split("|").pop():this.lastTxt; q.time.innerHTML=(D?ckDayHTML(D.d,""):"")+[...txt].map((c,i)=>c===":"?'<i class="sep">:</i>':`<b class="${old&&old[i]!==c?"fl":""}">${c}</b>`).join("") }
   if(this.flip&&w.type==="subathon") this.royalTop(src);
-  if(txt!==this.lastTxt){ this.lastTxt=txt; if(!this.flip) q.time.textContent=txt; const p=txt.split(":"); if(p.length===2) p.unshift("00"); q.vert.forEach((b,i)=>b.textContent=p[i]) }
+  if(key!==this.lastTxt){ const dCh=(this.lastDays??-1)!==(D?D.d:-1); this.lastTxt=key; this.lastDays=D?D.d:-1;
+   if(!this.flip){ if(D) q.time.innerHTML=ckDayHTML(D.d,txt); else q.time.textContent=txt }
+   const p=txt.split(":"); if(p.length===2) p.unshift("00"); q.vert.forEach((b,i)=>b.textContent=p[i]); if(D&&q.vert[0]) q.vert[0].insertAdjacentHTML("afterbegin",`<span class="ck-dd">${D.d} يوم</span> `);
+   if(dCh) this.ckFitDays(!!D) }
   if(q.t.textContent!==title) q.t.textContent=title;
   if(q.sub.textContent!==sub) q.sub.textContent=sub;
   const pc=clamp(prog*100,0,100); q.bar.style.width=pc+"%"; q.prg.style.strokeDasharray=`${pc} 100`;
@@ -432,3 +440,8 @@ export function deliver(views,msg,src){
  else if(msg.t==="bot"&&Array.isArray(msg.items)){ for(const v of views) if(TYPES[v.w.type]?.bot) v.botPush(msg.items) }
  else if(msg.t==="fx"&&msg.fx&&msg.fx.kind==="social"){ for(const v of views) if(TYPES[v.w.type]?.soc){ v.socFx(msg.fx); v.refresh(src) } }
 }
+
+/** مدة تصاعدية → أيام + HH:MM:SS (الساعات 00–23) — نفس تقريب الثواني في fmtClock */
+export function ckDays(ms){ const s=Math.max(0,Math.ceil(ms/1000)), p=n=>String(n).padStart(2,"0"); return {d:Math.floor(s/86400),hms:p(Math.floor(s/3600)%24)+":"+p(Math.floor(s/60)%60)+":"+p(s%60)} }
+/** «20 يوم» يمين الوقت كما تُقرأ بالعربي، والوقت نفسه يبقى بنفس خطه واتجاهه */
+function ckDayHTML(d,hms){ return `<span class="ck-dw" dir="rtl"><span class="ck-dd">${d} يوم</span>${hms?` <bdi dir="ltr">${hms}</bdi>`:" "}</span>` }

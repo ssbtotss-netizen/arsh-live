@@ -215,6 +215,8 @@ Object.assign(View.prototype, {
     } else if (w.type === "timer") {
       const C = src.C; if (!C) return; const tm = (C.timers || []).find((x) => x.id === w.timerId) || (C.timers || [])[0]; if (!tm) return;
       ms = timerValue(tm, now); running = tm.status === "running"; total = tm.durationMs || 0; title = w.title || tm.prefix || tm.name || "";
+      // تصاعدي (مدة البث): الأيام دائماً + الساعات 00–23
+      if (tm.dir === "up") { const S = Math.max(0, Math.floor(ms / 1000)), d = Math.floor(S / 86400); groups = [{ k: "h", v: ttP2(Math.floor(S / 3600) % 24) }, { k: "m", v: ttP2(Math.floor(S / 60) % 60) }, { k: "s", v: ttP2(S % 60) }]; daysTxt = d + " يوم"; }
     } else {
       const s = (this.opts.stPreview && this.opts.stPreview.s) || (src.C && src.C.subathon); if (!s) return;
       ms = remaining(s, now) + (this.opts.stPreview ? this.opts.stPreview.off || 0 : 0); running = s.status === "running"; sub = true;
