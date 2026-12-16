@@ -77,6 +77,7 @@ jobs:
           "stall: " + ($j.stall | ConvertTo-Json -Compress -Depth 6)
           "ipc: " + ($j.ipc | ConvertTo-Json -Compress -Depth 4)
           "engine: " + ($j.engine | ConvertTo-Json -Compress -Depth 6)
+          "upd: " + ($j.upd | ConvertTo-Json -Compress -Depth 4); if (-not $j.upd.ok) { throw "update marker check failed" }
           Get-ChildItem selftest -Filter *.mkv | Remove-Item
           if ($j.recFileBytes -lt 100000) { throw "recording failed" }
       - name: صور الفحص الذاتي (base64 للتقرير)
@@ -89,6 +90,28 @@ jobs:
             $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($j))
             for ($i = 0; $i -lt $b.Length; $i += 6000) { "B64|" + $_.BaseName + "|" + $b.Substring($i, [Math]::Min(6000, $b.Length - $i)) }
           }
+      - name: اختبار التحديث الفعلي (تثبيت ← تشغيل ← تحديث فوق البرنامج المفتوح ← يرجع يفتح لحاله وبياناته محفوظة)
+        shell: pwsh
+        run: |
+          $setup = (Resolve-Path "studio/dist/B6O6-Studio-Setup.exe").Path
+          $dir = Join-Path $env:LOCALAPPDATA "Programs\B6O6 Studio"; $exe = Join-Path $dir "B6O6 Studio.exe"
+          $p = Start-Process $setup -ArgumentList "/S" -PassThru; if (-not $p.WaitForExit(300000)) { throw "first install timeout" }
+          if (-not (Test-Path $exe)) { throw "first install failed: exe missing" }
+          "installed: " + (Get-Item $exe).VersionInfo.ProductVersion
+          $ud = Join-Path $env:APPDATA "B6O6 Studio"; New-Item -ItemType Directory -Force $ud | Out-Null; Set-Content (Join-Path $ud "keep-test.txt") "user-data"
+          $app = Start-Process $exe -PassThru; Start-Sleep 12
+          if ($app.HasExited) { throw "installed app exited on start" }
+          # نفس مسار زر «تحديث»: المثبّت صامت + يفتح البرنامج بعده، والبرنامج يقفل نفسه
+          $u = Start-Process $setup -ArgumentList "--updated","/S","--force-run" -PassThru; Start-Sleep 1; $null = $app.CloseMainWindow()
+          if (-not $u.WaitForExit(300000)) { throw "update install timeout" }
+          "update installer exit: " + $u.ExitCode
+          if ($u.ExitCode -ne 0) { throw "update installer failed" }
+          $back = $false; for ($i = 0; $i -lt 30; $i++) { if (Get-Process -Name "B6O6 Studio" -ErrorAction SilentlyContinue) { $back = $true; break }; Start-Sleep 1 }
+          "relaunched: $back"; if (-not $back) { throw "app did not reopen after update" }
+          if (-not (Test-Path $exe)) { throw "exe missing after update" }
+          if ((Get-Content (Join-Path $ud "keep-test.txt")) -ne "user-data") { throw "user data lost" }
+          "update: ok (reopened, user data kept)"
+          Get-Process -Name "B6O6 Studio" -ErrorAction SilentlyContinue | Stop-Process -Force
       - uses: actions/upload-artifact@v4
         if: always()
         with:

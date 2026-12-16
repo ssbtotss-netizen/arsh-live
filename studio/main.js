@@ -27,7 +27,7 @@ let ui = null, stages = {}, previews = {}, live = { streaming: false, recording:
 let ST = { canvases: { h: { on: true, w: 1920, h: 1080 }, v: { on: false, w: 1080, h: 1920 } }, outputs: [], rec: {}, fps: 30 };
 let encoders = ["x264"], encCaps = { x264: { h264: true, hq: true } }, blocker = null, frames = { h: null, v: null }, keys = {};
 const sameOrigin = (u) => { try { return new URL(u).origin === new URL(BASE).origin; } catch { return false; } };
-const toUI = (ch, d) => { if (ui && !ui.isDestroyed()) ui.webContents.send(ch, d); };
+let toUI = (ch, d) => { if (ui && !ui.isDestroyed()) ui.webContents.send(ch, d); };
 const ffmpegPath = () => { const p = path.join(process.resourcesPath || "", "ffmpeg", "ffmpeg.exe"); return fs.existsSync(p) ? p : "ffmpeg"; };
 const KEYS_FILE = () => path.join(app.getPath("userData"), "outputs.json");
 // مفاتيح البث تُحفظ على هذا الجهاز فقط (مشفّرة بحساب ويندوز عبر safeStorage) — لا تُرسل للخادم أبداً
@@ -54,6 +54,7 @@ function createUI() {
   for (const ev of ["moved", "resize", "maximize", "unmaximize", "enter-full-screen", "leave-full-screen", "restore"]) ui.on(ev, dispNow);
   for (const ev of ["display-metrics-changed", "display-added", "display-removed"]) screen.on(ev, dispNow);
   ui.webContents.on("did-finish-load", dispNow);
+  ui.webContents.once("did-finish-load", () => setTimeout(updCheckMark, 2500));
   ui.on("closed", () => { ui = null; for (const k of Object.keys(stages)) closeStage(k); for (const k of Object.keys(previews)) closePreview(k); app.quit(); });
 }
 function stageUrl(cv, role, audio) { return `${BASE}/studio/stage.html?canvas=${cv}&role=${role}&audio=${audio ? 1 : 0}&pcmv=2`; }
@@ -384,13 +385,29 @@ function stageMsg(e, cv, role, t, d) {
   toUI("stage", { canvas: cv, role, t, d }); }
 
 /* ---------------- التحديث التلقائي الآمن ---------------- */
+/* علامة التحديث: نعرف بعد التشغيل التالي إذا اكتمل التحديث أو لا (ونخبر صانع المحتوى بدل ما يختفي البرنامج بصمت) */
+const UPD_MARK = () => path.join(app.getPath("userData"), "update-pending.json");
+function updLog(m) { try { fs.appendFileSync(path.join(app.getPath("userData"), "b6o6-errors.log"), new Date().toISOString() + " [update] " + m + "\n"); } catch {} }
+function updMark(o) { try { fs.writeFileSync(UPD_MARK(), JSON.stringify(o)); } catch {} }
+function updCheckMark() { let m = null; try { m = JSON.parse(fs.readFileSync(UPD_MARK(), "utf8")); } catch { return; } try { fs.unlinkSync(UPD_MARK()); } catch {}
+  if (!m || !m.to) return; const cur = app.getVersion();
+  if (cur === m.to) { updLog("installed " + cur); toUI("update", { done: true, version: cur }); }
+  else { updLog("NOT installed: still " + cur + " (wanted " + m.to + ")"); toUI("update", { failed: true, version: m.to, cur }); } }
+
 let upd = null, updInfo = null;
 function updater(op) {
   if (!upd) { try { upd = require("electron-updater").autoUpdater; } catch { return { ok: false }; }
-    if (cfg.feed) upd.setFeedURL({ provider: "generic", url: cfg.feed }); upd.autoDownload = true; upd.autoInstallOnAppQuit = !live.streaming;
+    // V43.1: لا تثبيت مخفي عند الإغلاق — التثبيت فقط بزر «تحديث»، صامت، والبرنامج يفتح لحاله بعده
+    if (cfg.feed) upd.setFeedURL({ provider: "generic", url: cfg.feed }); upd.autoDownload = true; upd.autoInstallOnAppQuit = false;
+    upd.on("error", (e) => { updLog("updater error: " + (e && e.message || e)); });
     upd.on("update-downloaded", (i) => { updInfo = { version: i.version, notes: typeof i.releaseNotes === "string" ? i.releaseNotes : "" }; toUI("update", { ...updInfo, live: live.streaming || live.recording }); }); }
   if (op === "check") { upd.checkForUpdates().catch(() => {}); return { ok: true }; }
-  if (op === "install") { if (live.streaming || live.recording) return { ok: false, error: "أوقف البث والتسجيل أولاً" }; app.isQuitting = true; upd.quitAndInstall(false, true); return { ok: true }; }
+  if (op === "install") { if (live.streaming || live.recording) return { ok: false, error: "أوقف البث والتسجيل أولاً" }; if (!updInfo) return { ok: false, error: "التحديث ما اكتمل تنزيله بعد" };
+    updMark({ from: app.getVersion(), to: updInfo.version, at: Date.now() }); updLog("install " + app.getVersion() + " → " + updInfo.version);
+    // نقفل كل شي يمسك ملفات البرنامج قبل ما يبدأ المثبّت (FFmpeg، المسارح، الإدخال، OCR، ستريم ديك) حتى ما يفشل بصمت
+    app.isQuitting = true; try { stopAll(); } catch {} try { ocrStop(); } catch {} try { avInput(false); } catch {} try { if (deckSrv) deckSrv.stop(); } catch {} try { globalShortcut.unregisterAll(); } catch {}
+    setTimeout(() => { try { upd.quitAndInstall(true, true); } catch (e) { updLog("quitAndInstall: " + (e && e.message || e)); app.isQuitting = false; toUI("update", { ...updInfo, failed: true }); } }, 600);
+    return { ok: true }; }
   return { ok: true, info: updInfo };
 }
 
@@ -525,5 +542,10 @@ async function runSelftest() {
   step("color"); try { out.color = await colorPhase(js, sleep, step); } catch (e) { out.color = { error: String(e && e.stack || e) }; } step("color done " + JSON.stringify(out.color && { cap: out.color.capture && out.color.capture.mean, nw: out.color.newEngine && out.color.newEngine.mean, old: out.color.legacy && out.color.legacy.mean, err: out.color.error }));
   stopRec(); await sleep(4000);
   try { out.recFileBytes = fs.statSync(live.recFile).size; } catch { out.recFileBytes = 0; }
+  // علامة التحديث: نفس النسخة = نجح، نسخة ثانية = فشل ويُبلَّغ — والعلامة تنمسح بالحالتين
+  try { const got = []; const o = toUI; toUI = (ch, d) => { if (ch === "update") got.push(d); };
+    updMark({ to: app.getVersion() }); updCheckMark(); const a = !fs.existsSync(UPD_MARK()) && got[0] && got[0].done === true;
+    updMark({ to: "9.9.9" }); updCheckMark(); const b = !fs.existsSync(UPD_MARK()) && got[1] && got[1].failed === true; toUI = o;
+    out.upd = { ok: !!(a && b), done: !!a, failed: !!b }; } catch (e) { out.upd = { ok: false, error: String(e && e.message || e) }; }
   fs.writeFileSync(path.join(SELFTEST, "selftest.json"), JSON.stringify(out, null, 1)); app.isQuitting = true; app.exit(0);
 }
