@@ -22116,7 +22116,7 @@ const V71_NAV=[
  ["acct","الإعدادات","gear",[["connections","ربط الحسابات","plug",["connections"]],["billing","الاشتراك","card",["billing"]],["settings","إعدادات الحساب","user",["settings","account","academy"]]]],
 ];
 /* V35 (للمراجعة: ?v35=1) — 8 أقسام فقط، وكل أداة داخل قسمها. نفس الصفحات الحالية بدون حذف أي ميزة. */
-const V35_ON=(()=>{ try{ const q=new URLSearchParams(location.search).get("v35"); if(q==="1") localStorage.setItem("b6s_v35","1"); if(q==="0") localStorage.removeItem("b6s_v35"); return localStorage.getItem("b6s_v35")==="1" }catch(e){ return false } })();
+const V35_ON=(()=>{ try{ const q=new URLSearchParams(location.search).get("v35"); if(q==="0") localStorage.setItem("b6s_v35","0"); if(q==="1") localStorage.removeItem("b6s_v35"); return localStorage.getItem("b6s_v35")!=="0" }catch(e){ return true } })();
 if(V35_ON){ V71_NAV.length=0; V71_NAV.push(
  ["main","الرئيسية","home",[["home","نظرة عامة","grid",["home"]],["live","حالة البث","pulse",["live"]]]],
  ["studio","استوديو البث","monitor",[["obs","الرابط الموحد","link",["obs"]],["studio","ترتيب شاشة البث","layout",["studio","layouts"]],["layers","الطبقات","layers",["layers","overlays"]],["livechat","الشات الموحد","chat",["livechat","chatcfg","comments"]],["b6studio","بطوط ستوديو للويندوز","monitor",["b6studio"]]]],

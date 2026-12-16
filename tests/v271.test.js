@@ -52,7 +52,7 @@ const FIX=(n)=>[...Array(n)].map((_,i)=>({id:"fx"+i,name:"ملف اختبار "+
  ok(/^1\/50\//.test(hits),'$57 donation → exactly one alert ($50 tier; same-id repeats are dropped by the room dedup): '+hits);
  await p.screenshot({path:'/tmp/v271/08_mine.png',fullPage:true});
  // تعديل الكتابة بالسحب
- const tid=await p.evaluate(()=>v21Lib().trig.find(t=>t.pack==='quick:100').id);
+ const tid=await p.evaluate(()=>v21Lib().trig.find(t=>(t.pack==='quick:donation:100'||t.pack==='quick:100')).id);
  await p.evaluate(t=>{ S.v71tx={tid:t,el:"name"}; V21().tab="text"; renderPage(true) },tid); await p.waitForTimeout(900);
  const el=await p.$('.x71-r .ab-dn-name'); const bx=await el.boundingBox(); await p.mouse.move(bx.x+bx.width/2,bx.y+bx.height/2); await p.mouse.down(); await p.mouse.move(bx.x+bx.width/2-80,bx.y+bx.height/2-60,{steps:6}); await p.mouse.up(); await p.waitForTimeout(300);
  const pos=await p.evaluate(t=>{ const x=v21Lib().trig.find(q=>q.id===t).txt.name; return [x.dx,x.dy] },tid); ok(pos[0]<0&&pos[1]<0,'drag name → saved per alert: '+pos.join(','));
