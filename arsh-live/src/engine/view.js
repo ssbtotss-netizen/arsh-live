@@ -60,6 +60,7 @@ export class View{
   if(T.rot){ this.applyRot(w,W,Hh); return }
   if(T.rc){ this.applyRc(w,W,Hh); return }
   if(T.ath){ this.applyAth(w,W,Hh); return }
+  if(T.lbar){ this.applyLb(w,W,Hh); return }
   if(T.kit){ this.applyKit(w,W,Hh); this.refreshKit(this.opts.data?this.opts.data():null); return }
   if(T.rank){ this.applyRank(w,W,Hh); this.refreshRank(this.opts.data?this.opts.data():null,true); return }
   if(T.pro){ this.applyPro(w,W,Hh,pad,gap); return }
@@ -130,6 +131,7 @@ export class View{
   if(t.rot){ this.rotGoalCheck&&this.rotGoalCheck(src); this.rotStep&&this.rotStep(); if(this.rotKids) for(const k of this.rotKids.values()){ const kt=TYPES[k.v.w.type]||{}; if(kt.tick) k.v.refresh(src) } return }
   if(t.rc) return;
   if(t.ath) return this.refreshAth(src);
+  if(t.lbar) return this.refreshLb(src);
   if(t.kit) return this.refreshKit(src);
   if(t.rank) return this.refreshRank(src,silent===true);
   if(t.pro) return this.refreshPro(src,silent);

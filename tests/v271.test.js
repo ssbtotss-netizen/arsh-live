@@ -12,7 +12,7 @@ const FIX=(n)=>[...Array(n)].map((_,i)=>({id:"fx"+i,name:"ملف اختبار "+
  ok(await p.$$eval('#nav .n71-gh',e=>e.length)===8,'8 sidebar sections');
  ok(await p.$$eval('#nav .n71-g.open',e=>e.length)===1,'only one section open at a time');
  ok(await p.$$eval('#nav .i71',e=>e.length)>20 && !(await p.$eval('#nav',e=>/[\u{1F300}-\u{1FAFF}]/u.test(e.innerText))),'SVG icons, no emoji in sidebar');
- const unreach=await p.evaluate(()=>{ const s=new Set(v71All().flatMap(i=>i.pages.map(x=>v71Split(x).p))); return PAGES.filter(x=>!s.has(x[0])).map(x=>x[0]) }); ok(unreach.length===0,'every page reachable '+unreach.join(','));
+ const unreach=await p.evaluate(()=>{ const s=new Set(v71All().flatMap(i=>i.pages.map(x=>v71Split(x).p))); return PAGES.filter(x=>!s.has(x[0])&&!/^v36/.test(x[0])).map(x=>x[0]) /* صفحات V36 مخفية حتى الاعتماد (?v36=1) */ }); ok(unreach.length===0,'every page reachable '+unreach.join(','));
  ok(!(await p.evaluate(()=>document.body.innerText.includes('الباقات الجاهزة')||document.body.innerText.includes('باقة'))),'old packs removed from home + sidebar');
  await p.screenshot({path:'/tmp/v271/01_home.png',fullPage:true});
  // طي القائمة + تلميح

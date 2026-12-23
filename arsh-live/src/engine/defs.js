@@ -1,6 +1,7 @@
 // ====== تعريفات مشتركة: المقاسات، أنواع العناصر، التصاميم، أدوات ======
 // \u2066…\u2069 يعزل الأرقام من اتجاه RTL حتى لا تنقلب (1080×1920 كانت تظهر 1920×1080)
 import { ATH_DEFAULTS } from "./athkar.js";
+import { LB_DEFAULTS } from "./livebar.js";
 /** المقاسات المقبولة في الخادم (الجاهزة + custom:WxH) */
 export const canvasValid=c=>/^(vertical|horizontal|square|hd|hdv|custom:\d{3,4}x\d{3,4})$/.test(String(c||""));
 export const CANVASES={vertical:{w:1080,h:1920,label:"عمودي \u20661080×1920\u2069"},horizontal:{w:1920,h:1080,label:"أفقي \u20661920×1080\u2069"},square:{w:1080,h:1080,label:"مربع \u20661080×1080\u2069"},hd:{w:1280,h:720,label:"أفقي \u20661280×720\u2069"},hdv:{w:720,h:1280,label:"عمودي \u2066720×1280\u2069"}};
@@ -49,6 +50,7 @@ export const TYPES={
  kit:{label:"تراكب (تنبيه/جرة/شريط…)",icon:"🎛️",title:"",listens:[],board:false,kit:true,tick:true},
  rank:{label:"تصنيف (توب)",icon:"🏆",title:"",listens:[],board:false,rank:true},
  athkar:{label:"الأذكار الذكية",icon:"📿",title:"",listens:[],board:false,ath:true,tick:true},
+ livebar:{label:"بار لايف",icon:"▭",title:"",listens:["like","gift","comment","follow","join","share","donation","donation_refund","donation_clear_tests","clock"],board:false,lbar:true,tick:true},
 };
 /** «آخر دعم» (بطاقة Basic) و«آخر 5 داعمين» */
 export const DC_DEFAULTS={lcBadge:"آخر دعم",lcThx:"شكراً على دعمك",lcShowBadge:true,lcShowName:true,lcShowSym:true,lcShowThx:true,
@@ -124,6 +126,7 @@ export function newWidget(type,o={}){
   topN:5,fontScale:1,avatarScale:1,gap:10,acc:"",tx:"#ffffff",anim:"slide",effects:true,sortBy:"value",pos:"custom",target:10000,font:"default",sound:true,timerId:"stream",showSub:true};
  if(type==="timer"){Object.assign(base,{w:.42,h:.07,design:"glass"})}
  if(type==="rotator"){Object.assign(base,{name:"مجموعة متناوبة",items:[],dur:10,tr:"elegantScale",trMode:"fixed",trDur:900,trSpeed:1,trPower:1,trDir:"rtl",skipEmpty:true,fallback:"transparent",fbText:"",fbLogo:"",indicator:"bar",indColor:"#4d8dff",indSize:1,indOp:.9,smart:{on:false,cooldown:8,rules:[]},w:.44,h:.42,x:.05,y:.06})}
+ if(type==="livebar"){Object.assign(base,JSON.parse(JSON.stringify(LB_DEFAULTS)),{name:"بار لايف",x:0,y:.47,w:1,h:122/1920})}
  if(type==="athkar"){Object.assign(base,JSON.parse(JSON.stringify(ATH_DEFAULTS)),{name:"الأذكار الذكية",x:.06,y:.74,w:.88,h:.12})}
  if(type==="rcard"){Object.assign(base,{rcMode:"text",rcText:"أهلاً بكم في البث",rcSub:"",rcSrc:"",rcFit:"contain",rcColor:"#ffffff",rcBg:true,w:.4,h:.14})}
  if(type==="subathon"){Object.assign(base,{w:.6,h:.11,design:"b6o6"})}
