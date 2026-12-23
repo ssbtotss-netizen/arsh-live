@@ -113,23 +113,26 @@ const LB_CSS=`
 .wd.lbrw{display:flex;align-items:stretch;overflow:visible;contain:layout style;font-family:var(--lbf,'IBM Plex Sans Arabic'),'IBM Plex Sans Arabic',sans-serif;direction:rtl}
 .lbrw .lbr-bar{position:relative;flex:1;display:flex;align-items:stretch;min-width:0;border-radius:var(--lbr,0);background:var(--lbbg);border:var(--lbbw,0) solid var(--lbbc,transparent);box-shadow:var(--lbsh,none);overflow:hidden;isolation:isolate}
 .lbrw .lbr-s{position:relative;flex:1 1 0;min-width:0;display:flex;align-items:center;padding:0 calc(var(--lbh)*.22);overflow:visible}
+.lbrw .lbr-s{container-type:inline-size}
+.lbrw .lbr-c{z-index:1}.lbrw .lbr-c.lbr-out{z-index:0;pointer-events:none}
+.lbrw.still .lbr-c.lbr-out{display:none}
 .lbrw .lbr-s+.lbr-s::before{content:"";position:absolute;z-index:2;right:0;top:22%;bottom:22%;width:1px;background:var(--lbdiv,rgba(255,255,255,.14))}
 .lbrw.nodiv .lbr-s+.lbr-s::before{display:none}
-.lbrw .lbr-c{position:absolute;inset:0;overflow:hidden;display:flex;align-items:center;gap:calc(var(--lbh)*.16*var(--lbg,1));padding:0 calc(var(--lbh)*.22);min-width:0;will-change:transform,opacity}
-.lbrw .lbr-av{flex:none;width:calc(var(--lbh)*.56*var(--lbavs,1));height:calc(var(--lbh)*.56*var(--lbavs,1));border-radius:50%;display:grid;place-items:center;position:relative;color:var(--lbic,#fff);background:var(--lbavbg,rgba(255,255,255,.08))}
+.lbrw .lbr-c{position:absolute;inset:0;overflow:hidden;display:flex;align-items:center;gap:min(calc(var(--lbh)*.16*var(--lbg,1)),calc(5cqw*var(--lbg,1)));padding:0 calc(var(--lbh)*.22);min-width:0;will-change:transform,opacity}
+.lbrw .lbr-av{flex:none;width:min(calc(var(--lbh)*.56*var(--lbavs,1)),calc(24cqw*var(--lbavs,1)));height:min(calc(var(--lbh)*.56*var(--lbavs,1)),calc(24cqw*var(--lbavs,1)));border-radius:50%;display:grid;place-items:center;position:relative;color:var(--lbic,#fff);background:var(--lbavbg,rgba(255,255,255,.08))}
 .lbrw .lbr-av img{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}
 .lbrw .lbr-av .lbri{width:calc(var(--lbh)*.26*var(--lbics,1));height:calc(var(--lbh)*.26*var(--lbics,1))}
 .lbrw .lbr-av.sq{border-radius:22%}.lbrw .lbr-av.hex{border-radius:0;clip-path:polygon(25% 4%,75% 4%,100% 50%,75% 96%,25% 96%,0 50%)}
 .lbrw .lbr-av .lbr-badge{position:absolute;bottom:-8%;left:-8%;width:46%;height:46%;border-radius:50%;display:grid;place-items:center;background:var(--lbac,#3d7bff);color:#fff;box-shadow:0 0 0 2px var(--lbbadgering,#0b0f17)}.lbrw .lbr-av .lbr-badge .lbri{width:62%;height:62%}
-.lbrw .lbr-tx{min-width:0;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;line-height:1.15;gap:calc(var(--lbh)*.04)}
-.lbrw .lbr-t{display:flex;justify-content:flex-start;max-width:100%;align-items:center;gap:.35em;font-size:calc(var(--lbh)*.16*var(--lbfs,1));font-weight:600;color:var(--lbtc,rgba(255,255,255,.55));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lbrw .lbr-tx{min-width:0;flex:1 1 auto;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;line-height:1.15;gap:calc(var(--lbh)*.04)}
+.lbrw .lbr-t{display:flex;justify-content:flex-start;max-width:100%;align-items:center;gap:.35em;font-size:min(calc(var(--lbh)*.16*var(--lbfs,1)),calc(6.2cqw*var(--lbfs,1)));font-weight:600;color:var(--lbtc,rgba(255,255,255,.55));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lbrw .lbr-t .lbri{width:1.05em;height:1.05em;flex:none}
-.lbrw .lbr-n{display:flex;align-items:baseline;gap:.4em;font-size:calc(var(--lbh)*.24*var(--lbfs,1));font-weight:var(--lbfw,700);color:var(--lbnc,#fff);white-space:nowrap;overflow:hidden;min-width:0}
-.lbrw .lbr-n b{overflow:hidden;text-overflow:ellipsis;font-weight:inherit;min-width:0}
+.lbrw .lbr-n{display:flex;align-items:baseline;gap:.4em;max-width:100%;font-size:min(calc(var(--lbh)*.24*var(--lbfs,1)),calc(8.5cqw*var(--lbfs,1)));font-weight:var(--lbfw,700);color:var(--lbnc,#fff);white-space:nowrap;overflow:hidden;min-width:0}
+.lbrw .lbr-n b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:inherit;min-width:min(4.2em,45%);flex:0 1 auto;unicode-bidi:plaintext}
 .lbrw .lbr-v{flex:none;color:var(--lbvc,var(--lbac,#7dd3fc));font-weight:800;direction:ltr;unicode-bidi:isolate}
-.lbrw .lbr-v.txt{direction:rtl;font-weight:500;color:var(--lbtc,rgba(255,255,255,.7));overflow:hidden;text-overflow:ellipsis;flex:1 1 auto;min-width:0}
+.lbrw .lbr-v.txt{direction:rtl;font-weight:500;color:var(--lbtc,rgba(255,255,255,.7));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 0;min-width:0;unicode-bidi:plaintext}
 .lbrw .lbr-v.clock{font-family:'Changa',var(--lbf);letter-spacing:.02em}
-.lbrw .lbr-c.solo .lbr-n{font-size:calc(var(--lbh)*.26*var(--lbfs,1))}
+.lbrw .lbr-c.solo .lbr-n{font-size:min(calc(var(--lbh)*.26*var(--lbfs,1)),calc(10cqw*var(--lbfs,1)))}
 .lbrw .lbr-c.center{justify-content:center}
 .lbrw .lbr-logo{height:calc(var(--lbh)*.56);max-width:40%;object-fit:contain;flex:none}
 .lbrw .lbr-empty{color:var(--lbtc,rgba(255,255,255,.4));font-weight:500}
@@ -230,8 +233,13 @@ Object.assign(View.prototype,{
    if(!v&&kind) v=demo?demo(kind,src):lbValue(kind,src,sec,c,now);
    const key=kind+"|"+(v?v.sig:"-")+(test?"|t":"");
    if(key===S.key&&!force) return;
-   const kindChanged=!S.key||S.key.split("|")[0]!==kind, first=!S.key; S.key=key;
-   const clockOnly=v&&v.clock&&!kindChanged&&!force; if(clockOnly&&S.vEl){ S.vEl.textContent=v.val; return }
+   const kindChanged=!S.key||S.key.split("|")[0]!==kind, first=!S.key;
+   // نفس النوع ونفس الشخص (مثل زيادة عدد التكبيسات أو الوقت) ⇒ تحديث الرقم في مكانه بدون حركة انتقال
+   const samePerson=!kindChanged&&!force&&!test&&S.v&&v&&(S.v.name||"")===(v.name||"")&&!!S.v.av===!!v.av;
+   if(samePerson&&S.vEl&&v.val!=null){ S.key=key; S.v=v; const t=v.money&&!c.lbShowCur?String(v.val).replace(/[^\d.,\s\/]/g,"").trim():v.val; if(S.vEl.textContent!==String(t)) S.vEl.textContent=t; return }
+   // حد أدنى لعرض كل تفاعل قبل الانتقال للتالي (يمنع تكدّس النصوص مع التحديثات السريعة) — التحديث التالي يُعرض تلقائياً بعده
+   const minShow=lbNum(c.lbAnimMs,650)+450; if(!first&&!force&&!test&&S.at&&now-S.at<minShow){ if(!S.retryT){ const src0=src; S.retryT=setTimeout(()=>{ S.retryT=0; try{ this.refreshLb(src0||(this.opts.data?this.opts.data():null)) }catch(_){} },minShow-(now-S.at)+30) } return }
+   S.key=key; S.v=v; S.at=now;
    this.lbRender(S,sec,kind,v,first||force?"none":(kindChanged?"swap":(sec.anim||"slide")),test,now) }) },
 
  lbRender(S,sec,kind,v,anim,test,now){ const c=this.lbC, K=LB_KINDS[kind]||{}, d=this.lbD, title=sec.title||K.t||"";
@@ -241,9 +249,12 @@ Object.assign(View.prototype,{
   const valTxt=val!=null?(v.money&&!c.lbShowCur?String(val).replace(/[^\d.,\s\/]/g,"").trim():val):"";
   const html=`<div class="lbr-c${solo?" solo":""}">${kind==="custom"&&!K.t&&!sec.title?"":av}<div class="lbr-tx">${title&&kind!=="custom"?`<span class="lbr-t"><span>${esc(title)}</span>${test?'<span class="lbr-test">تجربة</span>':""}</span>`:""}
    <span class="lbr-n">${name?`<b>${esc(name)}</b>`:""}${val!=null?`<span class="${vCls}">${esc(valTxt)}</span>`:""}${!v?'<b class="lbr-empty">—</b>':""}</span></div></div>`;
-  const el=S.el, old=el.querySelector(".lbr-c"), ms=lbNum(c.lbAnimMs,650), on=c.lbAnimOn!==false&&anim!=="none";
+  const el=S.el, ms=lbNum(c.lbAnimMs,650), hidden=typeof document!=="undefined"&&document.hidden, on=c.lbAnimOn!==false&&anim!=="none"&&!hidden;
+  // أي نسخة خارجة سابقة تُحذف فوراً ⇒ لا يظهر في الخانة أكثر من عنصرين لحظة الانتقال فقط
+  el.querySelectorAll(".lbr-c.lbr-out").forEach(x=>x.remove()); const olds=[...el.querySelectorAll(".lbr-c")]; const old=olds.pop(); olds.forEach(x=>x.remove());
   const tmp=document.createElement("div"); tmp.innerHTML=html; const nc=tmp.firstElementChild;
-  if(old&&on){ const oa=anim==="swap"||anim==="fade"?anim:anim==="slide"?"slide":"fade"; old.classList.add("out-"+oa); setTimeout(()=>old.remove(),ms*.6+40); nc.classList.add("in-"+anim) } else if(old) old.remove();
+  if(old&&on){ const oa=anim==="swap"||anim==="fade"?anim:anim==="slide"?"slide":"fade"; old.classList.add("lbr-out","out-"+oa); let gone=false; const kill=()=>{ if(gone) return; gone=true; old.remove() };
+   old.addEventListener("animationend",e=>{ if(e.target===old) kill() }); setTimeout(kill,ms*.6+80); nc.classList.add("in-"+anim) } else if(old) old.remove();
   el.appendChild(nc); S.vEl=nc.querySelector(".lbr-v");
   // مؤثرات الطبقة (خط ذهبي/معدني/كريستالي/نبضة) — تُنشأ وتُزال، ولا تعمل في الخلفية
   if(on&&c.lbFx&&["gold","metal","crystal","pulse"].includes(anim)){ const fx=document.createElement("div"); fx.className="lbr-fx "+anim; fx.innerHTML="<i></i>"; el.appendChild(fx); setTimeout(()=>fx.remove(),ms*2.8) }
