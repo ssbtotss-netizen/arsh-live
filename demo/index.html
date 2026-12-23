@@ -1872,6 +1872,7 @@ window.B6O6_SND_INDEX={"v":1,"cats":{"alerts":"🔔 تنبيهات البث","co
 /* ---- engine/defs.js ---- */
 // ====== تعريفات مشتركة: المقاسات، أنواع العناصر، التصاميم، أدوات ======
 // \u2066…\u2069 يعزل الأرقام من اتجاه RTL حتى لا تنقلب (1080×1920 كانت تظهر 1920×1080)
+
 /** المقاسات المقبولة في الخادم (الجاهزة + custom:WxH) */
 const canvasValid=c=>/^(vertical|horizontal|square|hd|hdv|custom:\d{3,4}x\d{3,4})$/.test(String(c||""));
 const CANVASES={vertical:{w:1080,h:1920,label:"عمودي \u20661080×1920\u2069"},horizontal:{w:1920,h:1080,label:"أفقي \u20661920×1080\u2069"},square:{w:1080,h:1080,label:"مربع \u20661080×1080\u2069"},hd:{w:1280,h:720,label:"أفقي \u20661280×720\u2069"},hdv:{w:720,h:1280,label:"عمودي \u2066720×1280\u2069"}};
@@ -1919,6 +1920,7 @@ const TYPES={
  rcard:{label:"نص / شعار / إعلان",icon:"🪧",title:"",listens:[],board:false,rc:true},
  kit:{label:"تراكب (تنبيه/جرة/شريط…)",icon:"🎛️",title:"",listens:[],board:false,kit:true,tick:true},
  rank:{label:"تصنيف (توب)",icon:"🏆",title:"",listens:[],board:false,rank:true},
+ athkar:{label:"الأذكار الذكية",icon:"📿",title:"",listens:[],board:false,ath:true,tick:true},
 };
 /** «آخر دعم» (بطاقة Basic) و«آخر 5 داعمين» */
 const DC_DEFAULTS={lcBadge:"آخر دعم",lcThx:"شكراً على دعمك",lcShowBadge:true,lcShowName:true,lcShowSym:true,lcShowThx:true,
@@ -1994,6 +1996,7 @@ function newWidget(type,o={}){
   topN:5,fontScale:1,avatarScale:1,gap:10,acc:"",tx:"#ffffff",anim:"slide",effects:true,sortBy:"value",pos:"custom",target:10000,font:"default",sound:true,timerId:"stream",showSub:true};
  if(type==="timer"){Object.assign(base,{w:.42,h:.07,design:"glass"})}
  if(type==="rotator"){Object.assign(base,{name:"مجموعة متناوبة",items:[],dur:10,tr:"elegantScale",trMode:"fixed",trDur:900,trSpeed:1,trPower:1,trDir:"rtl",skipEmpty:true,fallback:"transparent",fbText:"",fbLogo:"",indicator:"bar",indColor:"#4d8dff",indSize:1,indOp:.9,smart:{on:false,cooldown:8,rules:[]},w:.44,h:.42,x:.05,y:.06})}
+ if(type==="athkar"){Object.assign(base,JSON.parse(JSON.stringify(ATH_DEFAULTS)),{name:"الأذكار الذكية",x:.06,y:.74,w:.88,h:.12})}
  if(type==="rcard"){Object.assign(base,{rcMode:"text",rcText:"أهلاً بكم في البث",rcSub:"",rcSrc:"",rcFit:"contain",rcColor:"#ffffff",rcBg:true,w:.4,h:.14})}
  if(type==="subathon"){Object.assign(base,{w:.6,h:.11,design:"b6o6"})}
  if(type==="goal"){Object.assign(base,{w:.6,h:.09,design:"neon"})}
@@ -6566,6 +6569,7 @@ class View{
   set("--gap",gap);set("--pad",pad);
   if(T.rot){ this.applyRot(w,W,Hh); return }
   if(T.rc){ this.applyRc(w,W,Hh); return }
+  if(T.ath){ this.applyAth(w,W,Hh); return }
   if(T.kit){ this.applyKit(w,W,Hh); this.refreshKit(this.opts.data?this.opts.data():null); return }
   if(T.rank){ this.applyRank(w,W,Hh); this.refreshRank(this.opts.data?this.opts.data():null,true); return }
   if(T.pro){ this.applyPro(w,W,Hh,pad,gap); return }
@@ -6635,6 +6639,7 @@ class View{
   const w=this.w, t=TYPES[w.type]||TYPES.likes;
   if(t.rot){ this.rotGoalCheck&&this.rotGoalCheck(src); this.rotStep&&this.rotStep(); if(this.rotKids) for(const k of this.rotKids.values()){ const kt=TYPES[k.v.w.type]||{}; if(kt.tick) k.v.refresh(src) } return }
   if(t.rc) return;
+  if(t.ath) return this.refreshAth(src);
   if(t.kit) return this.refreshKit(src);
   if(t.rank) return this.refreshRank(src,silent===true);
   if(t.pro) return this.refreshPro(src,silent);
@@ -13246,6 +13251,589 @@ const ROT_CSS=`
 .rcw .rc-m{position:absolute;inset:0;width:100%;height:100%}
 .rcw .rc-empty{opacity:.5;font-size:14px}
 `;
+
+/* ---- engine/athkar.js ---- */
+// ====== الأذكار الذكية — B6O6 SMART ATHKAR (المنطق الصافي: النصوص، المدن، التوقيت، مواقيت الصلاة، الجدولة) ======
+// - كل ذكر مع مصدره (للمراجعة) — النصوص من الصحيحين والسنن وكتاب «حصن المسلم» والقرآن الكريم، بدون تشكيل كامل لتجنب أخطاء الحركات.
+// - التذكيرات (الجمعة/رمضان/الصلاة) مكتوبة كتذكير وليست أحاديث، إلا ما نُقل بلفظه مع مصدره.
+// - الجدولة حتمية من الساعة: نفس الذكر يظهر في كل الروابط والمعاينات بنفس اللحظة بدون حالة محفوظة، ولا تنحرف بعد إعادة التحميل.
+// - مواقيت الصلاة تُحسب محلياً بالمعادلات الفلكية المعتمدة (طريقة أم القرى وغيرها) مع تصحيح يدوي لكل صلاة.
+
+/* ================= مكتبة الأذكار ================= */
+// cat: morning | evening | istighfar | tasbih | tahlil | takbir | salawat | dua | friday | ramadan | general
+const ATH_CATS={
+ morning:{ar:"أذكار الصباح",ic:"🌅"}, evening:{ar:"أذكار المساء",ic:"🌇"}, istighfar:{ar:"الاستغفار",ic:"🤲"},
+ tasbih:{ar:"التسبيح",ic:"📿"}, tahlil:{ar:"التهليل",ic:"☝️"}, takbir:{ar:"التكبير",ic:"✨"},
+ salawat:{ar:"الصلاة على النبي ﷺ",ic:"💚"}, dua:{ar:"أدعية مأثورة",ic:"🕊️"}, general:{ar:"أذكار عامة",ic:"🌙"},
+ friday:{ar:"تذكيرات يوم الجمعة",ic:"🕌"}, ramadan:{ar:"تذكيرات رمضان",ic:"🏮"}, custom:{ar:"أذكاري الخاصة",ic:"✍️"}
+};
+const ATH_DB=[
+ // أذكار الصباح
+ {id:"m1",cat:"morning",t:"أصبحنا وأصبح الملك لله، والحمد لله",src:"صحيح مسلم (2723)"},
+ {id:"m2",cat:"morning",t:"اللهم بك أصبحنا، وبك أمسينا، وبك نحيا، وبك نموت، وإليك النشور",src:"سنن الترمذي (3391) وأبو داود (5068)"},
+ {id:"m3",cat:"morning",t:"أصبحنا على فطرة الإسلام، وعلى كلمة الإخلاص، وعلى دين نبينا محمد ﷺ، وعلى ملة أبينا إبراهيم حنيفاً مسلماً وما كان من المشركين",src:"مسند أحمد (15360)"},
+ {id:"m4",cat:"morning",t:"بسم الله الذي لا يضر مع اسمه شيء في الأرض ولا في السماء وهو السميع العليم",src:"سنن أبي داود (5088) والترمذي (3388)",note:"ثلاث مرات"},
+ {id:"m5",cat:"morning",t:"رضيت بالله رباً، وبالإسلام ديناً، وبمحمد ﷺ نبياً",src:"سنن أبي داود (5072)",note:"ثلاث مرات"},
+ {id:"m6",cat:"morning",t:"يا حي يا قيوم برحمتك أستغيث، أصلح لي شأني كله، ولا تكلني إلى نفسي طرفة عين",src:"السنن الكبرى للنسائي (10405) والحاكم"},
+ {id:"m7",cat:"morning",t:"سبحان الله وبحمده",src:"صحيح مسلم (2692)",note:"مئة مرة صباحاً ومساءً"},
+ {id:"m8",cat:"morning",t:"اللهم إني أسألك العافية في الدنيا والآخرة",src:"سنن أبي داود (5074) وابن ماجه (3871)"},
+ // أذكار المساء
+ {id:"e1",cat:"evening",t:"أمسينا وأمسى الملك لله، والحمد لله",src:"صحيح مسلم (2723)"},
+ {id:"e2",cat:"evening",t:"اللهم بك أمسينا، وبك أصبحنا، وبك نحيا، وبك نموت، وإليك المصير",src:"سنن الترمذي (3391) وأبو داود (5068)"},
+ {id:"e3",cat:"evening",t:"أمسينا على فطرة الإسلام، وعلى كلمة الإخلاص، وعلى دين نبينا محمد ﷺ، وعلى ملة أبينا إبراهيم حنيفاً مسلماً وما كان من المشركين",src:"مسند أحمد (15360)"},
+ {id:"e4",cat:"evening",t:"أعوذ بكلمات الله التامات من شر ما خلق",src:"صحيح مسلم (2709)",note:"ثلاث مرات"},
+ {id:"e5",cat:"evening",t:"بسم الله الذي لا يضر مع اسمه شيء في الأرض ولا في السماء وهو السميع العليم",src:"سنن أبي داود (5088) والترمذي (3388)",note:"ثلاث مرات"},
+ {id:"e6",cat:"evening",t:"رضيت بالله رباً، وبالإسلام ديناً، وبمحمد ﷺ نبياً",src:"سنن أبي داود (5072)",note:"ثلاث مرات"},
+ {id:"e7",cat:"evening",t:"يا حي يا قيوم برحمتك أستغيث، أصلح لي شأني كله، ولا تكلني إلى نفسي طرفة عين",src:"السنن الكبرى للنسائي (10405) والحاكم"},
+ {id:"e8",cat:"evening",t:"سبحان الله وبحمده",src:"صحيح مسلم (2692)",note:"مئة مرة صباحاً ومساءً"},
+ // الاستغفار
+ {id:"s1",cat:"istighfar",t:"أستغفر الله وأتوب إليه",src:"صحيح البخاري (6307)"},
+ {id:"s2",cat:"istighfar",t:"رب اغفر لي وتب علي إنك أنت التواب الرحيم",src:"سنن أبي داود (1516) والترمذي (3434)"},
+ {id:"s3",cat:"istighfar",t:"أستغفر الله",src:"صحيح مسلم (591)"},
+ {id:"s4",cat:"istighfar",t:"اللهم أنت ربي لا إله إلا أنت، خلقتني وأنا عبدك، وأنا على عهدك ووعدك ما استطعت، أعوذ بك من شر ما صنعت، أبوء لك بنعمتك علي، وأبوء بذنبي فاغفر لي، فإنه لا يغفر الذنوب إلا أنت",src:"صحيح البخاري (6306) — سيد الاستغفار",long:true},
+ // التسبيح
+ {id:"t1",cat:"tasbih",t:"سبحان الله وبحمده، سبحان الله العظيم",src:"صحيح البخاري (6406) ومسلم (2694)"},
+ {id:"t2",cat:"tasbih",t:"سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر",src:"صحيح مسلم (2137)"},
+ {id:"t3",cat:"tasbih",t:"سبحان الله وبحمده عدد خلقه، ورضا نفسه، وزنة عرشه، ومداد كلماته",src:"صحيح مسلم (2726)"},
+ {id:"t4",cat:"tasbih",t:"سبحان الله",src:"صحيح مسلم (2137)"},
+ {id:"t5",cat:"tasbih",t:"الحمد لله",src:"صحيح مسلم (223)"},
+ // التهليل
+ {id:"h1",cat:"tahlil",t:"لا إله إلا الله وحده لا شريك له، له الملك وله الحمد، وهو على كل شيء قدير",src:"صحيح البخاري (6403) ومسلم (2691)"},
+ {id:"h2",cat:"tahlil",t:"لا إله إلا الله",src:"سنن الترمذي (3383)"},
+ {id:"h3",cat:"tahlil",t:"لا حول ولا قوة إلا بالله",src:"صحيح البخاري (4205) ومسلم (2704)"},
+ // التكبير
+ {id:"k1",cat:"takbir",t:"الله أكبر كبيراً، والحمد لله كثيراً، وسبحان الله بكرة وأصيلاً",src:"صحيح مسلم (601)"},
+ {id:"k2",cat:"takbir",t:"الله أكبر",src:"صحيح مسلم (2137)"},
+ // الصلاة على النبي ﷺ
+ {id:"p1",cat:"salawat",t:"اللهم صل وسلم على نبينا محمد",src:"﴿إن الله وملائكته يصلون على النبي﴾ الأحزاب: 56"},
+ {id:"p2",cat:"salawat",t:"اللهم صل على محمد وعلى آل محمد، كما صليت على إبراهيم وعلى آل إبراهيم، إنك حميد مجيد",src:"صحيح البخاري (3370)"},
+ {id:"p3",cat:"salawat",t:"اللهم صل على محمد",src:"صحيح مسلم (408)"},
+ // الأدعية المأثورة
+ {id:"d1",cat:"dua",t:"ربنا آتنا في الدنيا حسنة وفي الآخرة حسنة وقنا عذاب النار",src:"البقرة: 201 — صحيح البخاري (6389)"},
+ {id:"d2",cat:"dua",t:"يا مقلب القلوب ثبت قلبي على دينك",src:"سنن الترمذي (2140)"},
+ {id:"d3",cat:"dua",t:"اللهم إني أسألك الهدى والتقى والعفاف والغنى",src:"صحيح مسلم (2721)"},
+ {id:"d4",cat:"dua",t:"اللهم أعني على ذكرك وشكرك وحسن عبادتك",src:"سنن أبي داود (1522)"},
+ {id:"d5",cat:"dua",t:"رب زدني علماً",src:"طه: 114"},
+ {id:"d6",cat:"dua",t:"حسبي الله لا إله إلا هو عليه توكلت وهو رب العرش العظيم",src:"التوبة: 129"},
+ {id:"d7",cat:"dua",t:"ربنا لا تزغ قلوبنا بعد إذ هديتنا وهب لنا من لدنك رحمة إنك أنت الوهاب",src:"آل عمران: 8"},
+ // أذكار عامة
+ {id:"g1",cat:"general",t:"سبحان الله وبحمده",src:"صحيح مسلم (2692)"},
+ {id:"g2",cat:"general",t:"لا حول ولا قوة إلا بالله",src:"صحيح البخاري (4205) ومسلم (2704)"},
+ {id:"g3",cat:"general",t:"أستغفر الله وأتوب إليه",src:"صحيح البخاري (6307)"},
+ {id:"g4",cat:"general",t:"سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر",src:"صحيح مسلم (2137)"},
+ {id:"g5",cat:"general",t:"اللهم صل وسلم على نبينا محمد",src:"الأحزاب: 56"},
+ {id:"g6",cat:"general",t:"لا إله إلا الله وحده لا شريك له، له الملك وله الحمد، وهو على كل شيء قدير",src:"صحيح البخاري (6403) ومسلم (2691)"},
+ // تذكيرات يوم الجمعة (تذكير — وليست نصوص أحاديث إلا ما ذُكر مصدره بلفظه)
+ {id:"f1",cat:"friday",t:"أكثِروا من الصلاة على النبي ﷺ في يوم الجمعة",src:"تذكير — «أكثروا علي من الصلاة يوم الجمعة» سنن أبي داود (1047)"},
+ {id:"f2",cat:"friday",t:"لا تنسَ قراءة سورة الكهف يوم الجمعة",src:"تذكير — المستدرك للحاكم (3392) والسنن الكبرى للبيهقي"},
+ {id:"f3",cat:"friday",t:"في يوم الجمعة ساعة إجابة — أكثِروا من الدعاء",src:"تذكير — صحيح البخاري (935) ومسلم (852)"},
+ {id:"f4",cat:"friday",t:"اللهم صل وسلم على نبينا محمد",src:"الأحزاب: 56"},
+ {id:"f5",cat:"friday",t:"أستغفر الله وأتوب إليه",src:"صحيح البخاري (6307)"},
+ {id:"f6",cat:"friday",t:"جمعة مباركة — لا تنسَ الاغتسال والتبكير إلى صلاة الجمعة",src:"تذكير — صحيح البخاري (877) و(881)"},
+ // تذكيرات رمضان
+ {id:"r1",cat:"ramadan",t:"اللهم إنك عفو تحب العفو فاعف عني",src:"سنن الترمذي (3513) وابن ماجه (3850)"},
+ {id:"r2",cat:"ramadan",t:"ذهب الظمأ وابتلت العروق وثبت الأجر إن شاء الله",src:"سنن أبي داود (2357) — دعاء الإفطار"},
+ {id:"r3",cat:"ramadan",t:"من صام رمضان إيماناً واحتساباً غفر له ما تقدم من ذنبه",src:"صحيح البخاري (38) ومسلم (760)"},
+ {id:"r4",cat:"ramadan",t:"رمضان شهر القرآن — لا تنسَ وِردك اليومي",src:"تذكير — ﴿شهر رمضان الذي أنزل فيه القرآن﴾ البقرة: 185"},
+ {id:"r5",cat:"ramadan",t:"رمضان كريم — تقبّل الله منا ومنكم صالح الأعمال",src:"تهنئة"}
+];
+const ATH_BY_ID=Object.fromEntries(ATH_DB.map(x=>[x.id,x]));
+
+/* ================= المدن والمناطق الزمنية ================= */
+// [id, الاسم, الدولة, lat, lng, tz, طريقة الحساب الافتراضية]
+const ATH_CITIES=[
+ ["riyadh","الرياض","السعودية",24.7136,46.6753,"Asia/Riyadh","umm"],["jeddah","جدة","السعودية",21.4858,39.1925,"Asia/Riyadh","umm"],
+ ["makkah","مكة المكرمة","السعودية",21.4225,39.8262,"Asia/Riyadh","umm"],["madinah","المدينة المنورة","السعودية",24.4672,39.6112,"Asia/Riyadh","umm"],
+ ["dammam","الدمام","السعودية",26.4207,50.0888,"Asia/Riyadh","umm"],["khobar","الخبر","السعودية",26.2172,50.1971,"Asia/Riyadh","umm"],
+ ["dhahran","الظهران","السعودية",26.2361,50.0393,"Asia/Riyadh","umm"],["qatif","القطيف","السعودية",26.5196,50.0115,"Asia/Riyadh","umm"],
+ ["jubail","الجبيل","السعودية",27.0174,49.6225,"Asia/Riyadh","umm"],["ahsa","الأحساء","السعودية",25.3830,49.5860,"Asia/Riyadh","umm"],
+ ["hafar","حفر الباطن","السعودية",28.4328,45.9708,"Asia/Riyadh","umm"],["taif","الطائف","السعودية",21.2703,40.4158,"Asia/Riyadh","umm"],
+ ["yanbu","ينبع","السعودية",24.0895,38.0618,"Asia/Riyadh","umm"],["rabigh","رابغ","السعودية",22.7986,39.0349,"Asia/Riyadh","umm"],
+ ["qunfudhah","القنفذة","السعودية",19.1264,41.0789,"Asia/Riyadh","umm"],["buraidah","بريدة","السعودية",26.3260,43.9750,"Asia/Riyadh","umm"],
+ ["unaizah","عنيزة","السعودية",26.0844,43.9935,"Asia/Riyadh","umm"],["rass","الرس","السعودية",25.8694,43.4973,"Asia/Riyadh","umm"],
+ ["hail","حائل","السعودية",27.5219,41.6907,"Asia/Riyadh","umm"],["tabuk","تبوك","السعودية",28.3838,36.5550,"Asia/Riyadh","umm"],
+ ["ula","العلا","السعودية",26.6085,37.9232,"Asia/Riyadh","umm"],["sakaka","سكاكا","السعودية",29.9697,40.2064,"Asia/Riyadh","umm"],
+ ["arar","عرعر","السعودية",30.9753,41.0381,"Asia/Riyadh","umm"],["qurayyat","القريات","السعودية",31.3317,37.3428,"Asia/Riyadh","umm"],
+ ["abha","أبها","السعودية",18.2164,42.5053,"Asia/Riyadh","umm"],["khamis","خميس مشيط","السعودية",18.3000,42.7333,"Asia/Riyadh","umm"],
+ ["bisha","بيشة","السعودية",20.0005,42.6052,"Asia/Riyadh","umm"],["baha","الباحة","السعودية",20.0129,41.4677,"Asia/Riyadh","umm"],
+ ["jazan","جازان","السعودية",16.8892,42.5511,"Asia/Riyadh","umm"],["najran","نجران","السعودية",17.4924,44.1277,"Asia/Riyadh","umm"],
+ ["sharurah","شرورة","السعودية",17.4667,47.1167,"Asia/Riyadh","umm"],["kharj","الخرج","السعودية",24.1556,47.3346,"Asia/Riyadh","umm"],
+ ["majmaah","المجمعة","السعودية",25.9043,45.3456,"Asia/Riyadh","umm"],["dawadmi","الدوادمي","السعودية",24.5077,44.3924,"Asia/Riyadh","umm"],
+ ["wadi","وادي الدواسر","السعودية",20.4667,44.7833,"Asia/Riyadh","umm"],
+ ["kuwait","الكويت","الكويت",29.3759,47.9774,"Asia/Kuwait","kuwait"],["dubai","دبي","الإمارات",25.2048,55.2708,"Asia/Dubai","dubai"],
+ ["abudhabi","أبوظبي","الإمارات",24.4539,54.3773,"Asia/Dubai","dubai"],["sharjah","الشارقة","الإمارات",25.3463,55.4209,"Asia/Dubai","dubai"],
+ ["alain","العين","الإمارات",24.2075,55.7447,"Asia/Dubai","dubai"],["doha","الدوحة","قطر",25.2854,51.5310,"Asia/Qatar","qatar"],
+ ["manama","المنامة","البحرين",26.2285,50.5860,"Asia/Bahrain","gulf"],["muscat","مسقط","عُمان",23.5880,58.3829,"Asia/Muscat","gulf"],
+ ["salalah","صلالة","عُمان",17.0151,54.0924,"Asia/Muscat","gulf"],
+ ["cairo","القاهرة","مصر",30.0444,31.2357,"Africa/Cairo","egypt"],["alex","الإسكندرية","مصر",31.2001,29.9187,"Africa/Cairo","egypt"],
+ ["amman","عمّان","الأردن",31.9454,35.9284,"Asia/Amman","jordan"],["quds","القدس","فلسطين",31.7683,35.2137,"Asia/Jerusalem","jordan"],
+ ["baghdad","بغداد","العراق",33.3152,44.3661,"Asia/Baghdad","mwl"],["basra","البصرة","العراق",30.5085,47.7804,"Asia/Baghdad","mwl"],
+ ["damascus","دمشق","سوريا",33.5138,36.2765,"Asia/Damascus","mwl"],["beirut","بيروت","لبنان",33.8938,35.5018,"Asia/Beirut","mwl"],
+ ["sanaa","صنعاء","اليمن",15.3694,44.1910,"Asia/Aden","mwl"],["aden","عدن","اليمن",12.7855,45.0187,"Asia/Aden","mwl"],
+ ["khartoum","الخرطوم","السودان",15.5007,32.5599,"Africa/Khartoum","egypt"],["tripoli","طرابلس","ليبيا",32.8872,13.1913,"Africa/Tripoli","egypt"],
+ ["tunis","تونس","تونس",36.8065,10.1815,"Africa/Tunis","tunisia"],["algiers","الجزائر","الجزائر",36.7538,3.0588,"Africa/Algiers","algeria"],
+ ["rabat","الرباط","المغرب",34.0209,-6.8416,"Africa/Casablanca","morocco"],["casa","الدار البيضاء","المغرب",33.5731,-7.5898,"Africa/Casablanca","morocco"],
+ ["nouakchott","نواكشوط","موريتانيا",18.0735,-15.9582,"Africa/Nouakchott","mwl"],
+ ["istanbul","إسطنبول","تركيا",41.0082,28.9784,"Europe/Istanbul","turkey"],["london","لندن","بريطانيا",51.5074,-0.1278,"Europe/London","mwl"],
+ ["paris","باريس","فرنسا",48.8566,2.3522,"Europe/Paris","uoif"],["berlin","برلين","ألمانيا",52.5200,13.4050,"Europe/Berlin","mwl"],
+ ["stockholm","ستوكهولم","السويد",59.3293,18.0686,"Europe/Stockholm","mwl"],["newyork","نيويورك","أمريكا",40.7128,-74.0060,"America/New_York","isna"],
+ ["la","لوس أنجلوس","أمريكا",34.0522,-118.2437,"America/Los_Angeles","isna"],["toronto","تورونتو","كندا",43.6532,-79.3832,"America/Toronto","isna"],
+ ["karachi","كراتشي","باكستان",24.8607,67.0011,"Asia/Karachi","karachi"],["kl","كوالالمبور","ماليزيا",3.1390,101.6869,"Asia/Kuala_Lumpur","singapore"],
+ ["jakarta","جاكرتا","إندونيسيا",-6.2088,106.8456,"Asia/Jakarta","singapore"],["sydney","سيدني","أستراليا",-33.8688,151.2093,"Australia/Sydney","mwl"]
+];
+const ATH_CITY=Object.fromEntries(ATH_CITIES.map(c=>[c[0],{id:c[0],ar:c[1],country:c[2],lat:c[3],lng:c[4],tz:c[5],method:c[6]}]));
+
+/* ================= طرق حساب مواقيت الصلاة ================= */
+// fajr/isha = زاوية انخفاض الشمس بالدرجات، أو ishaMin = دقائق بعد المغرب
+const ATH_METHODS={
+ umm:{ar:"أم القرى (السعودية)",fajr:18.5,ishaMin:90,ramadanIshaMin:120},
+ mwl:{ar:"رابطة العالم الإسلامي",fajr:18,isha:17},
+ egypt:{ar:"الهيئة المصرية العامة للمساحة",fajr:19.5,isha:17.5},
+ kuwait:{ar:"الكويت",fajr:18,isha:17.5},
+ qatar:{ar:"قطر",fajr:18,ishaMin:90},
+ dubai:{ar:"الإمارات (الهيئة العامة للشؤون الإسلامية)",fajr:18.2,isha:18.2},
+ gulf:{ar:"دول الخليج",fajr:19.5,ishaMin:90},
+ jordan:{ar:"الأردن",fajr:18,isha:18},
+ turkey:{ar:"تركيا (رئاسة الشؤون الدينية)",fajr:18,isha:17},
+ morocco:{ar:"المغرب",fajr:19,isha:17},
+ algeria:{ar:"الجزائر",fajr:18,isha:17},
+ tunisia:{ar:"تونس",fajr:18,isha:18},
+ karachi:{ar:"جامعة العلوم الإسلامية بكراتشي",fajr:18,isha:18},
+ isna:{ar:"أمريكا الشمالية (ISNA)",fajr:15,isha:15},
+ uoif:{ar:"فرنسا (UOIF)",fajr:12,isha:12},
+ singapore:{ar:"سنغافورة وماليزيا وإندونيسيا",fajr:20,isha:18}
+};
+const ATH_PRAYERS=[["fajr","الفجر"],["dhuhr","الظهر"],["asr","العصر"],["maghrib","المغرب"],["isha","العشاء"]];
+const ATH_PRAYER_AR=Object.fromEntries(ATH_PRAYERS);
+
+/* ================= التوقيت المحلي (المنطقة الزمنية IANA — يدعم التوقيت الصيفي) ================= */
+const ATH_DTF={};
+function athDtf(tz){ if(ATH_DTF[tz]) return ATH_DTF[tz]; try{ ATH_DTF[tz]=new Intl.DateTimeFormat("en-US",{timeZone:tz,hourCycle:"h23",year:"numeric",month:"numeric",day:"numeric",hour:"numeric",minute:"numeric",second:"numeric",weekday:"short"}) }catch(e){ ATH_DTF[tz]=null } return ATH_DTF[tz] }
+const ATH_WD={Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6};
+/** أجزاء الوقت المحلي في منطقة زمنية: {y,mo,d,h,mi,s,wd} — wd: 0=الأحد … 5=الجمعة */
+function athLocal(ms,tz){ const f=athDtf(tz||"Asia/Riyadh"); if(!f){ const x=new Date(ms); return {y:x.getFullYear(),mo:x.getMonth()+1,d:x.getDate(),h:x.getHours(),mi:x.getMinutes(),s:x.getSeconds(),wd:x.getDay()} }
+ const p={}; for(const it of f.formatToParts(new Date(ms))) p[it.type]=it.value; return {y:+p.year,mo:+p.month,d:+p.day,h:(+p.hour)%24,mi:+p.minute,s:+p.second,wd:ATH_WD[p.weekday]??0} }
+/** فرق المنطقة الزمنية عن UTC بالدقائق في لحظة معيّنة */
+function athTzOffset(ms,tz){ const a=athLocal(ms,tz); return Math.round((Date.UTC(a.y,a.mo-1,a.d,a.h,a.mi,a.s)-Math.floor(ms/1000)*1000)/60000) }
+/** لحظة (ms) لبداية يوم محلي + ساعات عشرية */
+function athLocalToMs(y,mo,d,hours,tz){ const guess=Date.UTC(y,mo-1,d)+hours*3600e3; const off=athTzOffset(guess,tz); let ms=guess-off*60e3; const off2=athTzOffset(ms,tz); if(off2!==off) ms=guess-off2*60e3; return ms }
+
+/* ================= حساب مواقيت الصلاة (المعادلات الفلكية القياسية) ================= */
+const ATH_RAD=Math.PI/180, ath_dsin=d=>Math.sin(d*ATH_RAD), ath_dcos=d=>Math.cos(d*ATH_RAD), ath_dtan=d=>Math.tan(d*ATH_RAD),
+ ath_darcsin=x=>Math.asin(x)/ATH_RAD, ath_darccos=x=>Math.acos(x)/ATH_RAD, ath_darctan2=(y,x)=>Math.atan2(y,x)/ATH_RAD, ath_darccot=x=>Math.atan(1/x)/ATH_RAD,
+ athFix=(a,b)=>{ a=a-b*Math.floor(a/b); return a<0?a+b:a };
+function athJulian(y,m,d){ if(m<=2){ y-=1; m+=12 } const A=Math.floor(y/100), B=2-A+Math.floor(A/4); return Math.floor(365.25*(y+4716))+Math.floor(30.6001*(m+1))+d+B-1524.5 }
+function athSunPos(jd){ const D=jd-2451545.0, g=athFix(357.529+0.98560028*D,360), q=athFix(280.459+0.98564736*D,360), L=athFix(q+1.915*ath_dsin(g)+0.020*ath_dsin(2*g),360), e=23.439-0.00000036*D;
+ const RA=ath_darctan2(ath_dcos(e)*ath_dsin(L),ath_dcos(L))/15, eqt=q/15-athFix(RA,24), decl=ath_darcsin(ath_dsin(e)*ath_dsin(L)); return {decl,eqt} }
+/**
+ * مواقيت يوم محلي: يرجع لحظات ms لكل وقت {fajr,sunrise,dhuhr,asr,maghrib,isha}
+ * o = {lat,lng,tz,method,asr:"std"|"hanafi",ramadan,adj:{fajr:+min,…}}
+ */
+function athPrayerTimes(y,mo,d,o){ const M=ATH_METHODS[o.method]||ATH_METHODS.umm, lat=+o.lat, lng=+o.lng, tz=o.tz||"Asia/Riyadh";
+ const noonMs=athLocalToMs(y,mo,d,12,tz), tzH=athTzOffset(noonMs,tz)/60, jd0=athJulian(y,mo,d)-lng/(15*24);
+ const at=(t)=>athSunPos(jd0+t/24);
+ const mid=(t)=>athFix(12-at(t).eqt,24);
+ const angleT=(angle,t,ccw)=>{ const s=at(t), noon=mid(t); const c=(-ath_dsin(angle)-ath_dsin(s.decl)*ath_dsin(lat))/(ath_dcos(s.decl)*ath_dcos(lat)); if(c<-1||c>1) return NaN; const T=ath_darccos(c)/15; return noon+(ccw?-T:T) };
+ const asrT=(f,t)=>{ const s=at(t); return angleT(-ath_darccot(f+ath_dtan(Math.abs(lat-s.decl))),t) };
+ // تقريب أولي ثم تكرار لتحسين الدقة
+ let T={fajr:5,sunrise:6,dhuhr:12,asr:13,sunset:18,isha:18};
+ for(let k=0;k<2;k++){ const p={}; for(const n in T) p[n]=T[n]/24;
+  T={fajr:angleT(M.fajr,p.fajr*24,true),sunrise:angleT(0.833,p.sunrise*24,true),dhuhr:mid(p.dhuhr*24),asr:asrT(o.asr==="hanafi"?2:1,p.asr*24),sunset:angleT(0.833,p.sunset*24),isha:M.ishaMin?NaN:angleT(M.isha,p.isha*24)} }
+ // خطوط العرض العالية: إذا تعذّر الفجر/العشاء نستخدم نسبة الليل (طريقة الزاوية)
+ const night=athFix(T.sunrise-T.sunset,24);
+ if(isNaN(T.fajr)||athFix(T.sunrise-T.fajr,24)>(M.fajr/60)*night) T.fajr=T.sunrise-(M.fajr/60)*night;
+ if(M.ishaMin){ T.isha=T.sunset+((o.ramadan&&M.ramadanIshaMin)?M.ramadanIshaMin:M.ishaMin)/60 }
+ else if(isNaN(T.isha)||athFix(T.isha-T.sunset,24)>(M.isha/60)*night) T.isha=T.sunset+(M.isha/60)*night;
+ const tzFix=tzH-lng/15; const adj=o.adj||{};
+ // احتياط معتاد في التقاويم: +1 دقيقة للظهر والمغرب (مثل جداول أم القرى)
+ const base={fajr:T.fajr,sunrise:T.sunrise,dhuhr:T.dhuhr+1/60,asr:T.asr,maghrib:T.sunset+1/60,isha:T.isha+(M.ishaMin?1/60:0)};
+ const out={}; for(const k in base){ const h=base[k]+tzFix+(+adj[k]||0)/60; out[k]=Math.round((Date.UTC(y,mo-1,d)+h*3600e3-tzH*3600e3)/60000)*60000 }
+ return out }
+/** مواقيت اليوم الحالي في المدينة المحددة (مع الكاش لكل يوم) */
+const ATH_PT_CACHE=new Map();
+function athTodayTimes(now,c){ const loc=athLoc(c); if(!loc) return null; const a=athLocal(now,loc.tz); const ram=athIsRamadan(now,loc.tz);
+ const key=[a.y,a.mo,a.d,loc.lat,loc.lng,loc.tz,c.athMethod||loc.method,c.athAsr||"std",ram?1:0,JSON.stringify(c.athAdj||{})].join("|");
+ let v=ATH_PT_CACHE.get(key); if(!v){ v=athPrayerTimes(a.y,a.mo,a.d,{lat:loc.lat,lng:loc.lng,tz:loc.tz,method:c.athMethod||loc.method,asr:c.athAsr,ramadan:ram,adj:c.athAdj}); if(ATH_PT_CACHE.size>40) ATH_PT_CACHE.clear(); ATH_PT_CACHE.set(key,v) } return v }
+
+/* ================= الهجري: رمضان ================= */
+
+function athHijriFmt(tz){ try{ return new Intl.DateTimeFormat("en-u-ca-islamic-umalqura",{timeZone:tz,day:"numeric",month:"numeric",year:"numeric"}) }catch(e){ return null } }
+/** الشهر الهجري (أم القرى) — مع حساب جدولي احتياطي */
+function athHijri(ms,tz){ try{ const f=athHijriFmt(tz||"Asia/Riyadh"); if(f){ const p={}; for(const it of f.formatToParts(new Date(ms))) p[it.type]=it.value; if(+p.month) return {d:+p.day,m:+p.month,y:parseInt(p.year)} } }catch(e){}
+ const jd=Math.floor(ms/86400e3)+2440588, l0=jd-1948440+10632, n=Math.floor((l0-1)/10631), l1=l0-10631*n+354, j=Math.floor((10985-l1)/5316)*Math.floor(50*l1/17719)+Math.floor(l1/5670)*Math.floor(43*l1/15238), l2=l1-Math.floor((30-j)/15)*Math.floor(17719*j/50)-Math.floor(j/16)*Math.floor(15238*j/43)+29, m=Math.floor(24*l2/709);
+ return {d:l2-Math.floor(709*m/24),m,y:30*n+j-30} }
+function athIsRamadan(ms,tz){ return athHijri(ms,tz).m===9 }
+
+/* ================= الإعدادات الافتراضية ================= */
+const ATH_EVERY=[[30,"كل 30 ثانية"],[60,"كل دقيقة"],[180,"كل 3 دقائق"],[300,"كل 5 دقائق"],[600,"كل 10 دقائق"],[900,"كل 15 دقيقة"],[1800,"كل 30 دقيقة"],[3600,"كل ساعة"]];
+const ATH_ANIMS={fade:"ظهور واختفاء تدريجي",type:"كتابة النص حرفياً",right:"دخول من اليمين",left:"دخول من اليسار",up:"ظهور من الأسفل",glow:"إضاءة هادئة",cinema:"تحريك سينمائي بسيط",none:"بدون مؤثرات"};
+const ATH_DEFAULTS={athOn:true,athDesign:"goldLux",athAnim:"fade",athEvery:300,athHold:10,athFadeIn:1.2,athFadeOut:1.6,athSpeed:1,
+ athCity:"riyadh",athLat:24.7136,athLng:46.6753,athTz:"Asia/Riyadh",athMethod:"",athAsr:"std",athAdj:{},
+ athCats:{morning:true,evening:true,istighfar:true,tasbih:true,tahlil:true,takbir:true,salawat:true,dua:true,general:true,friday:true,ramadan:true,custom:true},
+ athOff:[],athOrder:"random",athNoRepeat:true,athCustom:[],athSets:[],athMorningIds:[],athEveningIds:[],
+ athTimed:true,athMorningFrom:"fajr",athEveningFrom:"asr",athFriday:true,athFridayEve:false,athRamadan:true,
+ athPrayer:false,athPrayerPre:0,athPrayerHold:60,athPrayerList:{fajr:true,dhuhr:true,asr:true,maghrib:true,isha:true},
+ athSound:false,athSoundKind:"chime",athSoundVol:.35,athSoundIds:[],athSoundFrom:"00:00",athSoundTo:"23:59",athSoundClips:{},
+ athFont:"",athFs:1,athColor:"",athStroke:"",athStrokeW:-1,athShadow:-1,athGlow:-1,athOpacity:1,athAlign:"center",
+ athWordGap:0,athLetterGap:0,athBg:"design",athBgColor:"#000000",athBgA:.45,athOrn:true,athLines:"multi",athShowSrc:false,athShowCat:false,athTest:0};
+
+/** موقع صانع المحتوى (مدينة من القائمة أو مخصص) */
+function athLoc(c){ if(!c) return null; if(c.athCity&&c.athCity!=="custom"&&ATH_CITY[c.athCity]) return ATH_CITY[c.athCity];
+ const lat=+c.athLat, lng=+c.athLng; if(!isFinite(lat)||!isFinite(lng)) return null; return {id:"custom",ar:c.athCityName||"موقع مخصص",country:"",lat,lng,tz:c.athTz||"Asia/Riyadh",method:c.athMethod||"mwl"} }
+
+/* ================= سياق اللحظة: الفترة + الجمعة + رمضان + الصلاة ================= */
+const athHm=(s)=>{ const m=/^(\d{1,2}):(\d{2})$/.exec(String(s||"")); return m?(+m[1])*60+(+m[2]):null };
+/**
+ * ctx = {period:"morning"|"evening"|"day", friday, ramadan, times, local, prayer:{kind:"now"|"pre",id,at}|null}
+ */
+function athContext(now,c){ const loc=athLoc(c)||ATH_CITY.riyadh, a=athLocal(now,loc.tz), mins=a.h*60+a.mi, times=athTodayTimes(now,c);
+ let period="day";
+ if(c.athTimed!==false){
+  if(times){ const mFrom=c.athMorningFrom==="sunrise"?times.sunrise:times.fajr, mTo=times.dhuhr, eFrom=c.athEveningFrom==="maghrib"?times.maghrib:times.asr, eTo=times.isha+60*60e3;
+   if(now>=mFrom&&now<mTo) period="morning"; else if(now>=eFrom&&now<eTo) period="evening" }
+  else { if(mins>=240&&mins<660) period="morning"; else if(mins>=900&&mins<1200) period="evening" } }
+ // الجمعة حسب المنطقة الزمنية (اختياري: من مغرب الخميس)
+ let friday=a.wd===5; if(!friday&&c.athFridayEve&&a.wd===4&&times&&now>=times.maghrib) friday=true;
+ const ramadan=athIsRamadan(now,loc.tz);
+ // تنبيه الصلاة: عند دخول الوقت (لمدة athPrayerHold ثانية) أو قبله بـ athPrayerPre دقيقة
+ let prayer=null;
+ if(c.athPrayer&&times){ const list=c.athPrayerList||{}, hold=(+c.athPrayerHold||60)*1000, pre=(+c.athPrayerPre||0)*60e3;
+  for(const [id] of ATH_PRAYERS){ if(list[id]===false) continue; const t=times[id];
+   if(now>=t&&now<t+hold){ prayer={kind:"now",id,at:t}; break }
+   if(pre&&now>=t-pre&&now<t-pre+Math.min(hold,pre)){ prayer={kind:"pre",id,at:t,mins:Math.round((t-now)/60e3)}; break } } }
+ return {period,friday,ramadan,times,local:a,loc,prayer} }
+
+/** كل الأذكار المتاحة (المكتبة + المخصصة) */
+function athAll(c){ return ATH_DB.concat((c.athCustom||[]).filter(x=>x&&x.t).map((x,i)=>({id:x.id||("c"+i),cat:"custom",t:String(x.t).slice(0,240),src:x.src||"ذكر مخصص"}))) }
+
+/** قائمة الأذكار لهذه اللحظة حسب الإعدادات والسياق */
+function athPool(c,ctx){ const cats=c.athCats||ATH_DEFAULTS.athCats, off=new Set(c.athOff||[]), all=athAll(c);
+ const ok=(x)=>!off.has(x.id)&&cats[x.cat]!==false;
+ const pick=(cat,ids)=>{ let L=all.filter(x=>x.cat===cat&&ok(x)); if(ids&&ids.length){ const s=new Set(ids); const L2=all.filter(x=>s.has(x.id)&&!off.has(x.id)); if(L2.length) L=L2 } return L };
+ const general=all.filter(x=>!["morning","evening","friday","ramadan"].includes(x.cat)&&ok(x));
+ let pool=[];
+ if(ctx.period==="morning"&&cats.morning!==false){ const m=pick("morning",c.athMorningIds); pool=m.concat(m,general) }       // أذكار الصباح بوزن مضاعف
+ else if(ctx.period==="evening"&&cats.evening!==false){ const e=pick("evening",c.athEveningIds); pool=e.concat(e,general) }
+ else pool=general.slice();
+ if(ctx.friday&&c.athFriday!==false&&cats.friday!==false){ const f=pick("friday"); pool=f.concat(f,pool) }
+ if(ctx.ramadan&&c.athRamadan!==false&&cats.ramadan!==false) pool=pool.concat(pick("ramadan"));
+ if(!pool.length) pool=all.filter(x=>ok(x)&&!["friday","ramadan","morning","evening"].includes(x.cat));
+ if(!pool.length) pool=[ATH_BY_ID.g1];
+ // ترتيب ثابت بدون تكرار نفس النص مرتين في القائمة الأساسية (الوزن يأتي من التكرار المتباعد)
+ return pool }
+
+/* ================= الجدولة الحتمية ================= */
+function athHash(n){ n=(n^61)^(n>>>16); n=n+(n<<3); n=n^(n>>>4); n=Math.imul(n,0x27d4eb2d); n=n^(n>>>15); return n>>>0 }
+/** فهرس الذكر لدورة رقم k — عشوائي (ثابت لكل دورة) أو بالترتيب، مع منع تكرار نفس الذكر مباشرة */
+function athIndex(k,n,c){ if(n<=1) return 0; if(c.athOrder==="seq") return ((k%n)+n)%n;
+ const r=(x)=>athHash(x*2654435761>>>0)%n; let i=r(k); if(c.athNoRepeat!==false){ const p=r(k-1); if(i===p) i=(i+1+(athHash(k)%(n-1)))%n } return i }
+/**
+ * حالة العرض الآن: {show, item, k, start, end, prayer, ctx}
+ * - كل athEvery ثانية يظهر ذكر لمدة athHold ثانية (يبدأ العدّ من منتصف الليل المحلي — ثابت لكل الروابط)
+ * - athTest: تجربة فورية من لوحة التحكم
+ */
+function athState(now,c){ const ctx=athContext(now,c);
+ if(c.athOn===false&&!(c.athTest&&now-c.athTest<(+c.athHold||10)*1000+3000)) return {show:false,ctx};
+ if(ctx.prayer){ const p=ctx.prayer, txt=p.kind==="now"?`حان الآن وقت صلاة ${ATH_PRAYER_AR[p.id]}`:`بقي ${p.mins} ${p.mins>10?"دقيقة":"دقائق"} على صلاة ${ATH_PRAYER_AR[p.id]}`;
+  return {show:true,prayer:p,item:{id:"pr_"+p.kind+"_"+p.id,cat:"prayer",t:txt,src:"مواقيت الصلاة"},k:"pr"+p.at+p.kind,start:p.kind==="now"?p.at:p.at-(+c.athPrayerPre||0)*60e3,end:(p.kind==="now"?p.at:p.at-(+c.athPrayerPre||0)*60e3)+(+c.athPrayerHold||60)*1000,ctx} }
+ const every=Math.max(10,+c.athEvery||300)*1000, hold=Math.min(every-1000,Math.max(3,+c.athHold||10)*1000);
+ const pool=athPool(c,ctx);
+ if(c.athTest&&now>=c.athTest&&now<c.athTest+hold){ const k=Math.floor(c.athTest/1000); const item=pool[athIndex(k,pool.length,c)]; return {show:true,item,k:"t"+k,start:c.athTest,end:c.athTest+hold,ctx,test:true} }
+ const dayStart=athLocalToMs(ctx.local.y,ctx.local.mo,ctx.local.d,0,ctx.loc.tz), k=Math.floor((now-dayStart)/every), start=dayStart+k*every;
+ const item=pool[athIndex(k+ctx.local.d*997,pool.length,c)];
+ return {show:now<start+hold,item,k:ctx.local.d+":"+k,start,end:start+hold,next:start+every,ctx} }
+
+/* ================= الأوضاع الجاهزة ================= */
+const ATH_ALL_ON={morning:true,evening:true,istighfar:true,tasbih:true,tahlil:true,takbir:true,salawat:true,dua:true,general:true,friday:true,ramadan:true,custom:true};
+const ATH_PRESETS=[
+ {id:"daily",ar:"الأذكار اليومية",ic:"📿",desc:"تسبيح واستغفار وتهليل وصلاة على النبي ﷺ طوال اليوم — كل 5 دقائق لمدة 10 ثوانٍ",p:{athOn:true,athTimed:false,athCats:{...ATH_ALL_ON,morning:false,evening:false},athEvery:300,athHold:10,athAnim:"fade"}},
+ {id:"me",ar:"أذكار الصباح والمساء",ic:"🌅",desc:"أذكار الصباح من الفجر للظهر، وأذكار المساء من العصر للعشاء، وأذكار عامة بقية اليوم",p:{athOn:true,athTimed:true,athCats:{...ATH_ALL_ON},athEvery:180,athHold:12,athAnim:"fade"}},
+ {id:"friday",ar:"وضع يوم الجمعة",ic:"🕌",desc:"يوم الجمعة: الصلاة على النبي ﷺ وسورة الكهف والدعاء والاستغفار — من مغرب الخميس",p:{athOn:true,athFriday:true,athFridayEve:true,athDesign:"friday",athEvery:300,athHold:12}},
+ {id:"ramadan",ar:"وضع رمضان",ic:"🏮",desc:"تذكيرات رمضان ودعاء الإفطار مع الأذكار — يتفعل تلقائياً في شهر رمضان",p:{athOn:true,athRamadan:true,athDesign:"ramadan",athEvery:300,athHold:12}},
+ {id:"prayer",ar:"التذكير بالصلاة",ic:"🕋",desc:"تنبيه أنيق عند دخول وقت كل صلاة، وتذكير قبلها بعشر دقائق",p:{athPrayer:true,athPrayerPre:10,athPrayerHold:60}},
+ {id:"calm",ar:"الوضع الهادئ",ic:"🍃",desc:"ذكر كل 10 دقائق لمدة 8 ثوانٍ، ظهور ناعم بدون زخارف وخط أبيض شفاف",p:{athOn:true,athEvery:600,athHold:8,athAnim:"fade",athDesign:"whiteGlass",athOrn:false,athFadeIn:2,athFadeOut:2.4}},
+ {id:"custom",ar:"الوضع المخصص",ic:"✍️",desc:"أذكارك الخاصة فقط بالترتيب الذي تحدده",p:{athOn:true,athOrder:"seq",athCats:{morning:false,evening:false,istighfar:false,tasbih:false,tahlil:false,takbir:false,salawat:false,dua:false,general:false,friday:false,ramadan:false,custom:true}}}
+];
+
+/** نص قصير يصف الإعدادات (للمعاينة قبل تفعيل وضع جاهز) */
+function athSummary(c){ const loc=athLoc(c), ev=ATH_EVERY.find(x=>x[0]===+c.athEvery);
+ const cats=Object.entries(c.athCats||{}).filter(([,v])=>v).map(([k])=>ATH_CATS[k]&&ATH_CATS[k].ar).filter(Boolean);
+ return [`التوقيت: ${loc?loc.ar:"—"}${loc&&loc.country?" · "+loc.country:""}`,`الظهور: ${ev?ev[1]:"كل "+c.athEvery+" ثانية"} لمدة ${c.athHold} ثوانٍ`,`الأنواع: ${cats.join("، ")||"—"}`,
+  `الصباح والمساء: ${c.athTimed!==false?"حسب مواقيت الصلاة":"معطّل"}`,`يوم الجمعة: ${c.athFriday!==false?(c.athFridayEve?"من مغرب الخميس":"مفعّل"):"معطّل"}`,`رمضان: ${c.athRamadan!==false?"تلقائي":"معطّل"}`,
+  `التذكير بالصلاة: ${c.athPrayer?("مفعّل"+(+c.athPrayerPre?` + قبلها بـ ${c.athPrayerPre} دقائق`:"")):"معطّل"}`,`الصوت: ${c.athSound?"مفعّل":"مغلق"}`] }
+
+/** هل يُشغّل الصوت لهذا الذكر الآن؟ */
+function athSoundFor(c,item,now){ if(!c.athSound||!item) return false; const ids=c.athSoundIds||[]; if(ids.length&&!ids.includes(item.id)&&item.cat!=="prayer") return false;
+ const loc=athLoc(c)||ATH_CITY.riyadh, a=athLocal(now,loc.tz), m=a.h*60+a.mi, f=athHm(c.athSoundFrom), t=athHm(c.athSoundTo); if(f==null||t==null) return true; return f<=t?(m>=f&&m<=t):(m>=f||m<=t) }
+
+/* ---- engine/athview.js ---- */
+// ====== الأذكار الذكية — العرض في البث (نفس الكود في الروابط والمعاينات وبطوط ستوديو) ======
+// خفيف: التحديث كل 250ms حساب أرقام فقط، والـDOM يتغير فقط عند ظهور/اختفاء ذكر. العنصر display:none وهو مخفي (بدون أي تحريك).
+
+
+
+/* ================= الخطوط (تُحمّل عند الحاجة فقط) ================= */
+const ATH_FONTS={
+ amiri:{ar:"أميري — نسخ كلاسيكي",css:"'Amiri',serif",g:"Amiri:wght@400;700"},
+ ruqaa:{ar:"عارف رقعة — خط يدوي",css:"'Aref Ruqaa',serif",g:"Aref+Ruqaa:wght@400;700"},
+ kufam:{ar:"كوفام — كوفي هندسي",css:"'Kufam',sans-serif",g:"Kufam:wght@500;700;800"},
+ notoNaskh:{ar:"نوتو نسخ",css:"'Noto Naskh Arabic',serif",g:"Noto+Naskh+Arabic:wght@500;700"},
+ notoKufi:{ar:"نوتو كوفي",css:"'Noto Kufi Arabic',sans-serif",g:"Noto+Kufi+Arabic:wght@400;600;800"},
+ scheher:{ar:"شهرزاد — نسخ تراثي",css:"'Scheherazade New',serif",g:"Scheherazade+New:wght@400;700"},
+ markazi:{ar:"مركزي — نسخ أنيق",css:"'Markazi Text',serif",g:"Markazi+Text:wght@500;700"},
+ messiri:{ar:"المسيري — عصري",css:"'El Messiri',sans-serif",g:"El+Messiri:wght@500;700"},
+ lateef:{ar:"لطيف — نسخ ناعم",css:"'Lateef',serif",g:"Lateef:wght@400;700"},
+ cairo:{ar:"القاهرة — واضح",css:"'Cairo',sans-serif",g:"Cairo:wght@400;600;800"},
+ tajawal:{ar:"تجوال — بسيط",css:"'Tajawal',sans-serif",g:"Tajawal:wght@300;500;800"},
+ plex:{ar:"IBM Plex — هادئ",css:"'IBM Plex Sans Arabic',sans-serif",g:"IBM+Plex+Sans+Arabic:wght@300;500;700"},
+ lalezar:{ar:"لاله زار — عريض",css:"'Lalezar',sans-serif",g:"Lalezar"},
+ rakkas:{ar:"رقّاص — عناوين",css:"'Rakkas',serif",g:"Rakkas"}
+};
+const athFontLoaded=new Set();
+function athFont(id){ const f=ATH_FONTS[id]; if(!f||typeof document==="undefined"||athFontLoaded.has(id)) return; athFontLoaded.add(id);
+ const l=document.createElement("link"); l.rel="stylesheet"; l.href="https://fonts.googleapis.com/css2?family="+f.g+"&display=swap"; document.head.appendChild(l) }
+
+/* ================= زخارف SVG (مرسومة يدوياً — خفيفة) ================= */
+const ATH_SV={
+ star8:'<svg viewBox="0 0 100 100"><path fill="currentColor" d="M50 2l11 26 28-8-8 28 26 11-26 11 8 28-28-8-11 26-11-26-28 8 8-28L2 61l26-11-8-28 28 8z"/><circle cx="50" cy="50" r="13" fill="none" stroke="currentColor" stroke-width="3" opacity=".55"/></svg>',
+ diamond:'<svg viewBox="0 0 40 40"><path fill="currentColor" d="M20 2l8 18-8 18-8-18z"/></svg>',
+ medal:'<svg viewBox="0 0 100 100"><g fill="none" stroke="currentColor" stroke-width="3"><circle cx="50" cy="50" r="40"/><circle cx="50" cy="50" r="30" stroke-dasharray="3 5"/></g><path fill="currentColor" d="M50 26l6 16 17 1-13 11 4 17-14-9-14 9 4-17-13-11 17-1z"/></svg>',
+ leaf:'<svg viewBox="0 0 60 30"><path fill="currentColor" d="M2 15C14 2 34 0 58 15 34 30 14 28 2 15z" opacity=".9"/><path d="M4 15h50" stroke="rgba(0,0,0,.35)" stroke-width="1.4"/></svg>',
+ moon:'<svg viewBox="0 0 100 100"><path fill="currentColor" d="M62 10a42 42 0 1 0 28 62A36 36 0 1 1 62 10z"/></svg>',
+ sun:'<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="30" fill="currentColor"/></svg>',
+ lantern:'<svg viewBox="0 0 60 120"><path d="M30 0v14" stroke="currentColor" stroke-width="2"/><path fill="currentColor" d="M18 14h24l-4 8H22z"/><path fill="currentColor" opacity=".35" d="M14 24h32c4 18 4 40 0 58H14c-4-18-4-40 0-58z"/><path fill="none" stroke="currentColor" stroke-width="2.2" d="M14 24h32c4 18 4 40 0 58H14c-4-18-4-40 0-58zM30 24v58M20 24c-3 18-3 40 0 58M40 24c3 18 3 40 0 58"/><path fill="currentColor" d="M18 82h24l-6 10H24zM30 92v14"/><circle cx="30" cy="110" r="4" fill="currentColor"/></svg>',
+ dome:'<svg viewBox="0 0 200 80" preserveAspectRatio="xMidYMax meet"><g fill="currentColor"><path d="M70 80V52c0-18 14-30 30-38 16 8 30 20 30 38v28z"/><path d="M98 2h4v12h-4z"/><path d="M30 80V40h10v40zM160 80V40h10v40z"/><path d="M27 40l8-18 8 18zM157 40l8-18 8 18z"/><rect x="0" y="66" width="200" height="14"/></g></svg>',
+ mihrab:'<svg viewBox="0 0 400 120" preserveAspectRatio="none"><path fill="none" stroke="currentColor" stroke-width="2.5" vector-effect="non-scaling-stroke" d="M8 118V52C8 30 60 18 140 14 170 13 186 4 200 2c14 2 30 11 60 12 80 4 132 16 132 38v66"/><path fill="none" stroke="currentColor" stroke-width="1.2" opacity=".55" vector-effect="non-scaling-stroke" d="M18 118V56c0-18 50-28 124-32 28-1 44-9 58-12 14 3 30 11 58 12 74 4 124 14 124 32v62"/></svg>',
+ swash:'<svg viewBox="0 0 400 40" preserveAspectRatio="none"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" vector-effect="non-scaling-stroke" d="M6 26C80 6 150 34 200 18 250 2 320 34 394 14"/><circle cx="200" cy="18" r="3.5" fill="currentColor"/></svg>',
+ beads:'<svg viewBox="0 0 330 24"><g fill="currentColor">'+Array.from({length:15},(_,i)=>`<circle cx="${12+i*22}" cy="${12+Math.sin(i/14*Math.PI)*-4}" r="${i===7?8:6}" opacity="${i===7?1:.85}"/>`).join("")+'</g></svg>',
+ corner:'<svg viewBox="0 0 30 30"><path fill="none" stroke="currentColor" stroke-width="2.4" d="M2 28V2h26M8 28V8h20"/><rect x="2" y="2" width="6" height="6" fill="currentColor"/></svg>',
+ pattern:'<svg width="56" height="56" viewBox="0 0 56 56"><g fill="none" stroke="currentColor" stroke-width="1.4" opacity=".75"><path d="M28 4l7 17 17 7-17 7-7 17-7-17-17-7 17-7z"/><path d="M0 0l14 14M56 0L42 14M0 56l14-14M56 56L42 42"/><circle cx="28" cy="28" r="6"/></g></svg>',
+ mosque:'🕌', star:'✦'
+};
+const ATH_PAT_URL=(c)=>`url("data:image/svg+xml;utf8,${encodeURIComponent(ATH_SV.pattern.replace(/currentColor/g,c))}")`;
+
+/* ================= 30 تصميماً (كل تصميم بنية وزخرفة مختلفة — ليس تغيير لون فقط) ================= */
+// k: نوع البنية · f: الخط الافتراضي · bg: له لوحة خلفية بالتصميم
+const ATH_DESIGNS=[
+ {id:"goldLux",ar:"ذهبي فاخر",tag:"فاخر",f:"amiri",k:"lines"},
+ {id:"whiteGlass",ar:"أبيض شفاف",tag:"هادئ",f:"plex",k:"plain"},
+ {id:"classicNaskh",ar:"نسخ كلاسيكي",tag:"خط عربي",f:"amiri",k:"medal"},
+ {id:"modernKufi",ar:"كوفي عصري",tag:"عصري",f:"notoKufi",k:"bar"},
+ {id:"simpleIslamic",ar:"إسلامي بسيط",tag:"بسيط",f:"notoNaskh",k:"stars"},
+ {id:"blackGold",ar:"أسود وذهبي",tag:"فاخر",f:"amiri",k:"pill",bg:1},
+ {id:"silver",ar:"فضي معدني",tag:"معدني",f:"markazi",k:"rule"},
+ {id:"calmGreen",ar:"أخضر هادئ",tag:"هادئ",f:"messiri",k:"leafCard",bg:1},
+ {id:"softGlow",ar:"إضاءة ناعمة",tag:"إضاءة",f:"lateef",k:"glow"},
+ {id:"thuluth",ar:"زخرفي بطابع الثلث",tag:"خط عربي",f:"ruqaa",k:"swash"},
+ {id:"naskh",ar:"نسخ على رق",tag:"خط عربي",f:"notoNaskh",k:"parch",bg:1},
+ {id:"kufi",ar:"كوفي هندسي",tag:"خط عربي",f:"kufam",k:"square",bg:1},
+ {id:"ramadan",ar:"رمضاني",tag:"رمضان",f:"amiri",k:"lantern",bg:1},
+ {id:"friday",ar:"يوم الجمعة",tag:"الجمعة",f:"messiri",k:"dome",bg:1},
+ {id:"basic",ar:"Basic بدون إضافات",tag:"Basic",f:"cairo",k:"basic"},
+ {id:"nightSky",ar:"سماء الليل",tag:"بطاقة",f:"messiri",k:"night",bg:1},
+ {id:"dawn",ar:"شروق الصباح",tag:"بطاقة",f:"messiri",k:"dawn",bg:1},
+ {id:"dusk",ar:"غروب المساء",tag:"بطاقة",f:"messiri",k:"dusk",bg:1},
+ {id:"mihrab",ar:"المحراب",tag:"إسلامي",f:"scheher",k:"mihrab"},
+ {id:"scroll",ar:"المخطوطة",tag:"تراثي",f:"scheher",k:"scroll",bg:1},
+ {id:"ribbon",ar:"الشريط",tag:"عصري",f:"tajawal",k:"ribbon",bg:1},
+ {id:"neonMint",ar:"نيون نعناعي",tag:"إضاءة",f:"notoKufi",k:"outline"},
+ {id:"lowerThird",ar:"شريط سفلي",tag:"بث",f:"tajawal",k:"lower",bg:1},
+ {id:"minimalLine",ar:"خط جانبي",tag:"بسيط",f:"plex",k:"side"},
+ {id:"marble",ar:"رخامي",tag:"فاخر",f:"markazi",k:"marble",bg:1},
+ {id:"emeraldGold",ar:"زمردي وذهبي",tag:"فاخر",f:"amiri",k:"double",bg:1},
+ {id:"calligraphy",ar:"خط يدوي كبير",tag:"خط عربي",f:"ruqaa",k:"big"},
+ {id:"beads",ar:"المسبحة",tag:"إسلامي",f:"notoKufi",k:"beads"},
+ {id:"glassPill",ar:"كبسولة زجاجية",tag:"زجاجي",f:"plex",k:"glass",bg:1},
+ {id:"starPattern",ar:"نقش النجمة",tag:"إسلامي",f:"amiri",k:"pattern",bg:1}
+];
+const ATH_DESIGN=Object.fromEntries(ATH_DESIGNS.map(d=>[d.id,d]));
+
+/** الزخارف حول النص لكل بنية */
+function athOrnaments(k){ switch(k){
+ case "lines": return {pre:`<i class="ao ao-ln"><b></b>${ATH_SV.diamond}<b></b></i>`,post:`<i class="ao ao-ln"><b></b>${ATH_SV.diamond}<b></b></i>`};
+ case "medal": return {l:ATH_SV.medal,r:ATH_SV.medal};
+ case "bar": return {post:'<i class="ao ao-bar"></i>'};
+ case "stars": return {l:ATH_SV.star8,r:ATH_SV.star8};
+ case "rule": return {post:'<i class="ao ao-rule"><b></b><s></s><b></b></i>'};
+ case "leafCard": return {pre:`<i class="ao ao-leaf">${ATH_SV.leaf}</i>`};
+ case "swash": return {post:`<i class="ao ao-sw">${ATH_SV.swash}</i>`};
+ case "square": return {c:true};
+ case "lantern": return {l:ATH_SV.lantern,r:ATH_SV.moon};
+ case "dome": return {bgSvg:ATH_SV.dome};
+ case "night": return {bgSvg:ATH_SV.moon,stars:true};
+ case "dawn": return {bgSvg:ATH_SV.sun,hills:true};
+ case "dusk": return {bgSvg:ATH_SV.sun,hills:true};
+ case "mihrab": return {frame:ATH_SV.mihrab};
+ case "beads": return {post:`<i class="ao ao-beads">${ATH_SV.beads}</i>`};
+ case "side": return {};
+ default: return {} } }
+
+/* ================= الأنماط ================= */
+const ATH_CSS=`
+.wd.athw{display:flex;align-items:center;justify-content:center;pointer-events:none;overflow:visible;contain:layout style}
+.athw .ath-st{position:relative;max-width:100%;max-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.18em;font-size:var(--afs);color:var(--ac,#fff);opacity:var(--aop,1);direction:rtl;text-align:var(--aal,center);will-change:opacity,transform}
+.athw.ath-off .ath-st{display:none}
+.athw .ath-row{display:flex;align-items:center;gap:.45em;max-width:100%}
+.athw .ath-t{font-family:var(--aff);font-weight:var(--afw,700);line-height:1.55;word-spacing:var(--awg,0);letter-spacing:var(--alg,0);-webkit-text-stroke:var(--asw,0) var(--asc,transparent);paint-order:stroke fill;text-shadow:var(--ash,none);white-space:normal;overflow-wrap:anywhere}
+.athw.ath-one .ath-t{white-space:nowrap}
+.athw .ath-sub{font:600 .36em/1.4 'IBM Plex Sans Arabic','Changa',sans-serif;opacity:.72;letter-spacing:0;-webkit-text-stroke:0;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+.athw .ath-cat{font:700 .32em/1 'IBM Plex Sans Arabic',sans-serif;opacity:.8;padding:.3em .7em;border-radius:99px;background:rgba(255,255,255,.1)}
+.athw .ao{display:block;flex:none;color:var(--aoc,currentColor)} .athw .ao svg{display:block;width:100%;height:100%}
+.athw .ao-l,.athw .ao-r{width:.95em;height:.95em}
+.athw.ath-noorn .ao,.athw.ath-noorn .ath-orn{display:none!important}
+/* خلفية مخصصة */
+.athw .ath-st.ab-solid{background:var(--abg);padding:.45em 1em;border-radius:.5em}
+.athw .ath-st.ab-glass{background:var(--abg);padding:.45em 1em;border-radius:.7em;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.14)}
+.athw .ath-st.ab-none{background:none!important;border:0!important;box-shadow:none!important;padding:0!important}
+.athw .ath-st.ab-none::before,.athw .ath-st.ab-none::after,.athw .ath-st.ab-none .ath-bgs{display:none!important}
+/* التحريكات */
+.athw .ath-st.an-in{animation:var(--aanim) var(--ain) cubic-bezier(.22,.8,.3,1) both}
+.athw .ath-st.an-out{animation:athOut var(--aout) ease-in both}
+.athw .ath-st.an-out.ao-right{animation-name:athOutR}.athw .ath-st.an-out.ao-left{animation-name:athOutL}.athw .ath-st.an-out.ao-up{animation-name:athOutU}
+@keyframes athFade{from{opacity:0}to{opacity:var(--aop,1)}}
+@keyframes athRight{from{opacity:0;transform:translateX(-14%)}to{opacity:var(--aop,1);transform:none}}
+@keyframes athLeft{from{opacity:0;transform:translateX(14%)}to{opacity:var(--aop,1);transform:none}}
+@keyframes athUp{from{opacity:0;transform:translateY(40%)}to{opacity:var(--aop,1);transform:none}}
+@keyframes athGlow{0%{opacity:0;filter:brightness(2.2) blur(6px)}60%{opacity:var(--aop,1);filter:brightness(1.25) blur(0)}100%{opacity:var(--aop,1);filter:none}}
+@keyframes athCinema{0%{opacity:0;transform:scale(1.12);letter-spacing:.12em;filter:blur(8px)}100%{opacity:var(--aop,1);transform:none;filter:none}}
+@keyframes athNone{from{opacity:var(--aop,1)}to{opacity:var(--aop,1)}}
+@keyframes athOut{to{opacity:0;filter:blur(3px)}}
+@keyframes athOutR{to{opacity:0;transform:translateX(12%)}}@keyframes athOutL{to{opacity:0;transform:translateX(-12%)}}@keyframes athOutU{to{opacity:0;transform:translateY(-30%)}}
+.athw .ath-t .tc{opacity:0}.athw .ath-t .tc.on{opacity:1;transition:opacity .18s}
+@media (prefers-reduced-motion:reduce){.athw .ath-st.an-in,.athw .ath-st.an-out{animation-duration:.01s!important}}
+/* ========== البنى والتصاميم ========== */
+.athw .ao-ln{display:flex;align-items:center;gap:.25em;width:min(9em,90%);color:var(--aoc,#e9c46a)}.athw .ao-ln b{flex:1;height:1px;background:linear-gradient(90deg,transparent,currentColor,transparent)}.athw .ao-ln svg{width:.32em;height:.32em;flex:none}
+.ad-goldLux .ath-t{background:linear-gradient(180deg,#fff4c2 0%,#f1cf6b 38%,#c8962e 62%,#f6dd8e 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 3px rgba(0,0,0,.55))}
+.ad-goldLux{--aoc:#e8c46a}
+.ad-whiteGlass .ath-t{color:rgba(255,255,255,.86);font-weight:500;text-shadow:0 1px 10px rgba(0,0,0,.45)}
+.ad-classicNaskh .ath-t{color:#fbf3dc;text-shadow:0 2px 6px rgba(0,0,0,.6)}.ad-classicNaskh{--aoc:#d9b45a}
+.athw .ao-bar{width:2.4em;height:.09em;border-radius:9px;background:var(--aoc,#4dd4ff);box-shadow:0 0 .4em var(--aoc,#4dd4ff)}
+.ad-modernKufi .ath-t{color:#fff;text-shadow:0 3px 0 rgba(0,0,0,.35)}.ad-modernKufi{--aoc:#4dd4ff}
+.ad-simpleIslamic .ath-t{color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.6)}.ad-simpleIslamic{--aoc:#7fd8b0}.ad-simpleIslamic .ao-l,.ad-simpleIslamic .ao-r{width:.7em;height:.7em}
+.ad-blackGold .ath-st:not(.ab-solid):not(.ab-glass):not(.ab-none){background:linear-gradient(180deg,rgba(14,12,8,.92),rgba(6,5,3,.92));border:1.5px solid #c9a24a;border-radius:99px;padding:.38em 1.3em;box-shadow:0 0 0 .18em rgba(201,162,74,.18),0 .4em 1.2em rgba(0,0,0,.5)}
+.ad-blackGold .ath-t{color:#f3d68a}
+.athw .ao-rule{display:flex;align-items:center;gap:.3em;width:min(8em,80%)}.athw .ao-rule b{flex:1;height:1px;background:linear-gradient(90deg,transparent,#d9dde3,transparent)}.athw .ao-rule s{width:.22em;height:.22em;border:1px solid #d9dde3;transform:rotate(45deg)}
+.ad-silver .ath-t{background:linear-gradient(180deg,#ffffff 0%,#c9ced6 45%,#8a919c 55%,#eef1f5 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 2px rgba(0,0,0,.6))}
+.ad-calmGreen .ath-st:not(.ab-solid):not(.ab-glass):not(.ab-none){background:linear-gradient(160deg,rgba(18,72,56,.82),rgba(10,44,36,.82));border-radius:.6em;padding:.5em 1.2em;border:1px solid rgba(160,230,200,.22)}
+.ad-calmGreen .ath-t{color:#eafff6}.ad-calmGreen{--aoc:#8fe3bd}.athw .ao-leaf{width:1.2em;height:.6em}
+.ad-softGlow .ath-t{font-size:1.3em;color:#fffdf5;text-shadow:0 0 .25em rgba(255,240,200,.9),0 0 .8em rgba(255,214,140,.55),0 0 1.6em rgba(255,190,100,.35)}
+.ad-thuluth .ath-t{background:linear-gradient(180deg,#fff1c9,#e2b960 60%,#f5dc9a);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 4px rgba(0,0,0,.6));font-size:1.18em;line-height:1.7;text-shadow:0 3px 6px rgba(0,0,0,.6)}.ad-thuluth{--aoc:#d7b46a}.athw .ao-sw{width:min(10em,96%);height:.45em;margin-top:-.25em}
+.ad-naskh .ath-st:not(.ab-solid):not(.ab-glass):not(.ab-none){background:linear-gradient(180deg,#f3e6c4,#e6d3a4);border-radius:.25em;padding:.4em 1.3em;box-shadow:inset 0 0 1.2em rgba(120,80,20,.35),0 .3em .9em rgba(0,0,0,.45)}
+.ad-naskh .ath-t{color:#3a2a12}
+.ad-kufi .ath-st:not(.ab-solid):not(.ab-glass):not(.ab-none){border:2px solid #d8c27a;outline:1px solid rgba(216,194,122,.5);outline-offset:.18em;padding:.45em 1.4em;background:rgba(10,10,14,.55)}
+.ad-kufi .ath-t{color:#fff;font-weight:800}.athw .ath-cr{position:absolute;width:.55em;height:.55em;color:#d8c27a}.athw .ath-cr svg{width:100%;height:100%}
+.athw .cr1{top:-.32em;right:-.32em}.athw .cr2{top:-.32em;left:-.32em;transform:scaleX(-1)}.athw .cr3{bottom:-.32em;right:-.32em;transform:scaleY(-1)}.athw .cr4{bottom:-.32em;left:-.32em;transform:scale(-1)}
+.ad-ramadan .ath-st:not(.ab-solid):not(.ab-glass):not(.ab-none){background:radial-gradient(120% 140% at 50% 0%,rgba(58,40,110,.92),rgba(18,14,44,.94));border-radius:.6em;padding:.45em 1.1em;border:1px solid rgba(240,200,110,.35)}
+.ad-ramadan .ath-t{color:#ffe2a0}.ad-ramadan{--aoc:#f3c766}.ad-ramadan .ao-l{width:.7em;height:1.4em}.ad-ramadan .ao-r{width:.8em;height:.8em}
+.ad-friday .ath-st:not(.ab-solid):not(.ab-glass):not(.ab-none){background:linear-gradient(180deg,rgba(14,92,72,.92),rgba(6,52,42,.95));border-radius:.6em;padding:.55em 1.3em 1em;overflow:hidden}
+.ad-friday .ath-t{color:#fff}.ad-friday .ath-bgs{position:absolute;left:0;right:0;bottom:0;height:45%;color:rgba(0,0,0,.28);pointer-events:none}.ad-friday .ath-bgs svg{width:100%;height:100%}
+.ad-basic .ath-t{color:#fff;font-weight:600}
+.ad-nightSky .ath-st:not(.ab-solid):not(.ab-glass):not(.ab-none),.ad-dawn .ath-st:not(.ab-solid):not(.ab-glass):not(.ab-none),.ad-dusk .ath-st:not(.ab-solid):not(.ab-glass):not(.ab-none){border-radius:.55em;padding:1.5em 1.3em .9em;overflow:hidden;min-width:7em}
+.ad-nightSky .ath-st:not(.ab-none){background:linear-gradient(180deg,#1b1a5a,#2a2b88 60%,#3a3398)}
+.ad-dawn .ath-st:not(.ab-none){background:linear-gradient(180deg,#6d7fd8,#b6a5d8 45%,#f3b98b 78%,#f7c98a)}
+.ad-dusk .ath-st:not(.ab-none){background:linear-gradient(180deg,#5a2a7a,#a8507a 50%,#f08a5a 85%)}
+.athw .ath-bgs{position:absolute;pointer-events:none}
+.ad-nightSky .ath-bgs{top:.25em;left:50%;width:1.1em;height:1.1em;margin-left:-.55em;color:#fff;filter:drop-shadow(0 0 .3em rgba(255,255,255,.8))}
+.ad-dawn .ath-bgs{top:.2em;right:22%;width:1em;height:1em;color:#ffeaa0;filter:drop-shadow(0 0 .35em rgba(255,240,180,.9))}
+.ad-dusk .ath-bgs{top:.18em;left:9%;width:.8em;height:.8em;color:#ffd27a;filter:drop-shadow(0 0 .35em rgba(255,200,120,.9))}
+.athw .ath-stars{position:absolute;inset:0;background-image:radial-gradient(1.2px 1.2px at 12% 22%,#fff,transparent),radial-gradient(1px 1px at 30% 60%,#fff,transparent),radial-gradient(1.4px 1.4px at 78% 30%,#fff,transparent),radial-gradient(1px 1px at 88% 70%,#fff,transparent),radial-gradient(1px 1px at 55% 15%,#fff,transparent),radial-gradient(1.2px 1.2px at 65% 75%,#fff,transparent);opacity:.7;pointer-events:none}
+.athw .ath-hills{position:absolute;left:-5%;right:-5%;bottom:-.2em;height:.9em;background:radial-gradient(60% 100% at 25% 100%,rgba(40,24,40,.55) 70%,transparent 71%),radial-gradient(70% 100% at 80% 100%,rgba(40,24,40,.7) 70%,transparent 71%);pointer-events:none}
+.ad-nightSky .ath-t,.ad-dawn .ath-t,.ad-dusk .ath-t{color:#fff;position:relative;text-shadow:0 2px 6px rgba(0,0,0,.35)}
+.athw .ath-fr{position:absolute;inset:-.55em -.9em -.25em;color:var(--aoc,#d8c27a);pointer-events:none}.athw .ath-fr svg{width:100%;height:100%}
+.ad-mihrab .ath-st{padding:.9em 1.4em .3em}.ad-mihrab .ath-t{color:#fff6e0;text-shadow:0 2px 6px rgba(0,0,0,.6)}.ad-mihrab{--aoc:#d9b866}
+.ad-scroll .ath-st:not(.ab-solid):not(.ab-glass):not(.ab-none){background:linear-gradient(180deg,#efe0b8,#e3cf98);padding:.4em 1.6em;margin:0 .5em;box-shadow:0 .3em .8em rgba(0,0,0,.4)}
+.ad-scroll .ath-st:not(.ab-none)::before,.ad-scroll .ath-st:not(.ab-none)::after{content:"";position:absolute;top:-.18em;bottom:-.18em;width:.5em;border-radius:.25em;background:linear-gradient(90deg,#a47b3a,#e9d29a 50%,#a47b3a)}
+.ad-scroll .ath-st::before{right:-.4em}.ad-scroll .ath-st::after{left:-.4em}.ad-scroll .ath-t{color:#3b2810}
+.ad-ribbon .ath-st:not(.ab-solid):not(.ab-glass):not(.ab-none){background:linear-gradient(180deg,#1c6dd0,#13519e);padding:.3em 1.4em;clip-path:polygon(0 0,100% 0,96% 50%,100% 100%,0 100%,4% 50%)}
+.ad-ribbon .ath-t{color:#fff}
+.ad-neonMint .ath-t{color:transparent;-webkit-text-stroke:max(1px,.028em) #8fffe0;filter:drop-shadow(0 0 .12em #3cffc4) drop-shadow(0 0 .35em rgba(60,255,196,.55))}
+.ad-lowerThird .ath-st:not(.ab-solid):not(.ab-glass):not(.ab-none){flex-direction:row;background:rgba(8,12,20,.86);border-radius:.25em;padding:0 .9em 0 0;overflow:hidden;gap:.6em}
+.ad-lowerThird .ath-t{color:#fff;padding:.25em 0}.athw .ath-lt{align-self:stretch;display:flex;align-items:center;padding:0 .6em;background:linear-gradient(180deg,#e0b44c,#b8862a);color:#1b1205;font:800 .45em 'Tajawal',sans-serif}
+.ad-minimalLine .ath-st{align-items:flex-start;border-right:.08em solid var(--aoc,#fff);padding-right:.55em}.ad-minimalLine .ath-t{color:#fff;font-weight:500;text-shadow:0 1px 8px rgba(0,0,0,.6)}
+.ad-marble .ath-st:not(.ab-solid):not(.ab-glass):not(.ab-none){background:linear-gradient(135deg,#fafafa 0%,#e9e9ec 35%,#f7f7f9 55%,#dcdde2 100%);border-radius:.3em;padding:.4em 1.3em;box-shadow:0 .3em 1em rgba(0,0,0,.4);border:1px solid #c9a96a}
+.ad-marble .ath-t{color:#2b2b31}
+.ad-emeraldGold .ath-st:not(.ab-solid):not(.ab-glass):not(.ab-none){background:linear-gradient(180deg,rgba(8,70,52,.94),rgba(3,40,30,.94));border:2px solid #d4b061;padding:.45em 1.3em;border-radius:.2em;box-shadow:inset 0 0 0 .15em rgba(3,40,30,1),inset 0 0 0 .22em rgba(212,176,97,.6)}
+.ad-emeraldGold .ath-t{color:#f5dd9a}
+.ad-calligraphy .ath-t{color:#fff;font-size:1.25em;line-height:1.45;text-shadow:0 .05em 0 rgba(0,0,0,.5),0 .1em .4em rgba(0,0,0,.55)}
+.athw .ao-beads{width:min(7em,90%);height:.5em;color:var(--aoc,#c79a5b)}.ad-beads .ath-t{color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.6)}
+.ad-glassPill .ath-st:not(.ab-solid):not(.ab-glass):not(.ab-none){background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);border-radius:99px;padding:.32em 1.2em;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+.ad-glassPill .ath-t{color:#fff;font-weight:500}
+.ad-starPattern .ath-st:not(.ab-solid):not(.ab-glass):not(.ab-none){background-color:rgba(12,22,40,.9);background-size:1.6em;border-radius:.5em;padding:.5em 1.3em;border:1px solid rgba(214,180,100,.4)}
+.ad-starPattern .ath-t{color:#f4e4b8}
+/* تنبيه الصلاة */
+.athw.ath-pr .ath-t::before{content:"🕌 ";-webkit-text-fill-color:initial}
+.athw.ath-pr .ath-st{animation-name:athGlow}
+`;
+let athCssIn=false;
+function athEnsureCss(){ if(athCssIn||typeof document==="undefined") return; athCssIn=true; const s=document.createElement("style"); s.id="b6o6-ath"; s.textContent=ATH_CSS; document.head.appendChild(s) }
+
+const ATH_ANIM_KF={fade:"athFade",type:"athFade",right:"athRight",left:"athLeft",up:"athUp",glow:"athGlow",cinema:"athCinema",none:"athNone"};
+const athNum=(v,d)=>{ const n=+v; return isFinite(n)?n:d };
+function athHexA(h,a){ const m=/^#?([0-9a-f]{6})$/i.exec(String(h||"")); if(!m) return h||"transparent"; const n=parseInt(m[1],16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})` }
+
+/* صوت ناعم (بدون ملفات) أو مقطع المستخدم */
+let athActx=null;
+function athChime(vol){ try{ athActx=athActx||new (window.AudioContext||window.webkitAudioContext)(); const t=athActx.currentTime;
+ [[523.25,0],[783.99,.12],[1046.5,.26]].forEach(([f,d])=>{ const o=athActx.createOscillator(), g=athActx.createGain(); o.type="sine"; o.frequency.value=f; g.gain.setValueAtTime(0,t+d); g.gain.linearRampToValueAtTime(.16*vol,t+d+.04); g.gain.exponentialRampToValueAtTime(.0005,t+d+1.6); o.connect(g).connect(athActx.destination); o.start(t+d); o.stop(t+d+1.7) }) }catch(e){} }
+function athClip(url,vol){ try{ if(!/^(https:\/\/|data:audio\/|\/)/.test(String(url||""))) return; const a=new Audio(url); a.volume=Math.max(0,Math.min(1,vol)); a.play().catch(()=>{}) }catch(e){} }
+
+Object.assign(View.prototype,{
+ applyAth(w,W,H){ athEnsureCss(); const c={...ATH_DEFAULTS,...w}, d=ATH_DESIGN[c.athDesign]||ATH_DESIGN.goldLux, e=this.el, ed=this.opts.editor;
+  const fid=c.athFont&&ATH_FONTS[c.athFont]?c.athFont:d.f; athFont(fid);
+  e.className=`wd athw ad-${d.id} ak-${d.k}${c.athOrn===false?" ath-noorn":""}${c.athLines==="one"?" ath-one":""}${ed?(" "+(w.locked?"locked":"")+(w.visible?"":" hid")+(this.opts.sel===w.id?" sel":"")):""}`;
+  if(!ed) e.style.display=w.visible===false?"none":"";
+  const S=e.style, fs=Math.max(8,Math.min(H*.3,W*.058)*athNum(c.athFs,1));
+  this.athFsBase=fs; S.setProperty("--afs",fs+"px"); S.setProperty("--aff",ATH_FONTS[fid].css+",'Amiri','IBM Plex Sans Arabic',serif");
+  c.athColor?S.setProperty("--ac",c.athColor):S.removeProperty("--ac");
+  S.setProperty("--aop",String(Math.max(.1,Math.min(1,athNum(c.athOpacity,1)))));
+  S.setProperty("--aal",c.athAlign||"center");
+  S.setProperty("--awg",athNum(c.athWordGap,0)*.1+"em"); S.setProperty("--alg",athNum(c.athLetterGap,0)*.02+"em");
+  if(athNum(c.athStrokeW,-1)>=0){ S.setProperty("--asw",athNum(c.athStrokeW,0)*.012+"em"); S.setProperty("--asc",c.athStroke||"#000") } else { S.removeProperty("--asw"); S.removeProperty("--asc") }
+  const sh=athNum(c.athShadow,-1), gl=athNum(c.athGlow,-1), shs=[];
+  if(sh>0) shs.push(`0 ${.04*sh}em ${.12*sh}em rgba(0,0,0,${Math.min(.9,.35+sh*.1)})`); if(gl>0) shs.push(`0 0 ${.18*gl}em ${c.athColor||"#fff"}`,`0 0 ${.5*gl}em ${athHexA(c.athColor||"#ffffff",.5)}`);
+  if(sh>=0||gl>=0) S.setProperty("--ash",shs.join(",")||"none"); else S.removeProperty("--ash");
+  S.setProperty("--ain",(athNum(c.athFadeIn,1.2)/Math.max(.25,athNum(c.athSpeed,1)))+"s"); S.setProperty("--aout",(athNum(c.athFadeOut,1.6)/Math.max(.25,athNum(c.athSpeed,1)))+"s");
+  S.setProperty("--aanim",ATH_ANIM_KF[c.athAnim]||"athFade");
+  S.setProperty("--abg",athHexA(c.athBgColor||"#000000",athNum(c.athBgA,.45)));
+  this.athC=c; this.athD=d;
+  const sig=[d.id,c.athBg,c.athShowSrc,c.athShowCat,ed?1:0].join("|");
+  if(sig!==this.athSig||!this.athSt){ this.athSig=sig; this.athBuild(); this.athKey=null }
+  this.refreshAth(null,true) },
+
+ athBuild(){ const d=this.athD, c=this.athC, o=athOrnaments(d.k), ed=this.opts.editor;
+  const bgc=c.athBg&&c.athBg!=="design"?" ab-"+c.athBg:(d.bg?"":"");
+  this.el.innerHTML=`<div class="ath-st${bgc}">${o.stars?'<i class="ath-stars ath-orn"></i>':""}${o.hills?'<i class="ath-hills ath-orn"></i>':""}${o.bgSvg?`<i class="ath-bgs ath-orn">${o.bgSvg}</i>`:""}${o.frame?`<i class="ath-fr ath-orn">${o.frame}</i>`:""}${o.c?[1,2,3,4].map(i=>`<i class="ath-cr cr${i} ath-orn">${ATH_SV.corner}</i>`).join(""):""}
+   ${o.pre||""}<div class="ath-row">${d.k==="lower"?'<span class="ath-lt">ذكر</span>':""}${o.l?`<i class="ao ao-l">${o.l}</i>`:""}<div class="ath-t"></div>${o.r?`<i class="ao ao-r">${o.r}</i>`:""}</div>${o.post||""}<div class="ath-sub" hidden></div></div>${ed?'<div class="rh"></div><div class="lockb">🔒</div>':""}`;
+  const st=this.athSt=this.el.querySelector(".ath-st"); this.athT=this.el.querySelector(".ath-t"); this.athSub=this.el.querySelector(".ath-sub");
+  if(d.k==="pattern"&&!(c.athBg&&c.athBg!=="design")) st.style.backgroundImage=ATH_PAT_URL("#d6b464") },
+
+ /** يُستدعى كل 250ms: أرقام فقط، والـDOM يتغير عند بداية/نهاية ذكر */
+ refreshAth(src,force){ const c=this.athC; if(!c||!this.athSt) return; const now=Date.now()+(View.SKEW||0), ed=this.opts.editor;
+  // معاينة ثابتة (مكتبة التصاميم/المحرر): نص محدد يظهر دائماً
+  let s; if(c.athForce){ s={show:true,item:{id:"force",t:c.athForce,src:c.athForceSrc||"",cat:c.athForceCat||""},k:"force:"+c.athForce,start:0,end:Infinity} }
+  else { s=athState(now,c); if(ed&&!s.show&&!c.athHideInEditor) s={show:true,item:s.item||{t:"سبحان الله وبحمده",src:""},k:"ed",start:0,end:Infinity,ed:true} }
+  const st=this.athSt, outMs=athNum(c.athFadeOut,1.6)/Math.max(.25,athNum(c.athSpeed,1))*1000;
+  if(s.show&&s.item){ if(this.athKey!==s.k){ this.athKey=s.k; this.athShow(s,now,force) } this.athHiding=false; return }
+  // الإخفاء: تحريك الخروج ثم display:none (لا شيء يعمل وهو مخفي)
+  if(this.athKey&&!this.athHiding){ this.athHiding=true; this.athKey=null; clearInterval(this.athTy); st.classList.remove("an-in"); st.classList.add("an-out"); const a=c.athAnim; ["ao-right","ao-left","ao-up"].forEach(x=>st.classList.remove(x)); if(a==="right"||a==="left"||a==="up") st.classList.add("ao-"+a);
+   clearTimeout(this.athHideT); this.athHideT=setTimeout(()=>{ if(this.athHiding){ this.el.classList.add("ath-off"); st.classList.remove("an-out") } },outMs+50) }
+  else if(!this.athKey&&!this.athHiding) this.el.classList.add("ath-off") },
+
+ athShow(s,now,force){ const c=this.athC, st=this.athSt, t=this.athT, it=s.item; clearTimeout(this.athHideT); clearInterval(this.athTy);
+  this.el.classList.remove("ath-off"); this.el.classList.toggle("ath-pr",!!s.prayer);
+  const txt=String(it.t||""); t.style.fontSize="";
+  if(c.athAnim==="type"&&!s.ed&&!c.athForce){ const chars=[...txt]; t.innerHTML=chars.map(ch=>`<span class="tc">${esc(ch)}</span>`).join(""); const sp=t.children; let i=0; const step=Math.max(18,Math.min(90,(athNum(c.athFadeIn,1.2)*1000*1.6/Math.max(.25,athNum(c.athSpeed,1)))/Math.max(1,chars.length)));
+   this.athTy=setInterval(()=>{ if(i>=sp.length){ clearInterval(this.athTy); t.textContent=txt; return } sp[i++].classList.add("on") },step) }
+  else t.textContent=txt;
+  const sub=[]; if(c.athShowCat&&it.cat&&it.cat!=="prayer"){ const CAT={morning:"أذكار الصباح",evening:"أذكار المساء",friday:"يوم الجمعة",ramadan:"رمضان"}; if(CAT[it.cat]) sub.push(CAT[it.cat]) } if(c.athShowSrc&&it.src) sub.push(it.src);
+  this.athSub.hidden=!sub.length; this.athSub.textContent=sub.join(" · ");
+  // ملاءمة الحجم: تصغير الخط إذا النص أطول من المساحة (مرة واحدة لكل ذكر)
+  const box=this.el; const fit=()=>{ let k=1; for(let n=0;n<8;n++){ if(st.scrollHeight<=box.clientHeight*1.02&&st.scrollWidth<=box.clientWidth*1.02) break; k*=.88; st.style.fontSize=(this.athFsBase*k)+"px" } };
+  st.style.fontSize=""; if(box.clientHeight) fit();
+  st.classList.remove("an-out","an-in"); void st.offsetWidth; st.classList.add("an-in");
+  // الصوت: مغلق افتراضياً — لا يعمل في المحرر ولا في المعاينات الصامتة
+  if(!this.opts.editor&&!this.opts.mute&&!c.athForce&&athSoundFor(c,it,now)&&(force!==true||s.test)){ const clip=(c.athSoundClips||{})[it.id]; if(c.athSoundKind==="clip"&&clip) athClip(clip,athNum(c.athSoundVol,.35)); else athChime(athNum(c.athSoundVol,.35)) } }
+});
 
 /* ---- engine/tt13.js ---- */
 // ====== V13 — Fantastic Luxury Typography & Timer Collection: الدفعة الأولى (10 نماذج) ======
@@ -25078,6 +25666,193 @@ const _renderPage30=renderPage; renderPage=function(soft){ if(S.page!=="b6studio
  document.querySelectorAll("[data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===S.page)); if(typeof v27Nav==="function"&&document.getElementById("nav")) v27Nav() };
 document.addEventListener("click",async e=>{ const p=e.target.closest&&e.target.closest("[data-v30pub],[data-v30unpub]"); if(!p) return; e.preventDefault(); const on=p.hasAttribute("data-v30pub"); if(on&&!confirm("إتاحة تحميل B6O6 Studio لكل المشتركين؟ تأكد إنك جربت النسخة على جهازك أولاً.")) return;
  const r=await fetch("/api/studio/release",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({public:on})}); if(r.ok){ V30_REL=null; toast(on?"✅ التحميل متاح الحين لكل المشتركين":"تم إخفاء التحميل"); renderPage() } });
+
+/* ====== B6O6 SMART ATHKAR — صفحة «الأذكار الذكية» داخل «أدوات صانع المحتوى» ======
+   - عنصر واحد من نوع athkar في التخطيط النشط: يظهر على رابط التخطيط الحالي في OBS تلقائياً، وله رابط مستقل ثابت.
+   - كل تعديل يُحفظ في العنصر نفسه ويصل للرابط مباشرة (pushLayout) بدون تغيير الرابط. */
+V71_SVG.moon='<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>';
+if(!PAGES.some(p=>p[0]==="athkar")) PAGES.push(["athkar","الأذكار الذكية","📿"]);
+(function(){ const g=(typeof V71_NAV!=="undefined")&&V71_NAV.find(x=>x[0]==="tools"); if(g&&!g[3].some(i=>i[0]==="athkar")) g[3].push(["athkar","الأذكار الذكية","moon",["athkar"]]) })();
+
+const ATH_TABS=[["design","🎨 التصميم"],["list","📿 الأذكار"],["sched","⏱ الجدولة"],["city","📍 المدينة والتوقيت"],["fri","🕌 الجمعة ورمضان"],["prayer","🕋 مواقيت الصلاة"],["sound","🔊 الصوت"],["style","✏️ التخصيص"]];
+const athW=()=>L().widgets.find(w=>w.type==="athkar");
+const athV=(w,k)=>{ const v=w[k]; return v===undefined?ATH_DEFAULTS[k]:v };
+function athEnsure(){ let w=athW(); if(w) return w; w=addWidget("athkar"); Object.assign(w,{x:.06,y:.74,w:.88,h:.12}); save(); pushLayout(); return w }
+function athSet(k,v,re){ const w=athW(); if(!w) return; w[k]=v; save(); pushLayout(); athPvApply(); if(re) renderPage(true) }
+function athFmtT(ms,tz){ if(!ms) return "—"; const a=athLocal(ms,tz); return String(a.h).padStart(2,"0")+":"+String(a.mi).padStart(2,"0") }
+const ATH_CSSX=`
+.ath-hd a.btn{text-decoration:none}.ath-hd{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.ath-hd .sp{flex:1}
+.ath-sw{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:12px;background:#0f1628;border:1px solid var(--line);cursor:pointer;font-weight:700}.ath-sw i{width:34px;height:20px;border-radius:99px;background:#334155;position:relative;transition:.2s}.ath-sw i:after{content:"";position:absolute;top:3px;right:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:.2s}.ath-sw.on i{background:#22c55e}.ath-sw.on i:after{right:17px}
+.ath-pre{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:12px}.ath-pre button{flex:none;display:flex;align-items:center;gap:6px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:#0b1120;color:var(--tx);cursor:pointer;font:inherit;font-size:13px}.ath-pre button:hover{border-color:#3d7bff}
+.ath-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:14px;align-items:start}@media(max-width:1000px){.ath-grid{grid-template-columns:1fr}}
+.ath-pvw{position:relative;aspect-ratio:16/6;border-radius:14px;overflow:hidden;background:#0d1320 repeating-conic-gradient(#141c2c 0 25%,#0d1320 0 50%) 0 0/22px 22px;border:1px solid var(--line)}
+.ath-st0{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.ath-st0 div{background:#0b1120;border:1px solid var(--line);border-radius:10px;padding:8px 10px}.ath-st0 small{display:block;color:var(--mut);font-size:11px}.ath-st0 b{font-size:14px}
+.ath-tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px}.ath-tabs button{padding:7px 10px;border-radius:10px;border:1px solid var(--line);background:#0b1120;color:var(--mut);cursor:pointer;font:inherit;font-size:13px}.ath-tabs button.on{background:#13203a;color:var(--tx);border-color:#3d7bff}
+.ath-dg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:560px;overflow:auto;padding:2px}
+.ath-dc{position:relative;border-radius:12px;border:1px solid var(--line);background:#0b1120;cursor:pointer;overflow:hidden}.ath-dc.on{border-color:#22c55e;box-shadow:0 0 0 1px #22c55e}
+.ath-dc .pvb{position:relative;height:92px;background:#0d1320 repeating-conic-gradient(#121a29 0 25%,#0d1320 0 50%) 0 0/16px 16px}.ath-dc .nm{display:flex;justify-content:space-between;align-items:center;padding:6px 9px;font-size:12px}.ath-dc .nm span{color:var(--mut);font-size:11px}
+.ath-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}.ath-row label{min-width:120px;color:var(--mut);font-size:13px}.ath-row .inp{width:auto;min-width:120px}
+.ath-cat{border:1px solid var(--line);border-radius:12px;margin-bottom:8px;overflow:hidden}.ath-cat>summary{cursor:pointer;padding:9px 12px;display:flex;align-items:center;gap:8px;background:#0b1120;list-style:none}.ath-cat>summary::-webkit-details-marker{display:none}.ath-cat>summary .sp{flex:1}
+.ath-it{display:flex;gap:10px;padding:8px 12px;border-top:1px solid var(--line);align-items:flex-start}.ath-it p{margin:0;flex:1;font-family:'Amiri','IBM Plex Sans Arabic',serif;font-size:16px;line-height:1.7}.ath-it small{display:block;color:var(--mut);font-size:11px;font-family:inherit}
+.ath-pt{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:10px 0}.ath-pt div{text-align:center;background:#0b1120;border:1px solid var(--line);border-radius:10px;padding:8px 4px}.ath-pt small{display:block;color:var(--mut);font-size:11px}.ath-pt b{font-size:15px}.ath-pt div.nx{border-color:#22c55e}
+.ath-row input[type=color]{width:44px;height:32px;padding:2px;border-radius:8px;border:1px solid var(--line);background:#0b1120;flex:none}.ath-note{font-size:12px;color:var(--mut);line-height:1.8;margin:6px 0 0}
+.ath-sum{margin:10px 0;padding:0 18px;line-height:2}`;
+
+function athDesignCards(w){ const cur=athV(w,"athDesign"); return ATH_DESIGNS.map((d,i)=>`<div class="ath-dc${cur===d.id?" on":""}" data-athd="${d.id}"><div class="pvb" data-athdpv="${d.id}"></div><div class="nm"><b>${i+1}. ${esc(d.ar)}</b><span>${esc(d.tag)}</span></div></div>`).join("") }
+function athTabHTML(w,tab){ const tz=(athLoc(w)||ATH_CITY.riyadh).tz, opt=(o,cur)=>o.map(([v,l])=>`<option value="${v}" ${String(cur)===String(v)?"selected":""}>${esc(l)}</option>`).join(""), chk=(k,l,sub)=>`<label class="ss-tg"><input type="checkbox" data-athk="${k}" ${athV(w,k)?"checked":""}><span><b>${l}</b>${sub?`<br><span class="mut small">${sub}</span>`:""}</span></label>`;
+ const rng=(k,l,min,max,st,fmt)=>`<div class="ath-row"><label>${l}</label><input type="range" min="${min}" max="${max}" step="${st}" value="${athV(w,k)}" data-athr="${k}" style="flex:1"><b data-athrv="${k}" style="min-width:52px;text-align:center">${fmt?fmt(athV(w,k)):athV(w,k)}</b></div>`;
+ if(tab==="design") return `<div class="ath-row"><label>التحريك</label><select class="inp" data-aths="athAnim">${opt(Object.entries(ATH_ANIMS),athV(w,"athAnim"))}</select></div><div class="ath-dg" id="ath-dg">${athDesignCards(w)}</div><p class="ath-note">مرّر الماوس على أي تصميم لتشوف تحريكه. الخلفية شفافة افتراضياً — التصاميم اللي فيها بطاقة تقدر تخليها شفافة من «التخصيص ← الخلفية».</p>`;
+ if(tab==="list"){ const off=new Set(w.athOff||[]), cats=athV(w,"athCats")||{}, all=athAll(w);
+  const groups=Object.keys(ATH_CATS).map(c=>{ const items=all.filter(x=>x.cat===c); if(!items.length&&c!=="custom") return "";
+   return `<details class="ath-cat"${c==="custom"?" open":""}><summary><input type="checkbox" data-athcat="${c}" ${cats[c]!==false?"checked":""}> <b>${ATH_CATS[c].ic} ${ATH_CATS[c].ar}</b><span class="sp"></span><span class="mut small">${items.filter(x=>!off.has(x.id)).length}/${items.length}</span></summary>
+    ${items.map(x=>`<div class="ath-it"><input type="checkbox" data-athoff="${esc(x.id)}" ${off.has(x.id)?"":"checked"}><p>${esc(x.t)}<small>${esc(x.src||"")}${x.note?" · "+esc(x.note):""}</small></p>${x.cat==="custom"?`<button class="btn xs dng" data-athdelc="${esc(x.id)}">حذف</button>`:""}</div>`).join("")}
+    ${c==="custom"?`<div class="ath-it"><input class="inp" id="ath-newc" placeholder="اكتب ذكراً أو عبارة مخصصة…" maxlength="200" style="flex:1"><button class="btn sm pri" data-athaddc>إضافة</button></div>`:""}</details>` }).join("");
+  const sets=w.athSets||[];
+  return `<div class="ath-row"><label>طريقة العرض</label><select class="inp" data-aths="athOrder">${opt([["random","عشوائي"],["seq","بالترتيب"]],athV(w,"athOrder"))}</select>${chk("athNoRepeat","منع تكرار نفس الذكر مباشرة")}</div>
+   ${groups}<p class="ath-note">كل ذكر معه مصدره للمراجعة. ألغِ اختيار أي ذكر ما تبيه يظهر، أو ألغِ القسم كامل من المربع بجانب اسمه. أذكار الصباح والمساء تتحدد من قسميهما.</p>
+   <div class="card" style="margin-top:10px"><h3>💾 مجموعاتي</h3><div class="ath-row"><input class="inp" id="ath-setn" placeholder="اسم المجموعة (مثلاً: أذكار القيمنق)" maxlength="40" style="flex:1"><button class="btn sm" data-athsetsave>حفظ الاختيار الحالي</button></div>
+   ${sets.map((s,i)=>`<div class="ath-row"><b style="flex:1">${esc(s.name)}</b><button class="btn xs pri" data-athsetload="${i}">تطبيق</button><button class="btn xs dng" data-athsetdel="${i}">حذف</button></div>`).join("")||'<p class="mut small">ما عندك مجموعات محفوظة.</p>'}</div>` }
+ if(tab==="sched"){ const ev=+athV(w,"athEvery"), isStd=ATH_EVERY.some(x=>x[0]===ev);
+  return `<div class="ath-row"><label>يظهر الذكر</label><select class="inp" data-athevery>${opt(ATH_EVERY.concat([["custom","مدة مخصصة"]]),isStd?ev:"custom")}</select>${isStd?"":`<input class="inp" type="number" min="10" max="86400" value="${ev}" data-athn="athEvery" style="width:110px"> <span class="mut small">ثانية</span>`}</div>
+   ${rng("athHold","مدة بقاء الذكر",3,60,1,v=>v+" ث")}${rng("athFadeIn","مدة الظهور",.2,4,.1,v=>(+v).toFixed(1)+" ث")}${rng("athFadeOut","مدة الاختفاء",.2,4,.1,v=>(+v).toFixed(1)+" ث")}${rng("athSpeed","سرعة التحريك",.5,2,.1,v=>(+v).toFixed(1)+"×")}
+   ${chk("athTimed","تغيير الأذكار حسب الوقت","أذكار الصباح من الفجر، وأذكار المساء من العصر — حسب مواقيت مدينتك")}
+   <div class="ath-row"><label>بداية أذكار الصباح</label><select class="inp" data-aths="athMorningFrom">${opt([["fajr","من صلاة الفجر"],["sunrise","من الشروق"]],athV(w,"athMorningFrom"))}</select></div>
+   <div class="ath-row"><label>بداية أذكار المساء</label><select class="inp" data-aths="athEveningFrom">${opt([["asr","من صلاة العصر"],["maghrib","من المغرب"]],athV(w,"athEveningFrom"))}</select></div>
+   <p class="ath-note">مثال: «كل 5 دقائق لمدة 10 ثوانٍ» يعني يظهر الذكر 10 ثوانٍ ثم يختفي ويرجع ذكر جديد بعد 5 دقائق. الجدولة محسوبة من الساعة، فكل الروابط تعرض نفس الذكر بنفس اللحظة.</p>` }
+ if(tab==="city"){ const countries=[...new Set(ATH_CITIES.map(c=>c[2]))], cur=ATH_CITY[w.athCity], cc=cur?cur.country:"custom";
+  const loc=athLoc(w), t=athTodayTimes(Date.now(),w);
+  return `<div class="ath-row"><label>الدولة</label><select class="inp" data-athcountry>${opt(countries.map(c=>[c,c]).concat([["custom","موقع مخصص"]]),cc)}</select></div>
+   ${cc!=="custom"?`<div class="ath-row"><label>المدينة</label><select class="inp" data-athcity>${opt(ATH_CITIES.filter(c=>c[2]===cc).map(c=>[c[0],c[1]]),w.athCity)}</select></div>`
+   :`<div class="ath-row"><label>اسم الموقع</label><input class="inp" data-athtxt="athCityName" value="${esc(w.athCityName||"")}" placeholder="مثلاً: بيتي"></div><div class="ath-row"><label>خط العرض / الطول</label><input class="inp" type="number" step="0.0001" data-athn="athLat" value="${athV(w,"athLat")}" style="width:120px"><input class="inp" type="number" step="0.0001" data-athn="athLng" value="${athV(w,"athLng")}" style="width:120px"></div>
+     <div class="ath-row"><label>المنطقة الزمنية</label><input class="inp" dir="ltr" data-athtxt="athTz" value="${esc(athV(w,"athTz"))}" placeholder="Asia/Riyadh"></div>`}
+   <div class="ath-row"><label>طريقة الحساب</label><select class="inp" data-aths="athMethod">${opt([["","تلقائي حسب الدولة"+(loc?" — "+(ATH_METHODS[loc.method]||{}).ar:"")]].concat(Object.entries(ATH_METHODS).map(([k,m])=>[k,m.ar])),athV(w,"athMethod"))}</select></div>
+   <div class="ath-row"><label>حساب العصر</label><select class="inp" data-aths="athAsr">${opt([["std","الجمهور (شافعي، مالكي، حنبلي)"],["hanafi","الحنفي"]],athV(w,"athAsr"))}</select></div>
+   ${loc&&t?`<p class="mut small" style="margin:8px 0 0">الوقت الآن في ${esc(loc.ar)}: <b data-athclock>${athFmtT(Date.now(),loc.tz)}</b> · مواقيت اليوم:</p><div class="ath-pt">${[["fajr","الفجر"],["sunrise","الشروق"],["dhuhr","الظهر"],["asr","العصر"],["maghrib","المغرب"],["isha","العشاء"]].map(([k,l])=>`<div><small>${l}</small><b>${athFmtT(t[k],loc.tz)}</b></div>`).join("")}</div>`:""}
+   <p class="ath-note">تختار مدينتك مرة وحدة — والأذكار تتغير كل يوم حسب توقيتها (والتوقيت الصيفي محسوب تلقائياً).</p>` }
+ if(tab==="fri"){ const loc=athLoc(w)||ATH_CITY.riyadh, h=athHijri(Date.now(),loc.tz), a=athLocal(Date.now(),loc.tz), DAYS=["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+  return `<p class="mut small">اليوم في ${esc(loc.ar)}: <b>${DAYS[a.wd]}</b> · ${h.d}/${h.m}/${h.y} هـ ${h.m===9?"— 🏮 رمضان":""}</p>
+   ${chk("athFriday","تفعيل أذكار يوم الجمعة","الصلاة على النبي ﷺ، التذكير بسورة الكهف، ساعة الإجابة، الاستغفار — تتفعل تلقائياً يوم الجمعة")}
+   ${chk("athFridayEve","تبدأ من مغرب الخميس","ليلة الجمعة تبدأ من غروب شمس الخميس")}
+   ${chk("athRamadan","تذكيرات شهر رمضان تلقائياً","دعاء الإفطار وليلة القدر وتذكير بورد القرآن — تتفعل بدخول رمضان حسب تقويم أم القرى")}
+   <div class="ath-row"><button class="btn sm" data-athpvctx="friday">👁 معاينة ذكر الجمعة</button><button class="btn sm" data-athpvctx="ramadan">👁 معاينة ذكر رمضاني</button></div>` }
+ if(tab==="prayer"){ const loc=athLoc(w)||ATH_CITY.riyadh, t=athTodayTimes(Date.now(),w)||{}, list=athV(w,"athPrayerList")||{}, adj=w.athAdj||{}, now=Date.now(), nx=ATH_PRAYERS.map(p=>p[0]).find(k=>t[k]>now);
+  return `${chk("athPrayer","التذكير بمواقيت الصلاة","يظهر داخل البث: «حان الآن وقت صلاة المغرب» — اختياري")}
+   <div class="ath-pt" style="grid-template-columns:repeat(5,1fr)">${ATH_PRAYERS.map(([k,l])=>`<div class="${k===nx?"nx":""}"><small>${l}</small><b>${athFmtT(t[k],loc.tz)}</b><label class="small" style="display:block;margin-top:4px"><input type="checkbox" data-athpl="${k}" ${list[k]!==false?"checked":""}> تنبيه</label><div class="small mut" style="margin-top:4px">تصحيح <input class="inp" type="number" min="-30" max="30" value="${+adj[k]||0}" data-athadj="${k}" style="width:56px;padding:2px 4px"> د</div></div>`).join("")}</div>
+   <div class="ath-row"><label>تذكير قبل الصلاة</label><select class="inp" data-athsn="athPrayerPre">${opt([[0,"بدون"],[5,"قبلها بـ 5 دقائق"],[10,"قبلها بـ 10 دقائق"]],athV(w,"athPrayerPre"))}</select></div>
+   ${rng("athPrayerHold","مدة ظهور التنبيه",10,300,5,v=>v+" ث")}
+   <div class="ath-row"><button class="btn sm" data-athpvprayer>👁 معاينة التنبيه</button></div>
+   <p class="ath-note">المواقيت محسوبة لمدينة ${esc(loc.ar)} بطريقة «${esc((ATH_METHODS[athV(w,"athMethod")||loc.method]||ATH_METHODS.umm).ar)}». إذا اختلف وقت عن مسجدك بدقيقة أو دقيقتين، صحّحه من خانة «تصحيح».</p>` }
+ if(tab==="sound"){ const ids=new Set(w.athSoundIds||[]), clips=w.athSoundClips||{};
+  return `${chk("athSound","تشغيل صوت عند ظهور الذكر","مغلق افتراضياً حتى ما يتداخل مع صوت البث")}
+   <div class="ath-row"><label>نوع الصوت</label><select class="inp" data-aths="athSoundKind">${opt([["chime","نغمة هادئة قصيرة"],["clip","تسجيلاتي الصوتية"]],athV(w,"athSoundKind"))}</select></div>
+   ${rng("athSoundVol","مستوى الصوت",0,1,.05,v=>Math.round(v*100)+"%")}
+   <div class="ath-row"><label>أوقات تشغيل الصوت</label>من <input class="inp" type="time" data-athtxt="athSoundFrom" value="${esc(athV(w,"athSoundFrom"))}"> إلى <input class="inp" type="time" data-athtxt="athSoundTo" value="${esc(athV(w,"athSoundTo"))}"></div>
+   <details class="ath-cat"><summary><b>🎙 الأذكار اللي يشتغل معها الصوت</b><span class="sp"></span><span class="mut small">${ids.size?ids.size+" مختار":"الكل"}</span></summary>
+   ${athAll(w).filter(x=>!["friday","ramadan"].includes(x.cat)||true).map(x=>`<div class="ath-it"><input type="checkbox" data-athsid="${esc(x.id)}" ${ids.has(x.id)?"checked":""}><p>${esc(x.t)}<small>${clips[x.id]?"🎙 عليه تسجيل":""}</small></p><label class="btn xs">🎙 رفع تسجيل<input type="file" accept="audio/*" data-athclip="${esc(x.id)}" hidden></label>${clips[x.id]?`<button class="btn xs dng" data-athclipdel="${esc(x.id)}">حذف</button>`:""}</div>`).join("")}</details>
+   <p class="ath-note">بدون اختيار = الصوت مع كل الأذكار. المنصة ما تضيف تلاوات أو أصوات قراء غير مرخصة — تقدر ترفع تسجيلاتك الخاصة (حتى 300KB لكل تسجيل، وحتى 8 تسجيلات) أو تستخدم النغمة الهادئة. الصوت يشتغل من رابط البث فقط، ما يشتغل في المعاينة.</p>` }
+ if(tab==="style"){ return `<div class="ath-row"><label>نوع الخط</label><select class="inp" data-aths="athFont">${opt([["","خط التصميم"]].concat(Object.entries(ATH_FONTS).map(([k,f])=>[k,f.ar])),athV(w,"athFont"))}</select></div>
+   ${rng("athFs","حجم الخط",.4,2.5,.05,v=>Math.round(v*100)+"%")}
+   <div class="ath-row"><label>لون الكتابة</label><input type="color" value="${esc(w.athColor||"#ffffff")}" data-athc="athColor"><button class="btn xs" data-athclr="athColor">لون التصميم</button></div>
+   <div class="ath-row"><label>الحدود (Stroke)</label><input type="color" value="${esc(w.athStroke||"#000000")}" data-athc="athStroke"><input type="range" min="-1" max="8" step="1" value="${athV(w,"athStrokeW")}" data-athr="athStrokeW" style="flex:1"><b data-athrv="athStrokeW">${athV(w,"athStrokeW")<0?"تلقائي":athV(w,"athStrokeW")}</b></div>
+   ${rng("athShadow","الظل",-1,6,1,v=>v<0?"تلقائي":v)}${rng("athGlow","الإضاءة",-1,6,1,v=>v<0?"تلقائي":v)}${rng("athOpacity","الشفافية",.1,1,.05,v=>Math.round(v*100)+"%")}
+   ${rng("athWordGap","المسافة بين الكلمات",-2,10,1)}${rng("athLetterGap","المسافة بين الحروف",-2,10,1)}
+   <div class="ath-row"><label>المحاذاة</label><select class="inp" data-aths="athAlign">${opt([["center","وسط"],["right","يمين"],["left","يسار"]],athV(w,"athAlign"))}</select></div>
+   <div class="ath-row"><label>عدد الأسطر</label><select class="inp" data-aths="athLines">${opt([["multi","سطر أو أكثر حسب طول الذكر"],["one","سطر واحد (يصغر الخط تلقائياً)"]],athV(w,"athLines"))}</select></div>
+   <div class="ath-row"><label>الخلفية</label><select class="inp" data-aths="athBg">${opt([["design","حسب التصميم"],["none","شفافة بالكامل"],["solid","لون ثابت"],["glass","زجاجية"]],athV(w,"athBg"))}</select><input type="color" value="${esc(athV(w,"athBgColor"))}" data-athc="athBgColor"></div>
+   ${rng("athBgA","شفافية الخلفية",0,1,.05,v=>Math.round(v*100)+"%")}
+   ${chk("athOrn","إظهار الزخارف")}${chk("athShowCat","إظهار نوع الذكر (أذكار الصباح، يوم الجمعة…)")}${chk("athShowSrc","إظهار مصدر الذكر تحت النص")}
+   <p class="ath-note">مكان وحجم الذكر على الشاشة من زر «📐 المكان والحجم» (الاستوديو) — أو بالماوس داخل بطوط ستوديو.</p>` }
+ return "" }
+
+function athHTML(){ const w=athW(), tab=S.athTab||"design";
+ if(!w) return head("📿 الأذكار الذكية","خلّ بثك عامر بذكر الله — أذكار تتغير تلقائياً حسب الوقت واليوم ومدينتك")+
+  `<div class="card" style="text-align:center;padding:34px"><div style="font-size:46px">📿</div><h3 style="justify-content:center">ابدأ الأذكار الذكية</h3><p class="mut">تظهر الأذكار بهدوء داخل البث ثم تختفي، وتتغير تلقائياً: أذكار الصباح، أذكار المساء، يوم الجمعة، رمضان، ومواقيت الصلاة.</p><button class="btn pri" data-athstart>تشغيل الأذكار الذكية</button><p class="ath-note">تنضاف كطبقة شفافة أسفل تخطيطك الحالي «${esc(L().name)}» — تقدر تحركها وتغير حجمها.</p></div>`;
+ const on=athV(w,"athOn")!==false, cv=CV();
+ return head("📿 الأذكار الذكية","خلّ بثك عامر بذكر الله — رابط واحد يتغير تلقائياً حسب الوقت واليوم وإعداداتك")+
+ `<div class="ath-hd"><span class="ath-sw${on?" on":""}" data-athtoggle><i></i>${on?"الأذكار شغّالة":"الأذكار متوقفة"}</span><span class="sp"></span>
+  <button class="btn" data-athtest>▶ تجربة الذكر</button><button class="btn pri" data-copylink="${w.id}">🔗 نسخ رابط البث</button><a class="btn" href="b6o6studio://add?lid=${encodeURIComponent(L().id)}&wid=${encodeURIComponent(w.id)}" data-athstudio>🖥 إضافة إلى بطوط ستوديو</a><button class="btn" data-edit="${w.id}">📐 المكان والحجم</button></div>
+ <div class="ath-pre">${ATH_PRESETS.map(p=>`<button data-athpreset="${p.id}">${p.ic} ${esc(p.ar)}</button>`).join("")}</div>
+ <div class="ath-grid"><div><div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="mut small">معاينة مباشرة (الخلفية المربعة = شفاف في البث)</span><label class="small"><input type="checkbox" data-athpvhold ${S.athPvHold!==false?"checked":""}> عرض دائم في المعاينة</label></div>
+  <div class="ath-pvw" id="ath-pv"></div><div class="ath-st0" id="ath-stat"></div>
+  <p class="ath-note">🔗 <b>رابط واحد</b>: انسخه مرة وحدة وحطه في OBS أو Streamlabs أو TikTok LIVE Studio (مصدر متصفح) أو بطوط ستوديو — أي تعديل هنا يظهر فوراً بدون تغيير الرابط. والطبقة موجودة كمان داخل رابط تخطيطك «${esc(L().name)}» إذا كان مضاف عندك. المقاس: ${cv.w}×${cv.h}.</p></div></div>
+ <div class="card"><div class="ath-tabs">${ATH_TABS.map(([k,l])=>`<button data-athtab="${k}" class="${tab===k?"on":""}">${l}</button>`).join("")}</div><div id="ath-tab">${athTabHTML(w,tab)}</div></div></div>` }
+
+/* معاينة الصفحة: نسخة من العنصر نفسه + عرض دائم للذكر الحالي/القادم */
+function athPvApply(){ const box=document.getElementById("ath-pv"), w=athW(); if(!box||!w) return; const cv={w:1000,h:Math.round(1000*box.clientHeight/Math.max(1,box.clientWidth))};
+ let force=null; if(S.athPvForce&&Date.now()<S.athPvForce.until) force=S.athPvForce; else S.athPvForce=null;
+ const st=athState(Date.now(),w); const hold=S.athPvHold!==false;
+ const pw={...w,id:"pv_ath",x:.03,y:.08,w:.94,h:.84,locked:true,visible:true,athForce:force?force.t:(hold&&!st.show?(st.item||{}).t:undefined),athForceSrc:force?force.src:undefined,athForceCat:force?force.cat:undefined};
+ if(force&&force.prayer){ pw.athForce=undefined; }
+ if(S.athPvV&&S.athPvV.el.isConnected){ S.athPvV.apply(pw); return }
+ box.innerHTML=""; const stg=document.createElement("div"); stg.className="stage"; stg.style.cssText=`background:none;width:${cv.w}px;height:${cv.h}px;position:absolute;left:0;top:0;transform-origin:0 0;transform:scale(${box.clientWidth/cv.w})`; box.appendChild(stg);
+ const v=new View(pw,cv,{data:SRC,mute:true}); stg.appendChild(v.el); liveViews.add(v); S.athPvV=v }
+function athStat(){ const el=document.getElementById("ath-stat"), w=athW(); if(!el||!w) return; const now=Date.now(), s=athState(now,w), ctx=s.ctx, loc=ctx.loc;
+ const P={morning:"🌅 أذكار الصباح",evening:"🌇 أذكار المساء",day:"🌙 أذكار عامة"}, left=s.show?Math.max(0,Math.ceil((s.end-now)/1000)):s.next?Math.max(0,Math.ceil((s.next-now)/1000)):0, mm=t=>Math.floor(t/60)+":"+String(t%60).padStart(2,"0");
+ const nxp=ctx.times?ATH_PRAYERS.find(([k])=>ctx.times[k]>now):null;
+ el.innerHTML=`<div><small>${esc(loc.ar)} — الآن</small><b>${athFmtT(now,loc.tz)}</b></div><div><small>الفترة الحالية</small><b>${P[ctx.period]}${ctx.friday?" · 🕌 الجمعة":""}${ctx.ramadan?" · 🏮":""}</b></div><div><small>${athV(w,"athOn")===false?"الأذكار متوقفة":s.show?"يختفي بعد":"الذكر التالي بعد"}</small><b>${athV(w,"athOn")===false?"—":mm(left)}</b></div>
+  ${nxp?`<div style="grid-column:span 3"><small>الصلاة القادمة</small><b>${nxp[1]} ${athFmtT(ctx.times[nxp[0]],loc.tz)}</b> <span class="mut small">${w.athPrayer?"· التنبيه مفعّل":"· التنبيه غير مفعّل"}</span></div>`:""}`;
+ // تحديث المعاينة عند تبدّل الذكر
+ const k=s.k+"|"+s.show; if(k!==S.athLastK){ S.athLastK=k; athPvApply() } }
+function athMount(){ if(!document.getElementById("athcss")){ const st=document.createElement("style"); st.id="athcss"; st.textContent=ATH_CSSX; document.head.appendChild(st) }
+ S.athPvV=null; athPvApply(); athStat(); clearInterval(S.athTick); S.athTick=setInterval(()=>{ if(S.page!=="athkar"){ clearInterval(S.athTick); return } athStat(); const c=document.querySelector("[data-athclock]"), w=athW(); if(c&&w) c.textContent=athFmtT(Date.now(),(athLoc(w)||ATH_CITY.riyadh).tz) },1000);
+ athDesignPv() }
+/* معاينات التصاميم: تُركّب فقط وهي ظاهرة (dpvObserve) — ولا تعمل في الخلفية */
+function athDesignPv(){ if(!document.getElementById("ath-dg")) return; const w=athW(); const T=["سبحان الله وبحمده، سبحان الله العظيم","أستغفر الله وأتوب إليه","اللهم صل وسلم على نبينا محمد","لا حول ولا قوة إلا بالله"];
+ dpvObserve("athd","[data-athdpv]",b=>{ const cv={w:600,h:180}; const stg=document.createElement("div"); stg.className="stage"; stg.style.cssText=`background:none;width:${cv.w}px;height:${cv.h}px;position:absolute;left:0;top:0;transform-origin:0 0`; b.innerHTML=""; b.appendChild(stg); dpvFit(b,stg,cv.w,cv.h);
+  const i=ATH_DESIGNS.findIndex(d=>d.id===b.dataset.athdpv); const keep=w?{athAnim:w.athAnim,athOrn:w.athOrn}:{};
+  const pw=newWidget("athkar",{...keep,id:"pv_athd_"+b.dataset.athdpv,athDesign:b.dataset.athdpv,athForce:T[i%T.length],x:.03,y:.06,w:.94,h:.88,locked:true,visible:true});
+  const v=new View(pw,cv,{mute:true}); stg.appendChild(v.el); b.__v=v;
+  b.parentElement.onmouseenter=()=>{ v.athKey=null; v.refreshAth(null,true) } },b=>{ b.innerHTML=""; b.__v=null },{hover:true}) }
+
+const _rpAth=renderPage; renderPage=function(soft){ if(S.page!=="athkar") return _rpAth(soft);
+ views.clear(); liveViews.clear(); const pg=document.getElementById("pg"); pg.innerHTML=athHTML(); athMount();
+ document.querySelectorAll("[data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===S.page)); if(typeof v27Nav==="function"&&document.getElementById("nav")) v27Nav() };
+
+function athPresetModal(id){ const p=ATH_PRESETS.find(x=>x.id===id), w=athW(); if(!p||!w) return; const next={...ATH_DEFAULTS,...w,...JSON.parse(JSON.stringify(p.p))};
+ const m=modal(`<h3>${p.ic} ${esc(p.ar)}</h3><p class="mut">${esc(p.desc)}</p><div class="card"><b>الإعدادات بعد التفعيل:</b><ul class="ath-sum">${athSummary(next).map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>
+  <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn" data-close>رجوع</button><button class="btn pri" data-athpreok="${p.id}">تفعيل الوضع</button></div>`);
+ m.querySelector("[data-athpreok]").onclick=()=>{ Object.assign(w,JSON.parse(JSON.stringify(p.p))); save(); pushLayout(); m.remove(); toast("✅ تم تفعيل "+p.ar); renderPage(true) } }
+
+document.addEventListener("click",e=>{ if(S.page!=="athkar") return; const t=e.target.closest&&e.target.closest("[data-athstart],[data-athtoggle],[data-athtest],[data-athtab],[data-athd],[data-athpreset],[data-athaddc],[data-athdelc],[data-athsetsave],[data-athsetload],[data-athsetdel],[data-athpvctx],[data-athpvprayer],[data-athclr],[data-athclipdel],[data-athstudio]"); if(!t) return; const d=t.dataset, w=athW();
+ if(d.athstart!==undefined){ athEnsure(); toast("📿 تمت إضافة الأذكار الذكية"); return renderPage(true) }
+ if(!w) return;
+ if(d.athtoggle!==undefined) return athSet("athOn",athV(w,"athOn")===false,true);
+ if(d.athtest!==undefined){ w.athTest=Date.now(); save(); pushLayout(); const s=athState(w.athTest,w); S.athPvForce=null; S.athLastK=null; athPvApply(); toast("▶ يظهر الذكر الحين في البث"+(athV(w,"athOn")===false?" (تجربة — الأذكار متوقفة)":"")); return }
+ if(d.athtab){ S.athTab=d.athtab; document.querySelectorAll("[data-athtab]").forEach(b=>b.classList.toggle("on",b.dataset.athtab===d.athtab)); document.getElementById("ath-tab").innerHTML=athTabHTML(w,d.athtab); athDesignPv(); return }
+ if(d.athd){ w.athDesign=d.athd; if(w.athFont&&!e.shiftKey) {} save(); pushLayout(); document.querySelectorAll("[data-athd]").forEach(b=>b.classList.toggle("on",b.dataset.athd===d.athd)); S.athPvV=null; athPvApply(); return }
+ if(d.athpreset) return athPresetModal(d.athpreset);
+ if(d.athaddc!==undefined){ const i=document.getElementById("ath-newc"), v=(i&&i.value||"").trim(); if(!v) return toast("اكتب الذكر أولاً"); w.athCustom=(w.athCustom||[]).concat([{id:"c_"+Date.now().toString(36),t:v.slice(0,200)}]).slice(0,60); const c=Object.assign({},athV(w,"athCats")); c.custom=true; w.athCats=c; save(); pushLayout(); toast("✅ تمت إضافة الذكر"); return renderPage(true) }
+ if(d.athdelc){ w.athCustom=(w.athCustom||[]).filter(x=>x.id!==d.athdelc); save(); pushLayout(); return renderPage(true) }
+ if(d.athsetsave!==undefined){ const n=(document.getElementById("ath-setn").value||"").trim()||("مجموعة "+((w.athSets||[]).length+1)); w.athSets=(w.athSets||[]).concat([{name:n.slice(0,40),cats:{...athV(w,"athCats")},off:[...(w.athOff||[])]}]).slice(0,12); save(); pushLayout(); toast("💾 تم حفظ «"+n+"»"); return renderPage(true) }
+ if(d.athsetload){ const s=(w.athSets||[])[+d.athsetload]; if(!s) return; w.athCats={...s.cats}; w.athOff=[...s.off]; save(); pushLayout(); toast("✅ تم تطبيق «"+s.name+"»"); return renderPage(true) }
+ if(d.athsetdel){ w.athSets=(w.athSets||[]).filter((_,i)=>i!==+d.athsetdel); save(); pushLayout(); return renderPage(true) }
+ if(d.athpvctx){ const it=ATH_DB.filter(x=>x.cat===d.athpvctx); const x=it[Math.floor(Math.random()*it.length)]; S.athPvForce={t:x.t,src:x.src,cat:x.cat,until:Date.now()+8000}; S.athPvV=null; athPvApply(); return }
+ if(d.athpvprayer!==undefined){ S.athPvForce={t:"حان الآن وقت صلاة المغرب",src:"مواقيت الصلاة",cat:"prayer",until:Date.now()+8000}; S.athPvV=null; athPvApply(); const el=document.querySelector("#ath-pv .athw"); if(el) el.classList.add("ath-pr"); return }
+ if(d.athclr) return athSet(d.athclr,"");
+ if(d.athclipdel){ const c={...(w.athSoundClips||{})}; delete c[d.athclipdel]; w.athSoundClips=c; save(); pushLayout(); return renderPage(true) }
+ if(d.athstudio!==undefined){ setTimeout(()=>toast("🖥 إذا انفتح بطوط ستوديو بتنضاف الأذكار كمصدر — وإذا ما انفتح: افتح البرنامج ← مكتبة الإضافات ← «عناصري الحالية» ← الأذكار الذكية"),300) }
+});
+document.addEventListener("change",async e=>{ if(S.page!=="athkar") return; const t=e.target, d=t.dataset, w=athW(); if(!w) return;
+ if(d.athk) return athSet(d.athk,t.checked,["athSound","athPrayer","athTimed"].includes(d.athk));
+ if(d.aths) return athSet(d.aths,t.value,["athBg","athSoundKind","athMethod"].includes(d.aths)||d.aths==="athAnim"&&false);
+ if(d.athsn) return athSet(d.athsn,+t.value);
+ if(d.athn){ const v=+t.value; if(!isFinite(v)) return; return athSet(d.athn,d.athn==="athEvery"?Math.max(10,Math.min(86400,Math.round(v))):v) }
+ if(d.athtxt) return athSet(d.athtxt,t.value.trim().slice(0,60),d.athtxt==="athTz");
+ if(d.athevery!==undefined){ if(t.value==="custom"){ w.athEvery=+w.athEvery===300?120:+w.athEvery; if(ATH_EVERY.some(x=>x[0]===+w.athEvery)) w.athEvery=120; save(); pushLayout(); return renderPage(true) } return athSet("athEvery",+t.value,true) }
+ if(d.athcountry!==undefined){ if(t.value==="custom"){ const L0=athLoc(w)||ATH_CITY.riyadh; Object.assign(w,{athCity:"custom",athLat:L0.lat,athLng:L0.lng,athTz:L0.tz}) } else { const c=ATH_CITIES.find(c=>c[2]===t.value); if(c) Object.assign(w,{athCity:c[0],athLat:c[3],athLng:c[4],athTz:c[5]}) } save(); pushLayout(); return renderPage(true) }
+ if(d.athcity!==undefined){ const c=ATH_CITY[t.value]; if(c) Object.assign(w,{athCity:c.id,athLat:c.lat,athLng:c.lng,athTz:c.tz}); save(); pushLayout(); return renderPage(true) }
+ if(d.athcat){ const c=Object.assign({},athV(w,"athCats")); c[d.athcat]=t.checked; return athSet("athCats",c) }
+ if(d.athoff){ const s=new Set(w.athOff||[]); t.checked?s.delete(d.athoff):s.add(d.athoff); return athSet("athOff",[...s]) }
+ if(d.athpl){ const l=Object.assign({},athV(w,"athPrayerList")); l[d.athpl]=t.checked; return athSet("athPrayerList",l) }
+ if(d.athadj){ const a=Object.assign({},w.athAdj||{}); a[d.athadj]=Math.max(-30,Math.min(30,Math.round(+t.value||0))); return athSet("athAdj",a,true) }
+ if(d.athsid){ const s=new Set(w.athSoundIds||[]); t.checked?s.add(d.athsid):s.delete(d.athsid); return athSet("athSoundIds",[...s]) }
+ if(d.athclip){ const f=t.files&&t.files[0]; if(!f) return; if(f.size>300*1024) return toast("التسجيل أكبر من 300KB — قصّره أو اضغطه"); const clips={...(w.athSoundClips||{})}; if(Object.keys(clips).length>=8&&!clips[d.athclip]) return toast("الحد 8 تسجيلات");
+  const url=await new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(fr.result); fr.readAsDataURL(f) }); if(!/^data:audio\//.test(url)) return toast("الملف لازم يكون صوت"); clips[d.athclip]=url; w.athSoundClips=clips; const s=new Set(w.athSoundIds||[]); s.add(d.athclip); w.athSoundIds=[...s]; w.athSoundKind="clip"; save(); pushLayout(); toast("🎙 تم رفع التسجيل"); return renderPage(true) }
+});
+document.addEventListener("input",e=>{ if(S.page!=="athkar") return; const t=e.target, d=t.dataset, w=athW(); if(!w) return;
+ if(d.athr){ const v=+t.value, lab=document.querySelector(`[data-athrv="${d.athr}"]`); if(lab) lab.textContent=["athStrokeW","athShadow","athGlow"].includes(d.athr)&&v<0?"تلقائي":(["athFs","athOpacity","athBgA","athSoundVol"].includes(d.athr)?Math.round(v*100)+"%":v); w[d.athr]=v; clearTimeout(S.athRT); S.athRT=setTimeout(()=>{ save(); pushLayout() },250); athPvApply() }
+ if(d.athc){ w[d.athc]=t.value; clearTimeout(S.athRT); S.athRT=setTimeout(()=>{ save(); pushLayout() },250); athPvApply() }
+});
 
 </script>
 </body>

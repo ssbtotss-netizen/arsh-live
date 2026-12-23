@@ -55,6 +55,7 @@ function createUI() {
   for (const ev of ["display-metrics-changed", "display-added", "display-removed"]) screen.on(ev, dispNow);
   ui.webContents.on("did-finish-load", dispNow);
   ui.webContents.once("did-finish-load", () => setTimeout(updCheckMark, 2500));
+  ui.webContents.on("did-finish-load", () => { uiReady = true; if (pendingLink) setTimeout(() => { if (pendingLink) { toUI("deeplink", pendingLink); pendingLink = null; } }, 2500); });
   ui.on("closed", () => { ui = null; for (const k of Object.keys(stages)) closeStage(k); for (const k of Object.keys(previews)) closePreview(k); app.quit(); });
 }
 function stageUrl(cv, role, audio) { return `${BASE}/studio/stage.html?canvas=${cv}&role=${role}&audio=${audio ? 1 : 0}&pcmv=2`; }
@@ -431,7 +432,12 @@ app.whenReady().then(async () => {
   createUI(); syncStages();
   if (!SELFTEST) { setTimeout(() => updater("check"), 8000); setInterval(() => updater("check"), 3 * 3600e3); }
 });
-app.on("second-instance", () => { if (ui) { if (ui.isMinimized()) ui.restore(); ui.focus(); } });
+/* روابط b6o6studio:// من المنصة (مثل «إضافة إلى بطوط ستوديو») — تصل للواجهة بعد تحميلها */
+let pendingLink = null, uiReady = false;
+function onLink(u) { u = String(u || ""); if (!/^b6o6studio:\/\//i.test(u) || u.length > 2000) return; pendingLink = u; if (ui && !ui.isDestroyed() && uiReady) { toUI("deeplink", u); pendingLink = null; } }
+onLink((process.argv || []).find((a) => /^b6o6studio:\/\//i.test(String(a))));
+app.on("open-url", (e, u) => { e.preventDefault(); onLink(u); });
+app.on("second-instance", (_e, argv) => { if (ui) { if (ui.isMinimized()) ui.restore(); ui.focus(); } onLink((argv || []).find((a) => /^b6o6studio:\/\//i.test(String(a)))); });
 app.on("before-quit", () => { app.isQuitting = true; stopAll(); globalShortcut.unregisterAll(); ocrStop(); avInput(false); if (deckSrv) deckSrv.stop(); });
 app.on("window-all-closed", () => app.quit());
 if (process.defaultApp) app.setAsDefaultProtocolClient("b6o6studio", process.execPath, [path.resolve(process.argv[1] || ".")]); else app.setAsDefaultProtocolClient("b6o6studio");
