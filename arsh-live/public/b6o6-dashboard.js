@@ -11638,41 +11638,61 @@ function athContext(now,c){ const loc=athLoc(c)||ATH_CITY.riyadh, a=athLocal(now
 /** كل الأذكار المتاحة (المكتبة + المخصصة) */
 function athAll(c){ return ATH_DB.concat((c.athCustom||[]).filter(x=>x&&x.t).map((x,i)=>({id:x.id||("c"+i),cat:"custom",t:String(x.t).slice(0,240),src:x.src||"ذكر مخصص"}))) }
 
-/** قائمة الأذكار لهذه اللحظة حسب الإعدادات والسياق */
-function athPool(c,ctx){ const cats=c.athCats||ATH_DEFAULTS.athCats, off=new Set(c.athOff||[]), all=athAll(c);
+/** قائمتان لهذه اللحظة: a = أولوية الفترة (الصباح/المساء/الجمعة) — b = البقية. نصوص فريدة بدون تكرار */
+function athPools(c,ctx){ const cats=c.athCats||ATH_DEFAULTS.athCats, off=new Set(c.athOff||[]), all=athAll(c);
  const ok=(x)=>!off.has(x.id)&&cats[x.cat]!==false;
  const pick=(cat,ids)=>{ let L=all.filter(x=>x.cat===cat&&ok(x)); if(ids&&ids.length){ const s=new Set(ids); const L2=all.filter(x=>s.has(x.id)&&!off.has(x.id)); if(L2.length) L=L2 } return L };
- const general=all.filter(x=>!["morning","evening","friday","ramadan"].includes(x.cat)&&ok(x));
- let pool=[];
- if(ctx.period==="morning"&&cats.morning!==false){ const m=pick("morning",c.athMorningIds); pool=m.concat(m,general) }       // أذكار الصباح بوزن مضاعف
- else if(ctx.period==="evening"&&cats.evening!==false){ const e=pick("evening",c.athEveningIds); pool=e.concat(e,general) }
- else pool=general.slice();
- if(ctx.friday&&c.athFriday!==false&&cats.friday!==false){ const f=pick("friday"); pool=f.concat(f,pool) }
- if(ctx.ramadan&&c.athRamadan!==false&&cats.ramadan!==false) pool=pool.concat(pick("ramadan"));
- if(!pool.length) pool=all.filter(x=>ok(x)&&!["friday","ramadan","morning","evening"].includes(x.cat));
- if(!pool.length) pool=[ATH_BY_ID.g1];
- // ترتيب ثابت بدون تكرار نفس النص مرتين في القائمة الأساسية (الوزن يأتي من التكرار المتباعد)
- return pool }
+ let A=[], B=all.filter(x=>!["morning","evening","friday","ramadan"].includes(x.cat)&&ok(x));
+ if(ctx.friday&&c.athFriday!==false&&cats.friday!==false) A=A.concat(pick("friday"));
+ if(ctx.period==="morning"&&cats.morning!==false) A=A.concat(pick("morning",c.athMorningIds));
+ else if(ctx.period==="evening"&&cats.evening!==false) A=A.concat(pick("evening",c.athEveningIds));
+ if(ctx.ramadan&&c.athRamadan!==false&&cats.ramadan!==false) B=B.concat(pick("ramadan"));
+ const seen=new Set(), uniq=(L)=>L.filter(x=>{ const k=x.t.replace(/\s+/g," ").trim(); if(seen.has(k)) return false; seen.add(k); return true });
+ A=uniq(A); B=uniq(B);
+ if(!A.length&&!B.length) B=uniq(all.filter(x=>ok(x)&&!["friday","ramadan","morning","evening"].includes(x.cat)));
+ if(!A.length&&!B.length) B=[ATH_BY_ID.g1];
+ return {a:A,b:B} }
+/** قائمة مسطّحة (للعرض في اللوحة والاختبارات) */
+function athPool(c,ctx){ const P=athPools(c,ctx); return P.a.concat(P.b) }
 
 /* ================= الجدولة الحتمية ================= */
 function athHash(n){ n=(n^61)^(n>>>16); n=n+(n<<3); n=n^(n>>>4); n=Math.imul(n,0x27d4eb2d); n=n^(n>>>15); return n>>>0 }
-/** فهرس الذكر لدورة رقم k — عشوائي (ثابت لكل دورة) أو بالترتيب، مع منع تكرار نفس الذكر مباشرة */
-function athIndex(k,n,c){ if(n<=1) return 0; if(c.athOrder==="seq") return ((k%n)+n)%n;
- const r=(x)=>athHash(x*2654435761>>>0)%n; let i=r(k); if(c.athNoRepeat!==false){ const p=r(k-1); if(i===p) i=(i+1+(athHash(k)%(n-1)))%n } return i }
+function athShuf(L,seed,c){ const r=L.slice(); if(c.athOrder==="seq") return r; for(let i=r.length-1;i>0;i--){ const j=athHash((seed*31+i)>>>0)%(i+1); const t=r[i]; r[i]=r[j]; r[j]=t } return r }
+/** دورة رقم b: الأولوية تتناوب مع البقية (أ، ب، أ، ب…) — كل نص مرة واحدة على الأقل لكل دورة */
+function athBlock(P,b,c){ const a=athShuf(P.a,b*2+1,c), o=athShuf(P.b,b*2+2,c); if(!a.length) return o; if(!o.length) return a;
+ const n=Math.max(a.length,o.length), out=[]; for(let i=0;i<n;i++){ out.push(a[i%a.length]); out.push(o[i%o.length]) } return out }
+const ATH_BLK=new Map();
+/** الذكر رقم K (حتمي) — بدون تكرار نفس النص مباشرة حتى عند حدود الدورات */
+function athPickAt(K,P,c){ const key=(x)=>x.t; const get=(b)=>{ const id=b+"|"+c.athOrder+"|"+P.a.map(key).join("¦")+"‖"+P.b.map(key).join("¦"); let v=ATH_BLK.get(id); if(!v){ v=athBlock(P,b,c); if(ATH_BLK.size>64) ATH_BLK.clear(); ATH_BLK.set(id,v) } return v };
+ const L0=get(0).length||1, b=Math.floor(K/L0), i=((K%L0)+L0)%L0, blk=get(b).slice();
+ if(c.athNoRepeat!==false&&blk.length>1){ const prevBlk=get(b-1), last=prevBlk[prevBlk.length-1]; if(last&&blk[0].t===last.t){ const j=blk.findIndex((x,k)=>k>0&&x.t!==last.t&&(k+1>=blk.length||blk[k+1].t!==blk[0].t)&&blk[k-1].t!==blk[0].t); if(j>0){ const t=blk[0]; blk[0]=blk[j]; blk[j]=t } } }
+ return blk[i] }
+/** للتوافق: فهرس بسيط (لمعاينات اللوحة) */
+function athIndex(k,n,c){ if(n<=1) return 0; if(c.athOrder==="seq") return ((k%n)+n)%n; return athHash(k*2654435761>>>0)%n }
+/** ذكر الدورة — مع مقارنة بما ظهر فعلاً في الدورة السابقة (حتى عند تغيّر الفترة أو منتصف الليل) — مخزّن لكل دورة */
+const ATH_CYC=new Map();
+function athCycleItem(start,every,c,ctx,P,k){ const sig=start+"|"+every+"|"+JSON.stringify([c.athOrder,c.athNoRepeat,c.athOff,c.athCats,c.athCustom,c.athCity,c.athTz,c.athFriday,c.athFridayEve,c.athRamadan,c.athTimed,c.athMorningFrom,c.athEveningFrom,c.athMethod,c.athAdj]);
+ const hit=ATH_CYC.get(sig); if(hit) return hit; const K=k+(ctx.local.y*400+ctx.local.mo*32+ctx.local.d)*2000; let item=athPickAt(K,P,c);
+ if(c.athNoRepeat!==false){ const pc=athContext(start-every/2,c), pd=athLocalToMs(pc.local.y,pc.local.mo,pc.local.d,0,pc.loc.tz), pk=Math.floor((start-every/2-pd)/every);
+  const prev=athPickAt(pk+(pc.local.y*400+pc.local.mo*32+pc.local.d)*2000,athPools(c,pc),c);
+  for(let n=1;n<12&&prev&&item.t===prev.t;n++) item=athPickAt(K+n*7919,P,c) }
+ if(ATH_CYC.size>400) ATH_CYC.clear(); ATH_CYC.set(sig,item); return item }
 /**
  * حالة العرض الآن: {show, item, k, start, end, prayer, ctx}
  * - كل athEvery ثانية يظهر ذكر لمدة athHold ثانية (يبدأ العدّ من منتصف الليل المحلي — ثابت لكل الروابط)
  * - athTest: تجربة فورية من لوحة التحكم
  */
-function athState(now,c){ const ctx=athContext(now,c);
+const ATH_ST=new WeakMap();
+function athState(now,c){ const sec=Math.floor(now/1000), m=ATH_ST.get(c); if(m&&m.sec===sec&&m.test===c.athTest) return m.v; const v=athStateRaw(now,c); ATH_ST.set(c,{sec,test:c.athTest,v}); return v }
+function athStateRaw(now,c){ const ctx=athContext(now,c);
  if(c.athOn===false&&!(c.athTest&&now-c.athTest<(+c.athHold||10)*1000+3000)) return {show:false,ctx};
  if(ctx.prayer){ const p=ctx.prayer, txt=p.kind==="now"?`حان الآن وقت صلاة ${ATH_PRAYER_AR[p.id]}`:`بقي ${p.mins} ${p.mins>10?"دقيقة":"دقائق"} على صلاة ${ATH_PRAYER_AR[p.id]}`;
   return {show:true,prayer:p,item:{id:"pr_"+p.kind+"_"+p.id,cat:"prayer",t:txt,src:"مواقيت الصلاة"},k:"pr"+p.at+p.kind,start:p.kind==="now"?p.at:p.at-(+c.athPrayerPre||0)*60e3,end:(p.kind==="now"?p.at:p.at-(+c.athPrayerPre||0)*60e3)+(+c.athPrayerHold||60)*1000,ctx} }
  const every=Math.max(10,+c.athEvery||300)*1000, hold=Math.min(every-1000,Math.max(3,+c.athHold||10)*1000);
- const pool=athPool(c,ctx);
- if(c.athTest&&now>=c.athTest&&now<c.athTest+hold){ const k=Math.floor(c.athTest/1000); const item=pool[athIndex(k,pool.length,c)]; return {show:true,item,k:"t"+k,start:c.athTest,end:c.athTest+hold,ctx,test:true} }
+ const P=athPools(c,ctx);
+ if(c.athTest&&now>=c.athTest&&now<c.athTest+hold){ const k=Math.floor(c.athTest/1000); const item=athPickAt(k,P,c); return {show:true,item,k:"t"+k,start:c.athTest,end:c.athTest+hold,ctx,test:true} }
  const dayStart=athLocalToMs(ctx.local.y,ctx.local.mo,ctx.local.d,0,ctx.loc.tz), k=Math.floor((now-dayStart)/every), start=dayStart+k*every;
- const item=pool[athIndex(k+ctx.local.d*997,pool.length,c)];
+ const item=athCycleItem(start,every,c,ctx,P,k);
  return {show:now<start+hold,item,k:ctx.local.d+":"+k,start,end:start+hold,next:start+every,ctx} }
 
 /* ================= الأوضاع الجاهزة ================= */
@@ -11806,7 +11826,7 @@ const ATH_CSS=`
 .athw .ath-st{position:relative;max-width:100%;max-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.18em;font-size:var(--afs);color:var(--ac,#fff);opacity:var(--aop,1);direction:rtl;text-align:var(--aal,center);will-change:opacity,transform}
 .athw.ath-off .ath-st{display:none}
 .athw .ath-row{display:flex;align-items:center;gap:.45em;max-width:100%}
-.athw .ath-t{font-family:var(--aff);font-weight:var(--afw,700);line-height:1.55;word-spacing:var(--awg,0);letter-spacing:var(--alg,0);-webkit-text-stroke:var(--asw,0) var(--asc,transparent);paint-order:stroke fill;text-shadow:var(--ash,none);white-space:normal;overflow-wrap:anywhere}
+.athw .ath-t{min-width:0;flex:0 1 auto;font-family:var(--aff);font-weight:var(--afw,700);line-height:1.55;word-spacing:var(--awg,0);letter-spacing:var(--alg,0);-webkit-text-stroke:var(--asw,0) var(--asc,transparent);paint-order:stroke fill;text-shadow:var(--ash,none);white-space:normal;overflow-wrap:anywhere}
 .athw.ath-one .ath-t{white-space:nowrap}
 .athw .ath-sub{font:600 .36em/1.4 'IBM Plex Sans Arabic','Changa',sans-serif;opacity:.72;letter-spacing:0;-webkit-text-stroke:0;text-shadow:0 1px 4px rgba(0,0,0,.6)}
 .athw .ath-cat{font:700 .32em/1 'IBM Plex Sans Arabic',sans-serif;opacity:.8;padding:.3em .7em;border-radius:99px;background:rgba(255,255,255,.1)}
@@ -11869,7 +11889,7 @@ const ATH_CSS=`
 .ad-dawn .ath-bgs{top:.2em;right:22%;width:1em;height:1em;color:#ffeaa0;filter:drop-shadow(0 0 .35em rgba(255,240,180,.9))}
 .ad-dusk .ath-bgs{top:.18em;left:9%;width:.8em;height:.8em;color:#ffd27a;filter:drop-shadow(0 0 .35em rgba(255,200,120,.9))}
 .athw .ath-stars{position:absolute;inset:0;background-image:radial-gradient(1.2px 1.2px at 12% 22%,#fff,transparent),radial-gradient(1px 1px at 30% 60%,#fff,transparent),radial-gradient(1.4px 1.4px at 78% 30%,#fff,transparent),radial-gradient(1px 1px at 88% 70%,#fff,transparent),radial-gradient(1px 1px at 55% 15%,#fff,transparent),radial-gradient(1.2px 1.2px at 65% 75%,#fff,transparent);opacity:.7;pointer-events:none}
-.athw .ath-hills{position:absolute;left:-5%;right:-5%;bottom:-.2em;height:.9em;background:radial-gradient(60% 100% at 25% 100%,rgba(40,24,40,.55) 70%,transparent 71%),radial-gradient(70% 100% at 80% 100%,rgba(40,24,40,.7) 70%,transparent 71%);pointer-events:none}
+.athw .ath-hills{position:absolute;left:0;right:0;bottom:-.2em;height:.9em;background:radial-gradient(60% 100% at 25% 100%,rgba(40,24,40,.55) 70%,transparent 71%),radial-gradient(70% 100% at 80% 100%,rgba(40,24,40,.7) 70%,transparent 71%);pointer-events:none}
 .ad-nightSky .ath-t,.ad-dawn .ath-t,.ad-dusk .ath-t{color:#fff;position:relative;text-shadow:0 2px 6px rgba(0,0,0,.35)}
 .athw .ath-fr{position:absolute;inset:-.55em -.9em -.25em;color:var(--aoc,#d8c27a);pointer-events:none}.athw .ath-fr svg{width:100%;height:100%}
 .ad-mihrab .ath-st{padding:.9em 1.4em .3em}.ad-mihrab .ath-t{color:#fff6e0;text-shadow:0 2px 6px rgba(0,0,0,.6)}.ad-mihrab{--aoc:#d9b866}
@@ -11960,7 +11980,7 @@ Object.assign(View.prototype,{
   const sub=[]; if(c.athShowCat&&it.cat&&it.cat!=="prayer"){ const CAT={morning:"أذكار الصباح",evening:"أذكار المساء",friday:"يوم الجمعة",ramadan:"رمضان"}; if(CAT[it.cat]) sub.push(CAT[it.cat]) } if(c.athShowSrc&&it.src) sub.push(it.src);
   this.athSub.hidden=!sub.length; this.athSub.textContent=sub.join(" · ");
   // ملاءمة الحجم: تصغير الخط إذا النص أطول من المساحة (مرة واحدة لكل ذكر)
-  const box=this.el; const fit=()=>{ let k=1; for(let n=0;n<8;n++){ if(st.scrollHeight<=box.clientHeight*1.02&&st.scrollWidth<=box.clientWidth*1.02) break; k*=.88; st.style.fontSize=(this.athFsBase*k)+"px" } };
+  const box=this.el, one=c.athLines==="one"; const fit=()=>{ let k=1; for(let n=0;n<14;n++){ const tooTall=Math.max(st.scrollHeight,st.offsetHeight)>box.clientHeight*1.04, tooWide=one?t.scrollWidth>t.clientWidth+2:st.offsetWidth>box.clientWidth*1.04; if(!tooTall&&!tooWide) break; k*=.9; st.style.fontSize=(this.athFsBase*k)+"px" } };
   st.style.fontSize=""; if(box.clientHeight) fit();
   st.classList.remove("an-out","an-in"); void st.offsetWidth; st.classList.add("an-in");
   // الصوت: مغلق افتراضياً — لا يعمل في المحرر ولا في المعاينات الصامتة

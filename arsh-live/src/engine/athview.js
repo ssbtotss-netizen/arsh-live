@@ -106,7 +106,7 @@ const ATH_CSS=`
 .athw .ath-st{position:relative;max-width:100%;max-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.18em;font-size:var(--afs);color:var(--ac,#fff);opacity:var(--aop,1);direction:rtl;text-align:var(--aal,center);will-change:opacity,transform}
 .athw.ath-off .ath-st{display:none}
 .athw .ath-row{display:flex;align-items:center;gap:.45em;max-width:100%}
-.athw .ath-t{font-family:var(--aff);font-weight:var(--afw,700);line-height:1.55;word-spacing:var(--awg,0);letter-spacing:var(--alg,0);-webkit-text-stroke:var(--asw,0) var(--asc,transparent);paint-order:stroke fill;text-shadow:var(--ash,none);white-space:normal;overflow-wrap:anywhere}
+.athw .ath-t{min-width:0;flex:0 1 auto;font-family:var(--aff);font-weight:var(--afw,700);line-height:1.55;word-spacing:var(--awg,0);letter-spacing:var(--alg,0);-webkit-text-stroke:var(--asw,0) var(--asc,transparent);paint-order:stroke fill;text-shadow:var(--ash,none);white-space:normal;overflow-wrap:anywhere}
 .athw.ath-one .ath-t{white-space:nowrap}
 .athw .ath-sub{font:600 .36em/1.4 'IBM Plex Sans Arabic','Changa',sans-serif;opacity:.72;letter-spacing:0;-webkit-text-stroke:0;text-shadow:0 1px 4px rgba(0,0,0,.6)}
 .athw .ath-cat{font:700 .32em/1 'IBM Plex Sans Arabic',sans-serif;opacity:.8;padding:.3em .7em;border-radius:99px;background:rgba(255,255,255,.1)}
@@ -169,7 +169,7 @@ const ATH_CSS=`
 .ad-dawn .ath-bgs{top:.2em;right:22%;width:1em;height:1em;color:#ffeaa0;filter:drop-shadow(0 0 .35em rgba(255,240,180,.9))}
 .ad-dusk .ath-bgs{top:.18em;left:9%;width:.8em;height:.8em;color:#ffd27a;filter:drop-shadow(0 0 .35em rgba(255,200,120,.9))}
 .athw .ath-stars{position:absolute;inset:0;background-image:radial-gradient(1.2px 1.2px at 12% 22%,#fff,transparent),radial-gradient(1px 1px at 30% 60%,#fff,transparent),radial-gradient(1.4px 1.4px at 78% 30%,#fff,transparent),radial-gradient(1px 1px at 88% 70%,#fff,transparent),radial-gradient(1px 1px at 55% 15%,#fff,transparent),radial-gradient(1.2px 1.2px at 65% 75%,#fff,transparent);opacity:.7;pointer-events:none}
-.athw .ath-hills{position:absolute;left:-5%;right:-5%;bottom:-.2em;height:.9em;background:radial-gradient(60% 100% at 25% 100%,rgba(40,24,40,.55) 70%,transparent 71%),radial-gradient(70% 100% at 80% 100%,rgba(40,24,40,.7) 70%,transparent 71%);pointer-events:none}
+.athw .ath-hills{position:absolute;left:0;right:0;bottom:-.2em;height:.9em;background:radial-gradient(60% 100% at 25% 100%,rgba(40,24,40,.55) 70%,transparent 71%),radial-gradient(70% 100% at 80% 100%,rgba(40,24,40,.7) 70%,transparent 71%);pointer-events:none}
 .ad-nightSky .ath-t,.ad-dawn .ath-t,.ad-dusk .ath-t{color:#fff;position:relative;text-shadow:0 2px 6px rgba(0,0,0,.35)}
 .athw .ath-fr{position:absolute;inset:-.55em -.9em -.25em;color:var(--aoc,#d8c27a);pointer-events:none}.athw .ath-fr svg{width:100%;height:100%}
 .ad-mihrab .ath-st{padding:.9em 1.4em .3em}.ad-mihrab .ath-t{color:#fff6e0;text-shadow:0 2px 6px rgba(0,0,0,.6)}.ad-mihrab{--aoc:#d9b866}
@@ -260,7 +260,7 @@ Object.assign(View.prototype,{
   const sub=[]; if(c.athShowCat&&it.cat&&it.cat!=="prayer"){ const CAT={morning:"أذكار الصباح",evening:"أذكار المساء",friday:"يوم الجمعة",ramadan:"رمضان"}; if(CAT[it.cat]) sub.push(CAT[it.cat]) } if(c.athShowSrc&&it.src) sub.push(it.src);
   this.athSub.hidden=!sub.length; this.athSub.textContent=sub.join(" · ");
   // ملاءمة الحجم: تصغير الخط إذا النص أطول من المساحة (مرة واحدة لكل ذكر)
-  const box=this.el; const fit=()=>{ let k=1; for(let n=0;n<8;n++){ if(st.scrollHeight<=box.clientHeight*1.02&&st.scrollWidth<=box.clientWidth*1.02) break; k*=.88; st.style.fontSize=(this.athFsBase*k)+"px" } };
+  const box=this.el, one=c.athLines==="one"; const fit=()=>{ let k=1; for(let n=0;n<14;n++){ const tooTall=Math.max(st.scrollHeight,st.offsetHeight)>box.clientHeight*1.04, tooWide=one?t.scrollWidth>t.clientWidth+2:st.offsetWidth>box.clientWidth*1.04; if(!tooTall&&!tooWide) break; k*=.9; st.style.fontSize=(this.athFsBase*k)+"px" } };
   st.style.fontSize=""; if(box.clientHeight) fit();
   st.classList.remove("an-out","an-in"); void st.offsetWidth; st.classList.add("an-in");
   // الصوت: مغلق افتراضياً — لا يعمل في المحرر ولا في المعاينات الصامتة
