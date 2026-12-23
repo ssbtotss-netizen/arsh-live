@@ -11992,12 +11992,21 @@ Object.assign(View.prototype,{
   if(!this.opts.editor&&!this.opts.mute&&!c.athForce&&athSoundFor(c,it,now)&&(force!==true||s.test)){ const clip=(c.athSoundClips||{})[it.id]; if(c.athSoundKind==="clip"&&clip) athClip(clip,athNum(c.athSoundVol,.35)); else athChime(athNum(c.athSoundVol,.35)) } }
 });
 
+/* ---- engine/livebardefs.js ---- */
+// قيم بار لايف الافتراضية — ملف بدون استيرادات (يمنع الاستيراد الدائري: defs → livebar → view → defs)
+const LB_DEFAULTS={lbDesign:"midnight",lbSecs:[{kinds:["follow","like","comment"],dur:10,anim:"slide"},{kinds:["donation","topDonor","totalMoney"],dur:10,anim:"gold"},{kinds:["gift","topGifter","totalCoins"],dur:10,anim:"slide"}],
+ lbFont:"plex",lbFs:1,lbFw:700,lbIconS:1,lbAvS:1,lbAvShape:"",lbGap:1,
+ lbBg:"",lbBgA:-1,lbTitleC:"",lbNameC:"",lbAmtC:"",lbIconC:"",lbAccent:"",lbBorderC:"",lbGlowC:"",
+ lbShowTitle:true,lbShowAv:true,lbShowIcon:true,lbShowName:true,lbShowAmt:true,lbShowCur:true,lbShowDiv:true,lbShowBg:true,lbShowFrame:true,lbFx:true,lbShadow:true,
+ lbAnimOn:true,lbAnimMs:650,lbBigOn:true,lbBigMoney:20,lbBigCoins:1000,lbBigSec:8,lbBigC:"#f5c542",lbCreator:"",lbSponsor:"",lbSponsorLogo:"",lbTest:null};
+
 /* ---- engine/livebar.js ---- */
 // ====== بار لايف — B6O6 LIVE BAR (شريط واحد يجمع تفاعلات البث) ======
 // - يستخدم نفس مصادر بيانات المنصة (آخر الأحداث، القوائم، الدونيشن، السابثون، مدة البث) — لا احتساب مكرر.
 // - الدونيشن المالي منفصل عن كوينز تيك توك وعن بقية التفاعلات.
 // - كل قسم يتحدث وحده عند تغيّر محتواه فقط (بدون إعادة رسم الشريط)، والتبديل التلقائي لكل قسم مستقل.
 // - التجارب (lbTest) تُعرض مؤقتاً ولا تلمس الإحصائيات أو السابثون أو بيانات البث.
+
 
 
 
@@ -12099,11 +12108,7 @@ const LB_FONTS={plex:["IBM Plex Sans Arabic","IBM Plex — هادئ"],changa:["C
 const LB_GF={cairo:"Cairo:wght@400;600;800",tajawal:"Tajawal:wght@400;500;700;800",kufi:"Noto+Kufi+Arabic:wght@400;600;800"};
 const lbFontDone=new Set(); function lbLoadFont(k){ if(!LB_GF[k]||lbFontDone.has(k)||typeof document==="undefined") return; lbFontDone.add(k); const l=document.createElement("link"); l.rel="stylesheet"; l.href="https://fonts.googleapis.com/css2?family="+LB_GF[k]+"&display=swap"; document.head.appendChild(l) }
 
-const LB_DEFAULTS={lbDesign:"midnight",lbSecs:[{kinds:["follow","like","comment"],dur:10,anim:"slide"},{kinds:["donation","topDonor","totalMoney"],dur:10,anim:"gold"},{kinds:["gift","topGifter","totalCoins"],dur:10,anim:"slide"}],
- lbFont:"plex",lbFs:1,lbFw:700,lbIconS:1,lbAvS:1,lbAvShape:"",lbGap:1,
- lbBg:"",lbBgA:-1,lbTitleC:"",lbNameC:"",lbAmtC:"",lbIconC:"",lbAccent:"",lbBorderC:"",lbGlowC:"",
- lbShowTitle:true,lbShowAv:true,lbShowIcon:true,lbShowName:true,lbShowAmt:true,lbShowCur:true,lbShowDiv:true,lbShowBg:true,lbShowFrame:true,lbFx:true,lbShadow:true,
- lbAnimOn:true,lbAnimMs:650,lbBigOn:true,lbBigMoney:20,lbBigCoins:1000,lbBigSec:8,lbBigC:"#f5c542",lbCreator:"",lbSponsor:"",lbSponsorLogo:"",lbTest:null};
+
 
 /* ================= الأنماط ================= */
 const LB_CSS=`

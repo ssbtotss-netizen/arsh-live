@@ -1,7 +1,7 @@
 // ====== تعريفات مشتركة: المقاسات، أنواع العناصر، التصاميم، أدوات ======
 // \u2066…\u2069 يعزل الأرقام من اتجاه RTL حتى لا تنقلب (1080×1920 كانت تظهر 1920×1080)
 import { ATH_DEFAULTS } from "./athkar.js";
-import { LB_DEFAULTS } from "./livebar.js";
+import { LB_DEFAULTS } from "./livebardefs.js";
 /** المقاسات المقبولة في الخادم (الجاهزة + custom:WxH) */
 export const canvasValid=c=>/^(vertical|horizontal|square|hd|hdv|custom:\d{3,4}x\d{3,4})$/.test(String(c||""));
 export const CANVASES={vertical:{w:1080,h:1920,label:"عمودي \u20661080×1920\u2069"},horizontal:{w:1920,h:1080,label:"أفقي \u20661920×1080\u2069"},square:{w:1080,h:1080,label:"مربع \u20661080×1080\u2069"},hd:{w:1280,h:720,label:"أفقي \u20661280×720\u2069"},hdv:{w:720,h:1280,label:"عمودي \u2066720×1280\u2069"}};

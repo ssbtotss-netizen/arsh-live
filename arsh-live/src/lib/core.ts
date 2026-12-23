@@ -18,6 +18,7 @@ export * from "../engine/rb50.js";
 export * from "../engine/rotator.js";
 export * from "../engine/athkar.js";
 export * from "../engine/athview.js";
+export * from "../engine/livebardefs.js";
 export * from "../engine/livebar.js";
 export * from "../engine/udefont.js";
 export * from "../engine/svefx.js";
