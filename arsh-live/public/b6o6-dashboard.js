@@ -24378,8 +24378,8 @@ document.addEventListener("input",e=>{ if(S.page!=="athkar") return; const t=e.t
 /* ====== B6O6 V36 — محرر التصاميم الموحد (UNIVERSAL DESIGN EDITOR) — مرحلة الاعتماد الأولى ======
    اختر التصميم ← خصصه ← عاينه ← احفظه ← أضفه للبث — نفس الطريقة في كل الأدوات.
    - التعديل على مسودة منفصلة عن البث: لا يتغير الرابط إلا عند «حفظ» (أو «تحديث البث مباشرة» إذا فعّله المستخدم).
-   - مخفي خلف ?v36=1 حتى الاعتماد — لا يغيّر شيئاً للمستخدمين الحاليين. */
-const V36_ON=(()=>{ try{ const q=new URLSearchParams(location.search).get("v36"); if(q==="1") localStorage.setItem("b6s_v36","1"); if(q==="0") localStorage.removeItem("b6s_v36"); return localStorage.getItem("b6s_v36")==="1" }catch(e){ return false } })();
+   - منشور للجميع (الإخفاء بـ ?v36=0). */
+const V36_ON=(()=>{ try{ const q=new URLSearchParams(location.search).get("v36"); if(q==="0") localStorage.setItem("b6s_v36","0"); if(q==="1") localStorage.removeItem("b6s_v36"); return localStorage.getItem("b6s_v36")!=="0" }catch(e){ return true } })();
 V71_SVG.bar='<rect x="2" y="9" width="20" height="6" rx="2"/><path d="M8 9v6M16 9v6"/>';
 [["v36likes","تصاميم أعلى المكبسين","🏆"],["v36bar","بار لايف","▭"],["v36timer","تصاميم مؤقت السابثون","⏳"]].forEach(p=>{ if(!PAGES.some(x=>x[0]===p[0])) PAGES.push(p) });
 if(V36_ON&&typeof V71_NAV!=="undefined"){ const G=id=>V71_NAV.find(g=>g[0]===id);
