@@ -38,16 +38,18 @@ const url = 'file://' + path.resolve(__dirname, '../demo/index.html?v271=0');
   ok(JSON.stringify(after.slice(1)) === JSON.stringify(before.slice(1)), 'other widgets untouched after drag');
 
   // preset + resize via props
-  await page.click('.posgrid [data-pos="tr"]');
+  const SVE = !!(await page.$('#sve'));
+  if (SVE) { await page.click('[data-svetab="size"]'); await page.click('[data-svepos="tr"]'); } else await page.click('.posgrid [data-pos="tr"]');
   const a2 = await pos();
   ok(a2[0].y < 0.05 && a2[0].x > 0.55, 'preset top-right applied to likes only');
   ok(JSON.stringify(a2.slice(1)) === JSON.stringify(before.slice(1)), 'others still untouched after preset');
-  await page.selectOption('#props select[data-wf="design"]', 'fire');
+  if (SVE) { await page.click('[data-svetab="design"]'); await page.waitForTimeout(200); await page.click('.sve-dc[data-sved="fire"]'); } else await page.selectOption('#props select[data-wf="design"]', 'fire');
   const a3 = await pos();
   ok(a3[0].d === 'fire' && a3[1].d === before[1].d, 'design change isolated');
 
   // events isolation
   const counts = () => page.evaluate(() => [...document.querySelectorAll('#stage .wd')].map(e => ({ t: [...e.classList].find(c => c.startsWith('t-')), rows: [...e.querySelectorAll('.r:not(.emp)')].map(r => r.querySelector('.nm').textContent + ':' + r.querySelector('.vl b').textContent).join(',') })));
+  if (SVE) { await page.click('#sve-apply'); await page.waitForTimeout(200); if (!(await page.$('.sve-real[open]'))) await page.click('.sve-real summary'); }
   const c0 = await counts();
   await page.click('#testbar [data-sim="like1000"]');
   await page.waitForTimeout(200);
@@ -83,6 +85,7 @@ const url = 'file://' + path.resolve(__dirname, '../demo/index.html?v271=0');
   ok(ovPos.every((p,i)=>Math.abs(parseFloat(p)-parseFloat(exp[i]))<0.01), 'overlay positions match editor '+ovPos+' vs '+exp);
   const ovLikesBefore = await ov.locator('.t-likes .vl b').first().textContent();
   await page.click('.nav [data-go="studio"]');
+  if (SVE && !(await page.$('.sve-real[open]'))) await page.click('.sve-real summary');
   await page.click('#testbar [data-sim="like1000"]');
   await ov.waitForTimeout(400);
   const ovLikesAfter = await ov.evaluate(() => [...document.querySelectorAll('.t-likes .vl b')].map(b => b.textContent).join());
@@ -106,15 +109,17 @@ const url = 'file://' + path.resolve(__dirname, '../demo/index.html?v271=0');
   await page.screenshot({ path: path.resolve(__dirname, 'shot-preview.png') });
   await page.click('.modal [data-no]');
   await page.click('.nav [data-go="studio"]');
+  if (SVE) await page.click('[data-sve="sceneMenu"]');
   await page.click('[data-lay="new"]'); await page.fill('#askv', 'تخطيط اختبار'); await page.click('.modal [data-ok]'); await page.waitForTimeout(200);
   ok(await page.evaluate(() => window.__arsh.L().name) === 'تخطيط اختبار', 'new layout via in-page dialog');
+  if (SVE) await page.click('[data-sve="sceneMenu"]');
   await page.click('[data-lay="del"]'); await page.click('.modal [data-ok]'); await page.waitForTimeout(200);
   // persistence + layouts
   await page.reload(); await page.waitForTimeout(300);
   await page.click('.nav [data-go="studio"]'); await page.waitForTimeout(200);
   const a4 = await pos();
   ok(a4[0].d === 'fire' && Math.abs(a4[0].y - a2[0].y) < 1e-9, 'settings saved after reload');
-  await page.selectOption('.st-bar select[data-act="pickLayout"]', { index: 1 });
+  await page.selectOption('select[data-act="pickLayout"]', { index: 1 });
   await page.waitForTimeout(200);
   ok(await page.locator('#stage .wd').count() === 4, 'switch to second layout');
   for (const c of ['horizontal', 'square']) { await page.click(`[data-canvas="${c}"]`); await page.waitForTimeout(200); await page.screenshot({ path: path.resolve(__dirname, `shot-canvas-${c}.png`) }); }

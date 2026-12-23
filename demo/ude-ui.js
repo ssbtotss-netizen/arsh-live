@@ -232,7 +232,7 @@ function udeRe(){ renderPage(true) }
 
 const _rpUde=renderPage; renderPage=function(soft){ const aid=UDE_BY_PAGE[S.page]; if(!aid) return _rpUde(soft);
  views.clear(); liveViews.clear(); const pg=document.getElementById("pg"); pg.innerHTML=udeHTML(aid); udeMount();
- document.querySelectorAll("[data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===S.page)); if(typeof v27Nav==="function"&&document.getElementById("nav")) v27Nav() };
+ document.querySelectorAll("[data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===S.page)); if(typeof v27Nav==="function"&&(typeof V71_ON==="undefined"||V71_ON)&&document.getElementById("nav")) v27Nav() };
 
 /* ================= الأحداث ================= */
 function udeApplyPal(p){ const a=udeA(); UDE_ST.pal=p.id; udeChange(d=>Object.assign(d,a.pal(p))); }

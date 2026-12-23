@@ -27,5 +27,5 @@ let pass=0,fail=0; const ok=(c,m)=>{ c?pass++:(fail++,console.log('FAIL',m)) };
  const end=await p.evaluate(()=>({s:R.C.battle.status,w:R.C.battle.winner,win:document.querySelector('.wd.t-battle .bt-win')?.textContent}));
  ok(end.s==="ended"&&end.w,'stopped with winner'); ok(/فاز|تعادل/.test(end.win||''),'winner banner on overlay: '+end.win);
  // تغيير التصميم
- await p.selectOption('select[data-wf="design"]','rVersus'); await p.waitForTimeout(300); ok(await p.evaluate(()=>!!document.querySelector('.wd.t-battle.btd-rVersus .bt-vs')),'VS design renders');
+ if(await p.$('#sve')){ await p.click('[data-svetab="design"]'); await p.waitForTimeout(300); await p.click('.sve-dc[data-sved="rVersus"]') } else await p.selectOption('select[data-wf="design"]','rVersus'); await p.waitForTimeout(300); ok(await p.evaluate(()=>!!document.querySelector('.wd.t-battle.btd-rVersus .bt-vs')),'VS design renders');
  ok(errs.length===0,'no page errors '+errs.join('|')); console.log(`battle-ui: ${pass} passed, ${fail} failed`); await b.close(); process.exit(fail?1:0) })();

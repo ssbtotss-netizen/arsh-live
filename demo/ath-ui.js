@@ -137,7 +137,7 @@ function athDesignPv(){ if(!document.getElementById("ath-dg")) return; const w=a
 
 const _rpAth=renderPage; renderPage=function(soft){ if(S.page!=="athkar") return _rpAth(soft);
  views.clear(); liveViews.clear(); const pg=document.getElementById("pg"); pg.innerHTML=athHTML(); athMount();
- document.querySelectorAll("[data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===S.page)); if(typeof v27Nav==="function"&&document.getElementById("nav")) v27Nav() };
+ document.querySelectorAll("[data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===S.page)); if(typeof v27Nav==="function"&&(typeof V71_ON==="undefined"||V71_ON)&&document.getElementById("nav")) v27Nav() };
 
 function athPresetModal(id){ const p=ATH_PRESETS.find(x=>x.id===id), w=athW(); if(!p||!w) return; const next={...ATH_DEFAULTS,...w,...JSON.parse(JSON.stringify(p.p))};
  const m=modal(`<h3>${p.ic} ${esc(p.ar)}</h3><p class="mut">${esc(p.desc)}</p><div class="card"><b>الإعدادات بعد التفعيل:</b><ul class="ath-sum">${athSummary(next).map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>

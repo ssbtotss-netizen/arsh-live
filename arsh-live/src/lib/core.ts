@@ -20,6 +20,7 @@ export * from "../engine/athkar.js";
 export * from "../engine/athview.js";
 export * from "../engine/livebar.js";
 export * from "../engine/udefont.js";
+export * from "../engine/svefx.js";
 export * from "../engine/subtimer.js";
 export * from "../engine/kit.js";
 export * from "../engine/rank.js";
