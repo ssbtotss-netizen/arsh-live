@@ -67,7 +67,7 @@ class FlvRelay {
   _flush() { const p = this.proc; if (!p) return; while (this.q.length && !p.stdin.writableNeedDrain) { const x = this.q.shift(); this._write(x.t, x.ts); this.st.sent++; this.st.lastOutTs = x.ts; if (this.state === "connecting" && this.st.sent > 30) { this.state = "live"; this.st.connectedAt = Date.now(); this._emit("live"); } } this._measure(); }
   _measure() { const q = this.q; this.st.backlogMs = q.length ? Math.max(0, q[q.length - 1].ts - q[0].ts) : 0; if (this.st.backlogMs > this.st.maxBacklogMs) this.st.maxBacklogMs = this.st.backlogMs; }
   /** سياسة الإطارات المتأخرة: تراكم بسبب الشبكة أكثر من dropMs ⇒ نرمي الصورة المتراكمة وننتظر إطاراً مفتاحياً (الصوت يكمل) */
-  _guard() { this._measure(); if (this.st.backlogMs <= this.o.dropMs) return; const before = this.q.length;
+  _guard() { this._measure(); const lim = this.state === "connecting" ? Math.max(this.o.dropMs, 3000) : this.o.dropMs; /* أول اتصال بالمنصة (المصافحة) ياخذ وقت — ما نرمي بداية البث */ if (this.st.backlogMs <= lim) return; const before = this.q.length;
     this.q = this.q.filter((x) => !x.t.video); const n = before - this.q.length; if (n) { this.st.dropped += n; this.st.droppedBurst++; this.needKey = true; this._emit("drop", { frames: n }); }
     const aq = this.q; if (aq.length && aq[aq.length - 1].ts - aq[0].ts > this.o.maxAudioMs) { const lim = aq[aq.length - 1].ts - this.o.maxAudioMs / 2; this.q = aq.filter((x) => x.ts >= lim); }
     this._measure(); }
