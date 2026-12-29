@@ -86,13 +86,16 @@ function buildArgs(g, o) {
   const vf = legacy ? [...(scaled ? [`scale=${g.res.w}:${g.res.h}:flags=bicubic`] : []), `format=${ENCODERS[g.enc].pix}`] : gpuRgb ? [] : [`scale=${scaled ? `${g.res.w}:${g.res.h}:flags=${sc}${sc === "lanczos" ? "+accurate_rnd" : ""}:` : ""}out_color_matrix=bt709:out_range=tv`, `format=${ENCODERS[g.enc].pix}`];
   const vg = { ...g, cores: o.cores };
   const a = ["-hide_banner", "-loglevel", "warning", "-stats_period", "1", "-progress", "pipe:1", "-nostats", "-filter_threads", "4",
-    "-f", "rawvideo", "-pix_fmt", o.pixIn || "bgra", "-s", `${inW}x${inH}`, "-framerate", String(o.inFps || fps), ...(legacy ? [] : ["-color_range", "pc"]), "-i", "pipe:0",
-    "-f", "s16le", "-ar", "48000", "-ac", "2", "-i", o.audioIn || "pipe:3",
+    // V37: الصيغة معروفة مسبقاً ⇒ بدون «فحص» للمدخلات (كان يعلّق بداية البث وينتظر ثواني من الصوت قبل ما يقرأ الصورة)
+    ...(legacy ? [] : ["-probesize", "32", "-analyzeduration", "0"]), "-f", "rawvideo", "-pix_fmt", o.pixIn || "bgra", "-s", `${inW}x${inH}`, "-framerate", String(o.inFps || fps), ...(legacy ? [] : ["-color_range", "pc"]), "-i", "pipe:0",
+    ...(legacy ? [] : ["-probesize", "32", "-analyzeduration", "0"]), "-f", "s16le", "-ar", "48000", "-ac", "2", "-i", o.audioIn || "pipe:3",
     "-map", "0:v", "-map", "1:a", ...(vf.length ? ["-vf", vf.join(",")] : []), "-fps_mode", "cfr", "-r", String(fps),
     ...videoArgs(g.enc, vg), ...(legacy ? [] : colorArgs(g.enc, gpuRgb)), "-c:a", "aac", "-profile:a", "aac_low", "-b:a", (o.abitrate || g.abitrate || 160) + "k", "-ar", "48000", "-ac", "2"]; // الصوت يوصل 48k ستيريو جاهز ومضبوط التوقيت: بدون aresample async (كان يمط/يضغط الصوت)
   const outs = g.targets.map((t) => t.file ? `[f=${t.fileFmt || "matroska"}${t.fileFmt === "mp4" ? ":movflags=+frag_keyframe+empty_moov+default_base_moof" : ""}]${t.file.replace(/[\[\]|]/g, "_")}` : `[f=flv:onfail=ignore]${rtmpTarget(t.url, t.key)}`);
   // MP4 مجزّأ: لو انطفى الجهاز أو البرنامج فجأة يبقى الملف يشتغل (MP4 العادي يخرب كامل)
   if (outs.length === 1 && g.targets[0].file) a.push(...(g.targets[0].fileFmt === "mp4" ? ["-movflags", "+frag_keyframe+empty_moov+default_base_moof"] : []), "-f", g.targets[0].fileFmt || "matroska", g.targets[0].file);
+  // V37: البث يمر عبر المرحّل (relay.js) — المرمّز يكتب FLV محلياً ولا يتوقف أبداً بسبب الشبكة
+  else if (o.flvOut && g.targets.every((t) => !t.file)) a.push("-f", "flv", "-flvflags", "no_duration_filesize+no_metadata", o.flvOut);
   else if (outs.length === 1) a.push("-f", "flv", "-flvflags", "no_duration_filesize", rtmpTarget(g.targets[0].url, g.targets[0].key));
   else a.push("-f", "tee", "-use_fifo", "1", outs.join("|"));
   return a;

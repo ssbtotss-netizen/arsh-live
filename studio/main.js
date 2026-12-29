@@ -8,6 +8,7 @@ const F = require("./ffargs.js");
 const PRIV = require("./privacy.js");
 const DECK = require("./deck.js");
 const { Timeline } = require("./avsync.js");
+const RELAY = require("./relay.js"); // V37: مرحّل البث — يمنع التعليق ثم التسارع
 const cfg = require("./config.json");
 // B6O6_URL يُستخدم فقط في الفحص الذاتي (B6O6_SELFTEST) لتشغيل البرنامج على خادم اختبار محلي
 const SELFTEST = process.env.B6O6_SELFTEST || "";
@@ -127,8 +128,11 @@ function spawnGroup(cv, g, kind) {
   // منفذ صوت محلي لكل عملية (TCP على 127.0.0.1 فقط)
   const port = 47100 + ((process.pid + portSeq++) % 800);
   const cap = encCaps[g.enc] || {}; g = { ...g, hq: g.hq !== false && cap.hq !== false, codec: g.codec && g.codec !== "h264" && cap[g.codec] ? g.codec : "h264" };
-  const c = ST.canvases[cv], args = F.buildArgs(g, { inW: c.w, inH: c.h, inFps: g.fps || 30, audioIn: `tcp://127.0.0.1:${port}?listen=1`, cores: os.cpus().length });
-  const p = spawn(ffmpegPath(), args, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+  // V37: البث يمر عبر مرحّل لكل منصة (relay.js) — المرمّز ما يتوقف أبداً بسبب الشبكة، والإطارات القديمة تنرمى بدل ما تنرسل دفعة وحدة
+  let hub = null, oport = 0; if (kind === "stream" && !g.directOut && g.targets.every((t) => !t.file)) { oport = 48100 + ((process.pid + portSeq++) % 800);
+    hub = RELAY.hubFor({ ffmpeg: ffmpegPath(), kbps: +g.bitrate || 6000, dropMs: +ST.netDropMs || 700, targets: g.targets.map((t) => ({ url: F.rtmpTarget(t.url, t.key), name: t.name || t.platform || "RTMP" })), onEvent: relayEvent }); }
+  const c = ST.canvases[cv], args = F.buildArgs(g, { inW: c.w, inH: c.h, inFps: g.fps || 30, audioIn: `tcp://127.0.0.1:${port}?listen=1`, cores: os.cpus().length, flvOut: hub ? hub.url(oport) : null });
+  const p = spawn(ffmpegPath(), args, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true }); if (hub) { p.hub = hub; hub.attach(oport); }
   p.cv = cv; p.kind = kind; p.g = g; p.st = { at: Date.now(), drop0: 0, myDrop: 0, sent: 0 }; p.err = ""; p.audio = null;
   F.connectAudio(port).then((sock) => { if (p.exitCode != null) { sock.destroy(); return; } p.audio = sock; sock.on("error", () => {}); }).catch(() => { p.err += "\naudio input not connected"; });
   p.stdin.on("error", () => {});
@@ -138,11 +142,11 @@ function spawnGroup(cv, g, kind) {
   p.timer = setInterval(() => { const img = frames[cv]; if (!img || !p.stdin.writable) return; const now = performance.now();
     if (p.legacy) { // سلوك 0.1.12 للمقارنة في الفحص الذاتي فقط: إسقاط إطارات بدون تعويض + رمي قطع الصوت عند الضغط (في معالج pcm)
       if (!t0) t0 = now - period; const target = Math.floor((now - t0) / period); let n = target - due; if (n <= 0) return; if (p.stdin.writableNeedDrain) { p.st.myDrop += n; due += n; return; } const b = img.toBitmap(); for (let i = 0; i < n; i++) { p.stdin.write(b); p.st.sent++; } due += n; return; }
-    p.tl.overflow();
+    { const at = p.st.sent * period, dms = p.tl.overflow(); if (dms && p.hub) p.hub.retimer.addGap(at, Math.round(dms / period) * period); } // التخطي يصير فجوة حقيقية في التوقيت (ما «ينضغط» الوقت)
     if (p.audio && p.audio.writable) { while (!p.audio.writableNeedDrain) { const a = p.tl.audioOut(19200); if (!a) break; p.audio.write(a); } }
-    let n = p.tl.videoDue(now); if (n > fps / 2) { const k = p.tl.skipVideo(n - 1); p.st.myDrop += k; n -= k; } // المرمّز متأخر ثانيتين: الصورة تقفز للحاضر، الصوت ما يتأثر
+    let n = p.tl.videoDue(now); if (n > fps / 2) { const at = p.st.sent * period, k = p.tl.skipVideo(n - 1); p.st.myDrop += k; n -= k; if (k && p.hub) p.hub.retimer.addGap(at, k * period); } // المرمّز متأخر ثانيتين: الصورة تقفز للحاضر، الصوت ما يتأثر
     if (n > 0 && !p.stdin.writableNeedDrain) { const k = Math.min(n, 4); if (p.__img !== img) { p.__img = img; p.__bmp = img.toBitmap(); ENG.tot.written++; } else ENG.tot.stale++; const b = p.__bmp; for (let i = 0; i < k; i++) { p.stdin.write(b); p.st.sent++; } p.tl.videoWrote(k); if (k > 1) p.tl.st.vDup += k - 1; } }, Math.max(4, Math.floor(period / 3)));
-  p.on("close", (code) => { clearInterval(p.timer); if (p.audio) { try { p.audio.destroy(); } catch {} } live.procs = live.procs.filter((x) => x !== p); if (live.recProc === p) live.recProc = null;
+  p.on("close", (code) => { clearInterval(p.timer); if (p.hub) { const h = p.hub; setTimeout(() => h.close(), 300); } if (p.audio) { try { p.audio.destroy(); } catch {} } live.procs = live.procs.filter((x) => x !== p); if (live.recProc === p) live.recProc = null;
     if (kind === "stream" && live.streaming && !p.stopping) { // انقطاع: إعادة اتصال تلقائية بتأخير متزايد
       const wait = Math.min(30000, 2000 * Math.pow(2, live.retry++)); toUI("live", { ...pubLive(), warn: `انقطع البث (${(p.err.split("\n").filter(Boolean).pop() || "").slice(0, 160).replace(/rtmps?:\/\/\S+/g, F.redact)}) — إعادة المحاولة بعد ${Math.round(wait / 1000)} ث` });
       setTimeout(() => { if (live.streaming) { const np = spawnGroup(cv, g, "stream"); live.procs.push(np); toUI("live", pubLive()); } }, wait); }
@@ -151,6 +155,12 @@ function spawnGroup(cv, g, kind) {
   setTimeout(() => { if (p.exitCode == null) live.retry = 0; }, 15000);
   return p;
 }
+/** أحداث المرحّل: إعادة اتصال منصة / تخطي إطارات بسبب الشبكة — تظهر للمستخدم بلغة بسيطة */
+const relayWarnAt = {};
+function relayEvent(ev, d) { const now = Date.now(), k = ev + "|" + d.name; if (ev === "drop") { ENG.netDrop = (ENG.netDrop || 0) + (d.frames || 0); if (now - (relayWarnAt[k] || 0) < 15000) return; relayWarnAt[k] = now;
+    toUI("live", { ...pubLive(), warn: `الإنترنت بطيء مع ${d.name}: تخطينا ${d.frames} إطار قديم عشان يبقى البث مباشر بدون تسارع` }); return; }
+  if (ev === "reconnecting") { toUI("live", { ...pubLive(), warn: `انقطع الاتصال مع ${d.name} — إعادة الاتصال بعد ${Math.round((d.wait || 0) / 1000)} ث (البث والكاميرا مستمرين)` }); return; }
+  if (ev === "live") toUI("live", pubLive()); }
 function startStream() {
   const outs = (ST.outputs || []).filter((o) => o.on && o.url).map((o) => ({ ...o, key: (keys[o.id] || {}).key || "" }));
   if (!outs.length) return { ok: false, error: "أضف منصة واحدة على الأقل (الرابط والمفتاح) من إعدادات البث" };
@@ -172,7 +182,7 @@ function startRec() {
 function stopRec() { live.recording = false; const p = live.recProc; if (p) { p.stopping = true; try { p.stdin.end(); if (p.audio) p.audio.end(); } catch {} setTimeout(() => { try { p.kill(); } catch {} }, 8000); } relBlock(); toUI("live", pubLive()); return { ok: true, file: live.recFile }; }
 function stopAll() { stopStream(); stopRec(); }
 function relBlock() { if (!live.streaming && !live.recording && blocker != null) { try { powerSaveBlocker.stop(blocker); } catch {} blocker = null; } }
-const pubLive = () => ({ streaming: live.streaming, recording: live.recording, startedAt: live.startedAt, recAt: live.recAt, recFile: live.recFile || "", procs: live.procs.map((p) => ({ kind: p.kind, cv: p.cv, enc: p.g.enc, targets: p.g.targets.map((t) => t.file ? "تسجيل" : (t.name || t.platform || "RTMP")) })) });
+const pubLive = () => ({ streaming: live.streaming, recording: live.recording, startedAt: live.startedAt, recAt: live.recAt, recFile: live.recFile || "", procs: live.procs.map((p) => ({ relays: p.hub ? p.hub.info() : null, kind: p.kind, cv: p.cv, enc: p.g.enc, targets: p.g.targets.map((t) => t.file ? "تسجيل" : (t.name || t.platform || "RTMP")) })) });
 
 /* ================= V33 HYPER ENGINE: قياس كل نوع دروب لحاله + أولوية المحرك =================
    render  = المسرح (الرسم) علّق أو أبطأ من المعدل → نفس الإطار يتكرر (تجمد)
@@ -192,6 +202,7 @@ function engTick(outs, gpu, appCpu) { const now = Date.now(), tFps = +ST.fps || 
     const newSkip = (vs + my) - k.skip0; k.skip0 = vs + my; const isNet = p.kind === "stream" && /Connection|Broken pipe|timed out|fifo.*(drop|overflow)|Error writing|I\/O error/i.test(p.err.slice(-600)) && (p.__errLen !== p.err.length);
     p.__errLen = p.err.length; if (newSkip > 0) { if (isNet || (p.kind === "stream" && p.g.enc !== "x264" && (gpu == null || gpu < 85) && appCpu < 85 && (p.st.speed || 1) < .97)) { netLag += newSkip; ENG.tot.network += newSkip; } else { encLag += newSkip; ENG.tot.encode += newSkip; } }
     if (p.tl) ahead = Math.max(ahead, p.tl.aheadMs(performance.now())); }
+  { const nd = (ENG.netDrop || 0) - (ENG.netDrop0 || 0); ENG.netDrop0 = ENG.netDrop || 0; if (nd > 0) { netLag += nd; ENG.tot.network = (ENG.tot.network || 0) + nd; } } // V37: إطارات تخطاها المرحّل بسبب الشبكة
   m.encodeSkips = encLag; m.networkSkips = netLag; m.aheadMs = ahead;
   const renderBad = m.renderStallMs > 150 || (m.renderFps != null && m.renderFps < tFps * .7 && live.procs.length);
   if (renderBad) { ENG.tot.render++; issues.push({ k: "render", sev: m.renderStallMs > 500 ? 2 : 1, msg: gpu != null && gpu > 90 ? "يا عسل، كرت الشاشة عليه ضغط مرتفع، وهذا يخلي رسم المشهد يتأخر ويتكرر الإطار." : "رسم المشهد تأخر لحظة (المسرح علّق " + m.renderStallMs + "ms) — الإطار يتكرر بدل ما يتسارع البث.", fix: "خفّف الإضافات المتحركة غير الظاهرة، أو حدّد إطارات اللعبة (FPS Cap) أقل من شاشتك بـ 10%، وخلّ «أولوية المحرك» مفعّلة." }); }
@@ -524,8 +535,15 @@ async function runSelftest() {
   // V33.2: رسائل صوت بكل الصيغ (القديمة/الجديدة/غلط) — البرنامج ما يطيح ولا تطلع نافذة خطأ
   { const errs0 = ipcLog.n; let threw = null; try { const ab = new Int16Array(1920).buffer; for (const d of [ab, { b: ab, f: 1000 }, { foo: 1 }, "x", null, { b: { x: 1 } }, new ArrayBuffer(3)]) stageMsg(null, "h", "program", "pcm", d); } catch (e) { threw = String(e && e.message || e); }
     out.ipc = { threw, rejected: ipcLog.n - errs0, log: (() => { try { return fs.readFileSync(path.join(app.getPath("userData"), "b6o6-errors.log"), "utf8").split("\n").filter(Boolean).length; } catch { return 0; } })() }; step("ipc " + JSON.stringify(out.ipc)); }
-  step("stall"); out.stall = {};
   const fileDur = (f) => new Promise((r) => { const q = spawn(ffmpegPath(), ["-hide_banner", "-i", f], { windowsHide: true }); let e = ""; q.stderr.on("data", (d) => { e += d; }); q.on("close", () => { const m = /Duration: (\d+):(\d+):([\d.]+)/.exec(e); r(m ? Math.round((+m[1] * 3600 + +m[2] * 60 + +m[3]) * 1000) : null); }); q.on("error", () => r(null)); });
+  // V37: البث الحقيقي عبر المرحّل على ويندوز ← خادم RTMP محلي — يتأكد إن الاتصال والترحيل يشتغلون فعلاً
+  step("relay"); try { const port = 19350 + (process.pid % 400), f = path.join(SELFTEST, "relay-received.flv"), cv = live.recProc ? live.recProc.cv : "h";
+    const rx = spawn(ffmpegPath(), ["-hide_banner", "-loglevel", "error", "-y", "-listen", "1", "-timeout", "30", "-f", "flv", "-i", `rtmp://127.0.0.1:${port}/live/k`, "-c", "copy", "-f", "flv", f], { windowsHide: true }); await sleep(800);
+    const g = { enc: F.pickEncoder("auto", encoders), bitrate: 3000, fps: 30, codec: "h264", rc: "cbr", keyint: 2, targets: [{ url: `rtmp://127.0.0.1:${port}/live`, key: "k", name: "selftest" }] };
+    const sp = spawnGroup(cv, g, "stream"); live.procs.push(sp); await sleep(9000); const info = sp.hub ? sp.hub.info() : null, inBytes = sp.hub ? sp.hub.bytesIn : 0;
+    sp.stopping = true; try { sp.stdin.end(); sp.audio && sp.audio.end(); } catch {} await sleep(3000); try { sp.kill(); } catch {} try { rx.kill(); } catch {} await sleep(800);
+    const ms = await fileDur(f); out.relay = { ok: !!(info && info[0] && info[0].bytes > 100000 && ms > 5000), hub: !!sp.hub, inBytes, relays: info, receivedMs: ms }; } catch (e) { out.relay = { ok: false, error: String(e && e.message || e) }; } step("relay " + JSON.stringify(out.relay));
+  step("stall"); out.stall = {};
   for (const mode of ["before-v33", "v33"]) { try { const cv = live.recProc ? live.recProc.cv : "h", f = path.join(SELFTEST, `stall-${mode}.mkv`); const g = { enc: F.pickEncoder("auto", encoders), bitrate: 6000, fps: 30, codec: "h264", rc: "cbr", keyint: 2, targets: [{ file: f, fileFmt: "matroska" }] };
       const sp = spawnGroup(cv, g, "rec"); sp.tl.oldMode = mode === "before-v33"; live.procs.push(sp); const t0 = Date.now(); let maxAhead = 0, issues = new Set(); const mon = setInterval(() => { maxAhead = Math.max(maxAhead, sp.tl.aheadMs(performance.now())); }, 100);
       const stallStage = () => stages[cv] && stages[cv].webContents.executeJavaScript("(() => { const e = performance.now() + 2500; while (performance.now() < e) {} return 1; })()").catch(() => {});
