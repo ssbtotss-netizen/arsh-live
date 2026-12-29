@@ -97,6 +97,7 @@ jobs:
           $setup = (Resolve-Path "studio/dist/B6O6-Studio-Setup.exe").Path
           $dir = Join-Path $env:LOCALAPPDATA "Programs\B6O6 Studio"; $exe = Join-Path $dir "B6O6 Studio.exe"
           $p = Start-Process $setup -ArgumentList "/S" -PassThru; if (-not $p.WaitForExit(300000)) { throw "first install timeout" }
+          for ($i = 0; $i -lt 60 -and -not (Test-Path $exe); $i++) { Start-Sleep 1 } # المثبّت الصامت أحياناً يرجع قبل ما يخلص نسخ الملفات
           if (-not (Test-Path $exe)) { throw "first install failed: exe missing" }
           "installed: " + (Get-Item $exe).VersionInfo.ProductVersion
           $ud = Join-Path $env:APPDATA "B6O6 Studio"; New-Item -ItemType Directory -Force $ud | Out-Null; Set-Content (Join-Path $ud "keep-test.txt") "user-data"
