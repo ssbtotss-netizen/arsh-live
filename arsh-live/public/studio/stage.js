@@ -18,15 +18,22 @@
   const log = (...a) => { try { bridge.send("log", a.map(String).join(" ")); } catch (e) {} };
 
   /* ---------------- الوسائط (كاميرا/شاشة/نافذة) — بث واحد لكل مصدر مهما تكرر ---------------- */
+  const keyOf = (src) => { const s = src.settings || {}; return src.type + ":" + (s.deviceId || s.sourceId || "") + ":" + (s.res || "") + (HOST || ROLE === "preview" ? ":" + PVQ.maxW + "@" + PVQ.fps : ""); };
   function streamFor(src) {
-    const s = src.settings || {}, key = src.type + ":" + (s.deviceId || s.sourceId || "") + ":" + (s.res || "") + (HOST || ROLE === "preview" ? ":" + PVQ.maxW + "@" + PVQ.fps : "");
+    const s = src.settings || {}, key = keyOf(src);
     if (streams.has(key)) return streams.get(key);
+    // V37: نفس الكاميرا بإعدادات مختلفة (دقة/معدل) — نقفل القديم أولاً. ويندوز يرفض فتح نفس الكاميرا مرتين بصيغتين
+    // (كان يطلع «الكاميرا مستخدمة» وتختفي الكاميرا بعد تعديل الإعدادات)
+    let wait = Promise.resolve();
+    if (src.type === "camera") { const pre = "camera:" + (s.deviceId || "") + ":"; const olds = [];
+      for (const [k, op] of streams) if (k !== key && k.startsWith(pre)) { streams.delete(k); olds.push(op.then((ms) => ms.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} })).catch(() => {})); }
+      if (olds.length) wait = Promise.all(olds).then(() => new Promise((r) => setTimeout(r, 120))); }
     let p;
     // المعاينة الحية داخل البرنامج تلتقط بحدود «جودة المعاينة» — البث الفعلي يلتقط بالجودة الكاملة دائماً
     const LIM = HOST || (!!window.b6stage && ROLE === "preview"), capW = LIM ? PVQ.maxW : 3840, capF = LIM ? PVQ.fps : 120; // مسرح المعاينة لا يلتقط بجودة البث
     if (!CAN_CAPTURE) p = Promise.reject(new Error("يحتاج برنامج B6O6 Studio")); // في المتصفح: لا نطلب كاميرا/شاشة (معاينة فقط)
     else if (src.type === "camera") { const [w, h] = String(s.res || "1920x1080").split("x").map(Number); const kw = Math.min(1, capW / (w || 1920));
-      p = navigator.mediaDevices.getUserMedia({ audio: false, video: { deviceId: s.deviceId ? { exact: s.deviceId } : undefined, width: { ideal: Math.round((w || 1920) * kw) }, height: { ideal: Math.round((h || 1080) * kw) }, frameRate: { ideal: Math.min(+s.fps || 30, capF) } } }); }
+      p = wait.then(() => navigator.mediaDevices.getUserMedia({ audio: false, video: { deviceId: s.deviceId ? { exact: s.deviceId } : undefined, width: { ideal: Math.round((w || 1920) * kw) }, height: { ideal: Math.round((h || 1080) * kw) }, frameRate: { ideal: Math.min(+s.fps || 30, capF) } } })); }
     else if (src.type === "display" || src.type === "window" || src.type === "game") {
       if (!s.sourceId) p = Promise.reject(new Error("no source"));
       else p = navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: "desktop", chromeMediaSourceId: s.sourceId, maxWidth: Math.min(3840, capW), maxHeight: capW >= 3840 ? 2160 : capW, maxFrameRate: Math.min(+s.fps || 60, capF) } } });
@@ -73,8 +80,10 @@
     const r = REC[srcId]; if (r) clearTimeout(r.t); delete REC[srcId]; DEAD.delete(srcId); logDrop(srcId, "manual"); CLOG[srcId] = (CLOG[srcId] || []).filter((x) => x.why === "manual"); rebuildSrc(srcId); }
   // تحرير الأجهزة اللي ما عاد يستخدمها أي مصدر (مصدر محذوف = الكاميرا تنطفي فعلاً)
   // الكاميرا تبقى شغالة طول ما هي مضافة في أي مشهد (التنقل بين المشاهد ما يعيد تشغيلها) — تنطفي فقط لو انحذفت من كل المشاهد
-  function gcStreams() { const used = new Set(); for (const sc of S.scenes || []) for (const k in sc.items || {}) for (const it of sc.items[k] || []) { const src = S.sources[it.src]; if (src) used.add(src.type + ":" + ((src.settings || {}).deviceId || (src.settings || {}).sourceId || "") + ":"); }
-    for (const [k, p] of streams) { if (![...used].some((u) => k.startsWith(u))) { streams.delete(k); p.then((ms) => ms.getTracks().forEach((t) => t.stop())).catch(() => {}); } }
+  // V37: يقفل أي التقاط ما عاد له مصدر بنفس الإعدادات بالضبط في أي مشهد (كان ما يُستدعى أبداً ويقارن بدون الدقة ⇒ كاميرا شغالة بالخلفية وتعارض)
+  // التقاطات المشاهد الثانية تبقى شغالة ⇒ تبديل المشهد ما يعيد تشغيل الكاميرا
+  function gcStreams() { const used = new Set(); for (const sc of S.scenes || []) for (const k in sc.items || {}) for (const it of sc.items[k] || []) { const src = S.sources[it.src]; if (src) used.add(keyOf(src)); }
+    for (const [k, p] of streams) { if (!used.has(k)) { streams.delete(k); p.then((ms) => ms.getTracks().forEach((t) => t.stop())).catch(() => {}); } }
     for (const id of Object.keys(REC)) if (!S.sources[id]) { clearTimeout(REC[id].t); delete REC[id]; DEAD.delete(id); } }
   const fileUrl = (s) => s.url || (s.path ? "b6o6file:///" + encodeURI(String(s.path).replace(/\\/g, "/")).replace(/^\/+/, "") : "");
 
