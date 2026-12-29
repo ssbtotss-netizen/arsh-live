@@ -587,7 +587,7 @@
   /* ---------------- الإعدادات ---------------- */
   $("#btnSettings").onclick = () => openSettings("out");
   /* ---------------- V32 جودة البث: الوضع السهل + الوضع الاحترافي + تنبيهات المنصة ---------------- */
-  const LVL = [["eco", "اقتصادية"], ["balanced", "متوازنة"], ["high", "عالية"], ["ultra", "فائقة"]];
+  const LVL = [["eco", "الأداء العالي"], ["balanced", "الجودة المتوازنة"], ["high", "الجودة العالية"], ["ultra", "الجودة القصوى"]];
   const encOf = (want) => want && want !== "auto" && ENC.includes(want) ? want : ["nvenc", "amf", "qsv"].find((k) => ENC.includes(k)) || "x264";
   function codecOpts(enc, allow, cur) { const e = encOf(enc), cap = ENCCAPS[e] || (e === "x264" ? { h264: true } : {}); return [["h264", "H.264 (يشتغل في كل مكان)"], ["hevc", "H.265 / HEVC (جودة أعلى بنفس الـBitrate)"], ["av1", "AV1 (الأحدث، كروت RTX 40 وما فوق)"]].filter(([k]) => allow.includes(k) && (k === "h264" || cap[k])).map(([k, n]) => `<option value="${k}" ${(cur || "h264") === k ? "selected" : ""}>${n}</option>`).join(""); }
   /** يطبّق مستوى جودة — بدون رفع الدقة فوق حجم اللوحة (رفع شكلي ما يضيف تفاصيل) */
